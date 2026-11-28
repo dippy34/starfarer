@@ -196,7 +196,9 @@ need the OpenCode workspace's region set to Global.
 
 ### `task/exo-sandbox`: God mode round other stars, kept and added to
 
-- **Status:** open, after `task/hole-mass` (one run at a time). Large.
+- **Status:** steps 1 and 3 done 28 Nov 2026: run 46166565746 on Claude Sonnet 5.5 ($2.67), reviewed by Claude and
+  put live with the browser checks; step 2 (Add round another star) not started (its report: a made world there needs
+  drawing with the host star's light, outside `src/render`'s Solar System; `PlanetarySim.add` still refuses). Open for step 2.
 - **Model:** `anthropic/claude-sonnet-5-5`
 - **The problem:** the fix list's #10: "God mode around other stars is missing extras. Share links and saves do not
   keep changes made there, Add works only around the Sun, and the 'More science' numbers do not follow your

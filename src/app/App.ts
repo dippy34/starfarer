@@ -85,7 +85,7 @@ import { decodeLink, encodeLink, isoOf, type Named, type SceneView } from './Sce
 import { decodeWorld, encodeWorld, fromBase64Url, HUE_STEPS, type LiveWorld, type MadeRecord, takeName, toBase64Url, WorldError } from './SceneWorld';
 import { deleteScene, savedFragment, savedScenes, saveScene, SAVES_MOST } from './Saves';
 import { liveDate } from '../sim/SystemSim';
-import { type Sunlit, temperatureOf, type Worked, workedOut } from './Worked';
+import { type PlanetNow, type Sunlit, temperatureOf, type Worked, workedOut } from './Worked';
 import { count, LoadProgress } from './Loading';
 import { Input } from './Input';
 import { canvasRatio, leanDevice, touchFirst } from '../core/device';
@@ -785,17 +785,19 @@ export class App {
   sceneView(): SceneView {
     let world: string | null = null;
     const holes = this.changedHoles();
-    const w = this.solar.world();
+    // (live physics runs in one system at a time: the Sun's, or another star's, which the link names by its star)
+    const phys = this.physics, w = phys.world();
     if (w) {
+      if (phys !== this.solar && this.exoSim?.physics === phys) w.system = this.exoSim.source.system.host.key;
       // (what a world of a generated look is drawn from is kept with it: the simulation does not know it)
       for (const m of w.made) {
-        const as = this.system.byId.get(m.id)?.meta.madeAs as BodyJson['madeAs'];
+        const as = phys.system.byId.get(m.id)?.meta.madeAs as BodyJson['madeAs'];
         m.seed = as?.seed ?? 0;
         if (as?.rings) m.rings = true;
         if (as?.hue) m.hue = as.hue;
       }
       const bytes = encodeWorld(w);
-      this.solar.rebase(decodeWorld(bytes));
+      phys.rebase(decodeWorld(bytes));
       world = toBase64Url(bytes);
     }
     const at = this.rig.target, q = this.pureTurn(), sel = this.selection;
@@ -827,24 +829,17 @@ export class App {
   /** Share: the link to the scene, by the system's share sheet on a phone, copied at a desk. */
   async share(): Promise<void> {
     const url = this.sceneLink();
-    const how = await handOn({ url, title: PRODUCT_NAME, text: `${this.sceneWords()}, in ${PRODUCT_NAME}${this.solar.on ? ' (changed with live physics)' : ''}` }, this.input.touch || this.hud.touchFirst);
-    const kept = this.notKept();
-    if (how === 'copied') this.hud.toast(`Link copied${kept}`, kept ? 4 : undefined);
-    else if (how === 'shared') this.hud.toast(`Shared${kept}`, kept ? 4 : undefined);
+    const how = await handOn({ url, title: PRODUCT_NAME, text: `${this.sceneWords()}, in ${PRODUCT_NAME}${this.physics.on ? ' (changed with live physics)' : ''}` }, this.input.touch || this.hud.touchFirst);
+    if (how === 'copied') this.hud.toast('Link copied');
+    else if (how === 'shared') this.hud.toast('Shared');
     else if (how === 'failed') this.hud.toast('The link could not be shared here');
-  }
-
-  /** A changed planetary system of another star is not written in a link or a save yet: said, not hidden (the end of Share's and Save's words). */
-  private notKept(): string {
-    return this.physics !== this.solar && this.physics.on ? `. The changes round ${this.physics.system.sun.name} are not in it yet` : '';
   }
 
   /** More, Save this scene: kept on this device, in the list under it. */
   saveScene(): void {
-    const name = `${this.sceneWords(true)}${this.solar.on || this.changedHoles().length ? ', changed' : ''}`;
-    const how = saveScene(name, encodeLink(this.sceneView()), this.solar.on);
-    const kept = this.notKept();
-    if (how === 'kept') this.hud.toast(`Saved: ${name}${kept}`, kept ? 4 : undefined);
+    const name = `${this.sceneWords(true)}${this.physics.on || this.changedHoles().length ? ', changed' : ''}`;
+    const how = saveScene(name, encodeLink(this.sceneView()), this.physics.on);
+    if (how === 'kept') this.hud.toast(`Saved: ${name}`);
     else if (how === 'too many') this.hud.toast(`${SAVES_MOST} scenes are saved already: delete one to save another`, 4);
     else if (how === 'full') this.hud.toast("Not saved: this browser's storage for the app is full. Deleting a saved scene makes room", 5);
     else this.hud.toast('Not saved: this browser keeps nothing for the app (private browsing?). Share the link instead', 5);
@@ -904,6 +899,7 @@ export class App {
     if (!d.ok) { refuse(d.why); return; }
     const v = d.view;
     let world: LiveWorld | null = null;
+    let target: LivePhysics | { source: PlanetarySim; physics: LivePhysics } = this.solar;
     if (v.world) {
       const bytes = fromBase64Url(v.world);
       try {
@@ -913,23 +909,34 @@ export class App {
         return;
       }
       if (Math.abs(world.jd0 + world.sim.time / DAY - v.jd) * DAY > 1) { refuse('its date and its changed universe do not agree'); return; }
+      // (a changed planetary system of another star: its star's system, and the live physics that would run it; the Sun's otherwise)
+      if (world.system !== undefined) {
+        const sys = this.systemOfKey(world.system);
+        if (!sys) { refuse('its changed planetary system is of a star this app does not have'); return; }
+        target = this.exoSim && this.exoSim.source.system === sys ? this.exoSim : this.exoFor(sys);
+        if (!target.source.simulable) { refuse('its changed planetary system cannot be simulated here'); return; }
+      }
+      const live = 'physics' in target ? target.physics : target;
       // (all of it checked against the catalogue before the universe here is let go for it: one that cannot be made
       // again leaves the scene as it was)
       try {
-        this.solar.checkWorld(world);
+        live.checkWorld(world);
       } catch (e) {
         refuse(e instanceof WorldError ? e.message : 'its changed universe could not be made again');
         return;
       }
       // (the ephemeris of both dates: where the changes began, and where what rides on the simulation is now)
-      await Promise.all([this.system.ephemeris.request(world.jd0), this.system.ephemeris.request(world.jd0 + world.sim.time / DAY)]);
+      if (world.system === undefined) await Promise.all([this.system.ephemeris.request(world.jd0), this.system.ephemeris.request(world.jd0 + world.sim.time / DAY)]);
     }
     if (this.physics.on) this.leaveChanges();
-    // (a changed universe written down is the Solar System's)
-    if (world) this.useLive(this.solar);
+    // (a changed universe written down is the Solar System's, or another star's system's)
+    if (world) {
+      if ('physics' in target) this.exoSim = target;
+      this.useLive('physics' in target ? target.physics : target);
+    }
     if (world) {
       try {
-        this.solar.adoptWorld(world, (m) => this.madeJson(m));
+        this.physics.adoptWorld(world, (m) => this.madeJson(m));
       } catch (e) {
         refuse(e instanceof WorldError ? e.message : 'its changed universe could not be made again');
         return;
@@ -942,7 +949,7 @@ export class App {
     }
     // (the real black holes are as the scene has them: a mass changed here and not in it is the measured one again; what Undo kept of them is let go)
     const holesMissing = this.takeHoles(v.holes ?? []);
-    const jd = this.solar.live ? liveDate(this.solar.live) : v.jd;
+    const jd = this.physics.live ? liveDate(this.physics.live) : v.jd;
     const [at, selected] = await Promise.all([v.at ? this.find(v.at) : null, v.selected ? this.find(v.selected) : null]);
     const missing = [v.at && !at ? v.at.name : null, v.selected && !selected && v.selected.name !== v.at?.name ? v.selected.name : null].filter((x): x is string => !!x);
     this.clock.jdTdb = jd;
@@ -950,6 +957,8 @@ export class App {
     this.clock.paused = v.paused;
     this.system.update(jd);
     this.solar.place(jd);
+    // (another star's system is drawn where its simulation has it from this moment, not from the next frame)
+    if (world && this.physics !== this.solar) { this.physics.place(jd); this.drawExo(jd); }
     // (a planet of another star moves with its system, which a frame brings to the date only for the systems in view, and
     // `find` brought this one to the date before the link's: it is where the link's date puts it before the camera is set from it)
     for (const o of [at, selected]) if (o instanceof ExoPlanet) o.system.update(jd);
@@ -977,7 +986,7 @@ export class App {
     const what = selected ? the(selected.name) : at ? the(at.name) : 'open space';
     const lost = missing.length ? ` ${listed(missing.map((m) => `"${m}"`))} could not be found here.` : '';
     const holesNote = (v.holes?.length ? ` Black hole mass changed: ${listed(v.holes.map(([n]) => n))}.` : '') + (holesMissing.length ? ` ${listed(holesMissing)} could not be found here.` : '');
-    const changed = world ? ` Changed with live physics since ${dayWords(world.jd0)}.` : '';
+    const changed = world ? ` Changed with live physics${this.physics !== this.solar && this.exoSim ? ` round ${this.exoSim.source.system.host.name}` : ''} since ${dayWords(world.jd0)}.` : '';
     this.hud.notice(`${world ? word.scene : word.view}: ${what}, ${when}, ${time}.${changed}${holesNote}${lost}`);
   }
 
@@ -1569,13 +1578,28 @@ export class App {
     if (!ex || ex.source.system !== system) {
       if (ex && this.holds(ex.physics)) return null;
       // (made only when a power is offered for it: nothing of another star's system is simulated, or kept, before that)
-      const source = new PlanetarySim(system);
-      ex = this.exoSim = { source, physics: new LivePhysics(source, { left: (b, into) => this.bodyLeft(b, into), dropped: () => undefined }, PLANETARY_LEFT_OUT) };
+      ex = this.exoSim = this.exoFor(system);
     }
     if (!ex.source.simulable) return null;
     this.useLive(ex.physics);
     if (fresh) this.railsNow();
     return ex.source.bodyOf(o);
+  }
+
+  /** Live physics for another star's planetary system, made (not yet the app's: `exoSim` is). */
+  private exoFor(system: PlanetarySystem): { source: PlanetarySim; physics: LivePhysics } {
+    const source = new PlanetarySim(system);
+    return { source, physics: new LivePhysics(source, { left: (b, into) => this.bodyLeft(b, into), dropped: () => undefined }, PLANETARY_LEFT_OUT) };
+  }
+
+  /** The planetary system of the star with catalogue key `key` (SceneWorld.ts: SYSTEM_KEY), or null where there is none here. */
+  private systemOfKey(key: string): PlanetarySystem | null {
+    const hosted = /^exohost:(\d+)$/.exec(key);
+    if (hosted) return Number(hosted[1]) < this.systems.archiveCount.systems ? this.systems.of(this.exoHost(Number(hosted[1]))) : null;
+    const named = /^star:([^:]+):(\d+):(\d+)$/.exec(key);
+    if (!named || named[1] !== String(this.catalog.id)) return null;
+    const st = this.named.byNodeSlot.get(`${named[2]}:${named[3]}`);
+    return st ? this.systems.of(this.getStar(this.catalog, st.node, st.slot)) : null;
   }
 
   /** The powers go through `p` from now (it is live, or none is): what Undo kept for another system is let go with it. */
@@ -4384,6 +4408,13 @@ export class App {
     return temperatureOf({ name: b.name, giant: b.isGasGiant, oceans: b.name === 'Earth' }, climate, sun);
   }
 
+  /** A planet of another star's mass and size now, where live physics runs its system (null otherwise: the archive's are its own). */
+  private planetNow(o: SpaceObject): PlanetNow | null {
+    if (!(o instanceof ExoPlanet) || !this.exoSim?.physics.on) return null;
+    const b = this.exoSim.source.bodyOf(o);
+    return b && b.gm > 0 ? { massKg: b.gm / G, radiusM: b.radius } : null;
+  }
+
   private updateHud(): void {
     const c = this.clock, rig = this.rig;
     this.checkArrival();
@@ -4393,7 +4424,7 @@ export class App {
       const d = sel.upos.sub(rig.upos, new Vector3()).length();
       // what the textbook makes of its facts, worked afresh a few times a second (an orbit's speed moves on)
       const now = performance.now();
-      if (this.worked.key !== sel.key || now - this.worked.at > 400) this.worked = { key: sel.key, at: now, rows: workedOut(sel, this.solar.on ? null : this.system) };
+      if (this.worked.key !== sel.key || now - this.worked.at > 400) this.worked = { key: sel.key, at: now, rows: workedOut(sel, this.solar.on ? null : this.system, this.planetNow(sel)) };
       // (its temperature, worked afresh each time: it follows a finger dragging it sunwards)
       const warmth = sel instanceof Body ? this.temperature(sel) : null;
       const worked = warmth ? [...this.worked.rows, ...warmth.worked] : this.worked.rows;

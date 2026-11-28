@@ -701,9 +701,14 @@ measured in transit; Add stays round the Sun, with its reason.
   a fifth less or a quarter more (291 of 4,743, Kepler-186 among them: `hostMassOf`, `disagree`),
   the system's powers are off with a plain reason: live physics from such numbers would fling a
   planet off the orbit drawn.
-- *Not yet.* Links and saves of a changed system of another star (Share and Save say the changes
-  are not in them); Add round other stars (the zone constants are scaled for small stars in
-  `WhatIf.ts`, unused so far); binaries; black holes. The archive's masses of planets found by
+- *Kept (task/exo-sandbox, 28 Nov 2026):* links and saves keep a changed system of another star as they keep the
+  Sun's (`SceneWorld.ts` `WORLD_FORMAT_SYSTEM` 3: the form 1 record plus the star's catalogue key, `SYSTEM_KEY`; older
+  records' bytes unchanged); opened, the same system is changed the same way at the same moment (`App.systemOfKey`,
+  `exoFor`). A planet's worked-out numbers (More science) follow its mass and size now (`Worked.ts` `PlanetNow`,
+  `App.planetNow`).
+- *Not yet.* Add round other stars (the zone constants are scaled for small stars in
+  `WhatIf.ts`, unused so far: a made world there needs drawing with the host star's light, `PlanetarySim.add`);
+  binaries; black holes. The archive's masses of planets found by
   radial velocity are minimum masses (M sin i) and are shown unmarked: the pipeline does not carry
   `pl_bmassprov` yet.
 - *Checks.* `tests/exolive.test.ts` (capture to the bit, energy, Undo and Back to reality exact,

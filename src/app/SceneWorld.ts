@@ -33,6 +33,13 @@ export const WORLD_FORMAT = 1;
  * written before does not have: those are of WORLD_FORMAT, and are read as ever; this one is written only when a comet was taken away or carried).
  */
 export const WORLD_FORMAT_COMETS = 2;
+/**
+ * The form of a changed planetary system of another star (an optional part at the end of the structure: the star it is, by its
+ * catalogue key; written only for such a system, whose bodies are numbered from SIM_HOST_ID in src/universe/PlanetarySim.ts).
+ * Everything before it is as in WORLD_FORMAT, so a reader of the first form's structure reads this one's. It holds no comets
+ * (they are the Sun's).
+ */
+export const WORLD_FORMAT_SYSTEM = 3;
 
 /** A world the explorer made, as it is made again: what it was made as, its name, what it was made for, its mass and size then, and a sun's colour and light. */
 export interface MadeRecord {
@@ -85,7 +92,15 @@ export interface LiveWorld {
    * in `sim`, as the body of number COMET_FIRST_ID + its number); `away`: taken away (or hit something). The others are on their recorded paths.
    */
   comets?: { carried: number[]; away: number[] };
+  /**
+   * The star whose planetary system this is, by its catalogue key (none: the Solar System): a changed system of another star.
+   * Its bodies are those of src/universe/PlanetarySim.ts (the star and its planets, and the worlds made round it).
+   */
+  system?: string;
 }
+
+/** a star's catalogue key as a link may give it: "exohost:1234" (built from the archive) or "star:<catalogue>:<node>:<slot>" */
+export const SYSTEM_KEY = /^(exohost:\d{1,6}|star:[A-Za-z0-9_-]{1,24}:\d{1,9}:\d{1,6})$/;
 
 /** what a reading may hold at most: bodies, families and their moons, worlds made, lines of the log and their length, a made world's name */
 export const WORLD_LIMITS = { bodies: 1024, families: 64, family: 256, made: MADE_MOST, gone: 1024, changed: 1024, comets: 1024, log: 12, line: 400, name: 40 } as const;
@@ -175,7 +190,8 @@ class Writer {
 /** The changed universe as bytes (before packing). */
 export function encodeWorld(w: LiveWorld): Uint8Array {
   const o = new Writer(), s = w.sim, n = s.ids.length;
-  o.u8(w.comets ? WORLD_FORMAT_COMETS : WORLD_FORMAT);
+  if (w.system !== undefined && (w.comets || !SYSTEM_KEY.test(w.system))) throw new Error('a changed system of another star holds no comets, and is of a star with a plain key');
+  o.u8(w.system !== undefined ? WORLD_FORMAT_SYSTEM : w.comets ? WORLD_FORMAT_COMETS : WORLD_FORMAT);
   o.f64(w.jd0);
   o.f64(s.time);
   o.uint(s.nextId);
@@ -222,6 +238,7 @@ export function encodeWorld(w: LiveWorld): Uint8Array {
     o.uint(w.comets.away.length);
     for (const n of w.comets.away) o.uint(n);
   }
+  if (w.system !== undefined) o.text(w.system);
   return o.done();
 }
 
@@ -326,7 +343,7 @@ export function decodeWorld(bytes: Uint8Array): LiveWorld {
 function walk(r: Reader, dry: boolean, doubles?: Reader): LiveWorld {
   const f = (lo: number, hi: number, what: string) => (dry ? 0 : within(doubles!.f64(), lo, hi, what));
   const form = r.u8();
-  if (form !== WORLD_FORMAT && form !== WORLD_FORMAT_COMETS) bad('its changed universe is of a form this app does not know');
+  if (form !== WORLD_FORMAT && form !== WORLD_FORMAT_COMETS && form !== WORLD_FORMAT_SYSTEM) bad('its changed universe is of a form this app does not know');
   const jd0 = f(JD_RANGE[0], JD_RANGE[1], 'the date it left the real universe');
   const time = f(-TIME_MOST, TIME_MOST, 'the time of its simulation');
   const nextId = r.uint(2 ** 31);
@@ -394,8 +411,13 @@ function walk(r: Reader, dry: boolean, doubles?: Reader): LiveWorld {
     const list = () => { const n = r.uint(WORLD_LIMITS.comets), out: number[] = []; for (let k = 0; k < n; k++) out.push(r.uint(COMET_NUMBER_MOST)); return out; };
     comets = { carried: list(), away: list() };
   }
+  let system: string | undefined;
+  if (form === WORLD_FORMAT_SYSTEM) {
+    system = r.text(64);
+    if (!SYSTEM_KEY.test(system)) bad('the star of its changed planetary system could not be read');
+  }
   if (!dry && doubles!.doublesLeft !== 0) bad('it has numbers left over');
-  return { jd0, sim, carried, made, gone, changed, log, asBody, ...(comets ? { comets } : {}) };
+  return { jd0, sim, carried, made, gone, changed, log, asBody, ...(comets ? { comets } : {}), ...(system !== undefined ? { system } : {}) };
 }
 
 // ---------------------------------------------------------------- base64url

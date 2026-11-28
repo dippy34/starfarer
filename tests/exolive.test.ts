@@ -3,14 +3,16 @@ import { join } from 'node:path';
 import { Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { LivePhysics } from '../src/app/LivePhysics';
+import { workedOut } from '../src/app/Worked';
+import { decodeWorld, encodeWorld, fromBase64Url, SYSTEM_KEY, toBase64Url, WORLD_FORMAT, WORLD_FORMAT_SYSTEM, WorldError } from '../src/app/SceneWorld';
 import { powersFor, type PowerTable } from '../src/app/powersFor';
 import { hostMassOf, Systems } from '../src/app/Systems';
 import { newMoon, SUN_ZONES, zonesOf } from '../src/app/WhatIf';
 import { SimClock } from '../src/core/time';
-import { G, luminosity, R_EARTH } from '../src/sim/physics';
+import { G, luminosity, num, R_EARTH } from '../src/sim/physics';
 import { Body } from '../src/universe/Body';
 import { liveDate } from '../src/sim/SystemSim';
-import type { PlanetarySystem } from '../src/universe/Planets';
+import type { ExoPlanet as ExoPlanetT, PlanetarySystem } from '../src/universe/Planets';
 import { PlanetarySim } from '../src/universe/PlanetarySim';
 import { CatalogStar } from '../src/universe/Stars';
 
@@ -269,6 +271,123 @@ describe('another star\'s planets under live physics', () => {
     expect(working(powersFor(e, 0, { live: 'solar' }))).toEqual([]);
   });
 
+});
+
+describe('a changed system of another star, kept in a link or a save (src/app/SceneWorld.ts)', () => {
+  /** TRAPPIST-1 changed: e twice as heavy and half as big again, f moved a tenth out, h taken away, and ten days run on */
+  function changed() {
+    const u = setup(trappist);
+    const [e, f, h] = ['e', 'f', 'h'].map((l) => u.source.bodies.find((b) => b.name === `TRAPPIST-1 ${l}`)!);
+    u.physics.setMass(e, 2 * e.gm, JD);
+    u.physics.move(f, [1.1 * f.pos.x, 1.1 * f.pos.y, 1.1 * f.pos.z], f.vel.toArray(), JD);
+    u.physics.remove(h, JD);
+    u.physics.setSize(e, 1.5 * e.radius, JD);
+    u.source.attach();
+    u.run(JD + 10);
+    return { ...u, e };
+  }
+  const bits = (sim: { read(): void; ids: ArrayLike<number>; pos: ArrayLike<number>; vel: ArrayLike<number> }) => { sim.read(); return [...Array.from(sim.ids)].map((id, i) => [id, ...[0, 1, 2].map((c) => sim.pos[3 * i + c]), ...[0, 1, 2].map((c) => sim.vel[3 * i + c])]); };
+
+  it('is written with its star\'s key and read back the same to the last bit; a link is opened to the same system, changed in the same way, at the same moment', () => {
+    const { source, physics, e } = changed();
+    const key = trappist.host.key;
+    expect(SYSTEM_KEY.test(key)).toBe(true);
+    const world = physics.world()!;
+    world.system = key;
+    const raw = encodeWorld(world);
+    expect(raw[0]).toBe(WORLD_FORMAT_SYSTEM);
+    const back = decodeWorld(fromBase64Url(toBase64Url(raw))!);
+    const blank = structuredClone(world);
+    blank.asBody.forEach((f, i) => { if (f & 1) blank.sim.gm[i] = 0; if (f & 2) blank.sim.radius[i] = 0; });
+    expect(back).toEqual(blank);
+    expect(back.system).toBe(key);
+    expect(back.changed.map(([id]) => id)).toEqual([e.id]);
+    expect(back.gone).toEqual([source.bodies.find((b) => b.name === 'TRAPPIST-1 h')!.id]);
+    // the sender's simulation goes on from what was written (App.share), and the receiver's is the same
+    physics.rebase(back);
+    source.detach(JD + 10);
+    const there = new PlanetarySim(trappist), receiver = new LivePhysics(there, { left: () => undefined, dropped: () => undefined });
+    receiver.adoptWorld(back, () => { throw new Error('nothing was made'); });
+    expect(bits(receiver.live!.sim)).toEqual(bits(physics.live!.sim));
+    const e2 = there.bodies.find((b) => b.name === 'TRAPPIST-1 e')!;
+    expect([e2.gm, e2.radius]).toEqual([e.gm, e.radius]);
+    expect(receiver.realGm(e2)).toBe(e2.gm / 2);
+    expect(liveDate(receiver.live!)).toBe(liveDate(physics.live!));
+    expect(there.isGone(there.bodies.find((b) => b.name === 'TRAPPIST-1 h')!)).toBe(true);
+    // and it goes on bit for bit the same on both
+    for (const l of [receiver, physics]) { const clock = new SimClock(liveDate(l.live!)); clock.jdTdb += 3; l.follow(clock, 1); }
+    expect(bits(receiver.live!.sim)).toEqual(bits(physics.live!.sim));
+  });
+
+  it('older records read as ever: their bytes are unchanged, and a record without a system is of the first form', () => {
+    const { physics } = changed();
+    const world = physics.world()!;
+    const plain = encodeWorld(world);
+    expect(plain[0]).toBe(WORLD_FORMAT);
+    expect(decodeWorld(plain).system).toBeUndefined();
+    world.system = trappist.host.key;
+    const named = encodeWorld(world);
+    // (the same structure and numbers but for the form's byte and the key's text at the end of the structure)
+    expect(named.length).toBeGreaterThan(plain.length);
+    expect(named.slice(1, 40)).toEqual(plain.slice(1, 40));
+  });
+
+  it('a key that is not a star\'s cannot be written or read', () => {
+    const { physics } = changed();
+    const world = physics.world()!;
+    world.system = 'exohost:../x';
+    expect(() => encodeWorld(world)).toThrow();
+    world.system = trappist.host.key;
+    const bytes = encodeWorld(world);
+    // (the key's text damaged to something else of the same length)
+    const text = new TextEncoder().encode(trappist.host.key);
+    const damaged = Uint8Array.from(bytes);
+    // (the structure ends with the key; the doubles follow it)
+    const i = damaged.findIndex((_, k) => text.every((c, j) => damaged[k + j] === c));
+    expect(i).toBeGreaterThan(0);
+    damaged[i] = '#'.charCodeAt(0);
+    expect(() => decodeWorld(damaged)).toThrow(WorldError);
+  });
+});
+
+describe('what is worked out for a planet of another star follows its mass and size now (src/app/Worked.ts)', () => {
+  const planet = () => trappist.planets.find((p) => p.name === 'TRAPPIST-1 e')!;
+  const row = (rows: ReturnType<typeof workedOut>, label: string) => rows.find((r) => r.label === label)!;
+
+  it('as the archive has it, from the archive\'s mass and size; at twice its mass, from twice the mass, the working showing the new numbers', () => {
+    const e = planet(), s = e.spec;
+    const base = workedOut(e);
+    expect(base.map((r) => r.label)).toEqual(['Surface gravity', 'Escape velocity', 'Mean density']);
+    const g0 = (G * s.massKg) / s.radiusM ** 2;
+    expect(Number(row(base, 'Surface gravity').text.split(' ')[0])).toBeCloseTo(g0, 1);
+    // (as live physics gives the same: nothing changed, nothing new)
+    expect(workedOut(e, null, { massKg: s.massKg, radiusM: s.radiusM })).toEqual(base);
+    // twice the mass, its size as it was: twice the gravity, root two times the escape speed, twice the density
+    const twice = workedOut(e, null, { massKg: 2 * s.massKg, radiusM: s.radiusM });
+    expect(Number(row(twice, 'Surface gravity').text.split(' ')[0])).toBeCloseTo(2 * g0, 1);
+    expect(row(twice, 'Surface gravity').math).not.toBe(row(base, 'Surface gravity').math);
+    expect(row(twice, 'Surface gravity').math).toContain(`${num(2 * s.massKg)} kg`);
+    const v = (rows: ReturnType<typeof workedOut>) => parseFloat(row(rows, 'Escape velocity').text);
+    expect(v(twice) / v(base)).toBeCloseTo(Math.SQRT2, 2);
+    const d = (rows: ReturnType<typeof workedOut>) => parseFloat(row(rows, 'Mean density').text);
+    expect(d(twice) / d(base)).toBeCloseTo(2, 2);
+    // and at half its size, four times the gravity
+    const small = workedOut(e, null, { massKg: s.massKg, radiusM: s.radiusM / 2 });
+    expect(Number(row(small, 'Surface gravity').text.split(' ')[0])).toBeCloseTo(4 * g0, 1);
+  });
+
+  it('a planet whose mass was only estimated (or whose size was) has no such lines until the explorer sets what is missing', () => {
+    // (the archive estimates some planets' masses from their size, and some sizes from their mass)
+    let est: ExoPlanetT | undefined;
+    for (let i = 0; i < systems.archiveCount.systems && !est; i++) est = systems.archiveSystem(i)?.planets.find((p) => p.spec.real && p.spec.est.includes('mass') && !p.spec.est.includes('radius') && p.spec.radiusM > 0 && p.spec.massKg > 0);
+    expect(est).toBeDefined();
+    const e = est!, s = e.spec;
+    expect(workedOut(e)).toEqual([]);
+    // its mass set: its size is the archive's own, and the lines come
+    expect(workedOut(e, null, { massKg: 2 * s.massKg, radiusM: s.radiusM }).map((r) => r.label)).toEqual(['Surface gravity', 'Escape velocity', 'Mean density']);
+    // its size set alone: its mass is still an estimate (the archive's), and nothing is worked out
+    expect(workedOut(e, null, { massKg: s.massKg, radiusM: 2 * s.radiusM })).toEqual([]);
+  });
 });
 
 describe('the zones round a small star (src/app/WhatIf.ts: zonesOf)', () => {

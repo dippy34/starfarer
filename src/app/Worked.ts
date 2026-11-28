@@ -37,10 +37,10 @@ function cataloguedPeriod(label: string, p: { days: number; source: string; how:
  * a black hole its horizon. Nothing here is looked up or made up: a line whose ingredients are
  * not known (the mass of a small moon, the size of a planet nobody has measured) is left out.
  */
-export function workedOut(obj: SpaceObject, catalogue: Catalogued | null = null): Worked[] {
+export function workedOut(obj: SpaceObject, catalogue: Catalogued | null = null, now: PlanetNow | null = null): Worked[] {
   if (obj instanceof Body) return ofBody(obj, catalogue);
   if (obj instanceof BlackHole) return ofBlackHole(obj);
-  if (obj instanceof ExoPlanet) return ofExoPlanet(obj);
+  if (obj instanceof ExoPlanet) return ofExoPlanet(obj, now);
   return [];
 }
 
@@ -189,13 +189,28 @@ function ofBlackHole(bh: BlackHole): Worked[] {
   ];
 }
 
-function ofExoPlanet(p: ExoPlanet): Worked[] {
+/**
+ * The mass (kg) and mean radius (m) a planet of another star has now in live physics (src/universe/PlanetarySim.ts), where either
+ * is not the catalogue's: the explorer set it (Mass, Size), and what follows is worked out from it.
+ */
+export interface PlanetNow { massKg: number; radiusM: number }
+
+/**
+ * A planet of another star: its surface gravity, escape velocity and density, from its mass and size as they are now (`now`, in
+ * live physics, where the explorer changed either) or the archive's. Only what is known goes in: a mass or a size the archive
+ * measured, or one the explorer set; one that was estimated to draw the planet (or generated) proves nothing, so the lines wait
+ * until both are known.
+ */
+function ofExoPlanet(p: ExoPlanet, now: PlanetNow | null): Worked[] {
   const s = p.spec;
-  // (only what was measured: a size or a mass that was estimated to draw the planet proves nothing)
-  if (!s.real || s.est.includes('mass') || s.est.includes('massMin') || s.est.includes('radius') || !(s.massKg > 0) || !(s.radiusM > 0)) return [];
+  const setMass = !!now && now.massKg !== s.massKg, setSize = !!now && now.radiusM !== s.radiusM;
+  const massKnown = setMass || (s.real && !s.est.includes('mass') && !s.est.includes('massMin'));
+  const sizeKnown = setSize || (s.real && !s.est.includes('radius'));
+  const mass = now?.massKg ?? s.massKg, radius = now?.radiusM ?? s.radiusM;
+  if (!massKnown || !sizeKnown || !(mass > 0) || !(radius > 0)) return [];
   return [
-    row('Surface gravity', surfaceGravity(s.massKg, s.radiusM)),
-    row('Escape velocity', escapeVelocity(s.massKg, s.radiusM)),
-    row('Mean density', density(s.massKg, s.radiusM)),
+    row('Surface gravity', surfaceGravity(mass, radius)),
+    row('Escape velocity', escapeVelocity(mass, radius)),
+    row('Mean density', density(mass, radius)),
   ];
 }

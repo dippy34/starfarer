@@ -32,7 +32,8 @@
 //   - another star's planets (src/universe/PlanetarySim.ts), at TRAPPIST-1 e: its card offers Mass, Size, Move and Remove;
 //     Mass makes it twice as heavy and live physics comes on round TRAPPIST-1 without moving it off its orbit; Undo gives
 //     back its real mass, exactly on its orbit; a finger moves it a third further from its star; time runs on, and Back
-//     to reality puts it on its orbit again, at the moment the first change was made
+//     to reality puts it on its orbit again, at the moment the first change was made; a link and a save made after Mass to twice,
+//     opened in a new page, have it twice as heavy, simulated, at the same moment; More science says its gravity at the new mass
 //   - Mass on the real black holes (Sagittarius A*, Cygnus X-1): the card's Mass opens its panel, a tenth to ten times the measured mass;
 //     at four times it the card's horizon reads four times as many km and the shadow drawn from the same place is four times as wide
 //     in pixels; Real mass and Undo put it back; a link and a save keep it (block `holemass`)
@@ -2000,6 +2001,75 @@ for (const kind of kinds) {
       check(on('Mass: TRAPPIST-1 e twice as heavy; live physics comes on round TRAPPIST-1, and the planet stays on its orbit'),
         s.on && s.live && Math.abs(s.factor - 2) < 0.1 && s.jd === s0.jd && s.off < 1 && /TRAPPIST-1/.test(s.mark) && said.some((t) => /Live physics is on round TRAPPIST-1/.test(t)),
         `×${s.factor.toFixed(3)} ("${read}"), ${s.off.toExponential(2)} m off its rail, the mark "${s.mark}"; "${said.join('" then "')}"`);
+    });
+
+    // What is read of TRAPPIST-1 e in a page: live physics, how many times its real mass it has, the date, whether it is simulated
+    const exoIn = (p) => p.evaluate(() => {
+      const a = window.app, e = a.findByName('TRAPPIST-1 e'), b = a.powerBody?.(e, false);
+      return { on: a.physics.on, live: !!e.system.live, factor: b ? b.gm / a.physics.realGm(b) : 0, sim: !!b && a.physics.simulated(b), jd: a.clock.jdTdb, paused: a.clock.paused, sel: a.selection?.name ?? null, system: a.physics.system.sun?.name ?? null };
+    });
+    // another page of the same browser (its own app, as a link is opened in, and the saves on the device the same)
+    const another = async () => {
+      const p = await ctx.newPage();
+      collectErrors(p, errors);
+      await p.goto(`${base}?menu=0&time=${START}&paused=1&target=Earth&dist=6`, { waitUntil: 'load' });
+      await p.waitForFunction(() => window.app && window.app.frameCount > 30 && !document.getElementById('boot'), null, { timeout: 600000 });
+      return p;
+    };
+    // the link and a save made now: a changed system of another star is kept like the Sun's (src/app/SceneWorld.ts, form 3)
+    const kept = { link: '', id: '', mine: null };
+    await step('a link made after Mass to twice, opened in a new page: TRAPPIST-1 e at twice its mass, simulated, at the same moment, with TRAPPIST-1 still its star', async () => {
+      kept.mine = await exo();
+      const mine = await exoIn(page);
+      kept.link = await page.evaluate(() => window.app.sceneLink());
+      const frag = kept.link.slice(kept.link.indexOf('#') + 1);
+      const p2 = await another();
+      const before = await exoIn(p2);
+      await p2.evaluate((f) => window.app.openFragment(f), frag);
+      await until(p2, () => window.app.physics.on, null, 60);
+      await frames(p2, 4);
+      const s = await exoIn(p2);
+      await p2.close();
+      check(on('a link made after Mass to twice, opened in a new page: TRAPPIST-1 e at twice its mass, simulated, at the same moment, with TRAPPIST-1 still its star'),
+        /&w=[A-Za-z0-9_-]+/.test(frag) && !before.on && s.on && s.live && s.sim && Math.abs(s.factor - 2) < 0.01 && Math.abs(s.jd - mine.jd) * 86400 < 1 && s.sel === 'TRAPPIST-1 e' && /TRAPPIST-1/.test(s.system ?? ''),
+        `link ${frag.length} chars; opened: live ${s.on}, simulated ${s.sim}, ×${s.factor.toFixed(4)}, ${((s.jd - mine.jd) * 86400).toFixed(3)} s from the moment it was made, selected ${s.sel}, system ${s.system}`);
+    });
+    await step('a save made after Mass to twice, opened in a new page: the same', async () => {
+      const mine = await exoIn(page);
+      await page.evaluate(() => window.app.saveScene());
+      kept.id = await page.evaluate(() => JSON.parse(localStorage.getItem('starfarer-saves'))[0].id);
+      const p2 = await another();
+      await p2.evaluate((id) => window.app.openSave(id), kept.id);
+      await until(p2, () => window.app.physics.on, null, 60);
+      await frames(p2, 4);
+      const s = await exoIn(p2);
+      await p2.close();
+      check(on('a save made after Mass to twice, opened in a new page: the same'),
+        s.on && s.live && s.sim && Math.abs(s.factor - 2) < 0.01 && Math.abs(s.jd - mine.jd) * 86400 < 1 && s.sel === 'TRAPPIST-1 e',
+        `opened: live ${s.on}, simulated ${s.sim}, ×${s.factor.toFixed(4)}, ${((s.jd - mine.jd) * 86400).toFixed(3)} s from the moment it was saved, selected ${s.sel}`);
+    });
+    await step('Share and Save no longer say the changes round TRAPPIST-1 are not in them', async () => {
+      await listen(page);
+      await page.evaluate(() => window.app.saveScene());
+      await frames(page, 2);
+      const said = await heard(page);
+      check(on('Share and Save no longer say the changes round TRAPPIST-1 are not in them'), said.some((t) => /^Saved: /.test(t)) && !said.some((t) => /not in it/.test(t)), `"${said.join('" then "')}"`);
+    });
+    await step("More science of TRAPPIST-1 e says its surface gravity at the new mass (twice the real mass: twice the gravity), and its working shows the new mass", async () => {
+      await openCard(page);
+      if (!(await shown(page, '#hud .card .facts .plain'))) await press(page, '#hud .card [data-info]');
+      if (!(await shown(page, '#hud .card .science'))) await press(page, '#hud .card [data-science]');
+      await frames(page, 3);
+      const read = await page.evaluate(() => {
+        const a = window.app, e = a.findByName('TRAPPIST-1 e'), s = e.spec, g = (6.6743e-11 * s.massKg) / s.radiusM ** 2, now = a.powerBody(e, false).gm / 6.6743e-11;
+        const rows = [...document.querySelectorAll('#hud .card .science details')].map((d) => [d.querySelector('summary span').textContent, d.querySelector('summary b').textContent, d.querySelector('code').textContent]);
+        return { row: rows.find((r) => r[0] === 'Surface gravity') ?? null, real: g, massKg: s.massKg, now };
+      });
+      const shownG = read.row ? parseFloat(read.row[1]) : NaN;
+      check(on('More science of TRAPPIST-1 e says its surface gravity at the new mass (twice the real mass: twice the gravity), and its working shows the new mass'),
+        !!read.row && Math.abs(shownG / (2 * read.real) - 1) < 0.02 && /m\/s²/.test(read.row[1]) && read.row[2].includes(read.now.toExponential(6).slice(0, 4)) && !read.row[2].includes(`${read.massKg.toExponential(6).slice(0, 4)}e`),
+        JSON.stringify({ row: read.row, twiceReal: 2 * read.real, now: read.now, real: read.massKg }));
+      await press(page, '#hud .card [data-science]');
     });
 
     await step("Undo: TRAPPIST-1 e's real mass again, exactly on its orbit, and live physics off", async () => {
