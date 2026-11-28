@@ -183,3 +183,20 @@ describe('a real black hole with a changed mass', () => {
     }
   });
 });
+
+describe('arriving at a black hole', () => {
+  it('comes in 30-45 degrees above or below its disk: the disk seen at a slant, the shadow round in its middle (the owner: "I still want them circular")', () => {
+    const elevation = (bh: BlackHole, from: Vector3) => (Math.asin(Math.abs(bh.approachDir(from).dot(bh.diskNormal))) * 180) / Math.PI;
+    for (const bh of holes) {
+      const inPlane = new Vector3().crossVectors(bh.diskNormal, new Vector3(0.3, 0.5, 0.8)).normalize();
+      // from in the disk's plane (it was 6 degrees: nearly edge-on, the shadow squeezed into an oval), from over a pole,
+      // and from in between, where it stays
+      expect(elevation(bh, inPlane)).toBeCloseTo(30, 6);
+      expect(elevation(bh, bh.diskNormal.clone().negate())).toBeCloseTo(45, 6);
+      const at40 = inPlane.clone().multiplyScalar(Math.cos((40 * Math.PI) / 180)).addScaledVector(bh.diskNormal, Math.sin((40 * Math.PI) / 180));
+      expect(elevation(bh, at40)).toBeCloseTo(40, 6);
+      // on the side it came from
+      expect(Math.sign(bh.approachDir(at40).dot(bh.diskNormal))).toBe(1);
+    }
+  });
+});

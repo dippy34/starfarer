@@ -92,6 +92,9 @@ export function plainFacts(app: App, o: SpaceObject): [string, string][] {
     const across = (o.shape?.rEq ?? o.radius) / SUN_RADIUS;
     const sure = o.shape || o.measured ? '' : unsure || ' (estimated)';
     rows.push(['Size', `${times(across)} as wide as the Sun${sure}`]);
+    // (the seven stars whose shape has been measured are drawn as measured, wider across the equator: said so, so the oval
+    // reads as the star's and not as the screen's; every other star is round)
+    if (o.shape) rows.push(['Shape', `spins so fast it bulges: ${Math.round((o.shape.rEq / o.shape.rPol - 1) * 100)}% wider across its equator than pole to pole (measured)`]);
     const lum = Math.pow(10, -0.4 * (o.absMag - SUN_ABS_MAG));
     rows.push(['Brightness', `${brightnessWords(lum)}${unsure}`]);
     rows.push(['Surface', `about ${celsiusWords(o.teff)}`]);

@@ -1,7 +1,8 @@
 import { Matrix3, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import {
-  EYE_STAND, FLOAT_EYE, G_NEWTON, GroundMarks, MAX_DIVE, STEP_UP, SWIM_SPEED, airDrag, JUMP_SPEED, SLOPE_LIMIT, WALK_SPEED, WalkBody, cannotWalkReason, escapeSpeed, gravityAt, jumpSpeed, runSpeed,
+  EYE_STAND, FLOAT_EYE, G_NEWTON, GroundMarks, MAX_DIVE, STEP_UP, STICK_DEAD, STICK_TURN, SWIM_SPEED, TOUCHDOWN_SPEED, airDrag, JUMP_SPEED, SLOPE_LIMIT, WALK_SPEED, WalkBody,
+  cadence, cannotWalkReason, descentPlan, descentSeconds, escapeSpeed, gravityAt, jumpSpeed, runSpeed, spring, stickIntent,
   type GroundFn, type WalkIntent,
 } from '../src/app/Walk';
 
@@ -386,5 +387,153 @@ describe('the water\'s edge, and swimming', () => {
     const b = shoreWalker(2);
     for (let i = 0; i < 4 * 60; i++) b.step(1 / 60, intent({ wish: new Vector3(-1, 0, 0) }), flat);
     expect(xm(b)).toBeLessThan(-1);
+  });
+});
+
+describe('coming down to walk (one glide, the owner: "way smoother ... as human and realistic as possible")', () => {
+  const sample = (c0: number, v0 = 0, n = 2000) => {
+    const p = descentPlan(c0, v0);
+    return { p, cs: Array.from({ length: n + 1 }, (_, i) => p.at((p.T * i) / n)) };
+  };
+
+  it('takes a moment for each tenfold of height: ~2.6 s from 20 m, ~5.6 s from 20 km, never more than 8', () => {
+    expect(descentSeconds(20)).toBeGreaterThan(2.3);
+    expect(descentSeconds(20)).toBeLessThan(3);
+    expect(descentSeconds(20e3)).toBeGreaterThan(5);
+    expect(descentSeconds(20e3)).toBeLessThan(6.2);
+    expect(descentSeconds(3.5e6)).toBeLessThanOrEqual(8);
+    expect(descentSeconds(0.5)).toBeGreaterThanOrEqual(1.6);
+  });
+
+  it('goes from the height it starts at to the ground, only ever down, never under it', () => {
+    for (const [c0, v0] of [[18, 0], [1500, 0], [20e3, 0], [1.6e6, 0], [3e5, 4e5], [50, 400], [5e3, 1e6]]) {
+      const { p, cs } = sample(c0, v0);
+      expect(cs[0]).toBeCloseTo(c0, 6);
+      expect(cs[cs.length - 1]).toBe(0);
+      expect(p.at(p.T + 1)).toBe(0);
+      for (let i = 1; i < cs.length; i++) {
+        expect(cs[i]).toBeGreaterThanOrEqual(0);
+        expect(cs[i]).toBeLessThanOrEqual(cs[i - 1] + 1e-9);
+      }
+    }
+  });
+
+  it('starts from rest gently: no jump from standing still to kilometres a second', () => {
+    for (const c0 of [18, 1500, 20e3, 1.6e6]) {
+      const p = descentPlan(c0);
+      // the first twentieth of a second comes down less than a hundredth of the height (it was 7%: 1.5 per second)
+      expect(c0 - p.at(0.05)).toBeLessThan(0.01 * c0);
+    }
+  });
+
+  it('picks up the pace of the flight that brought the eye here', () => {
+    const p = descentPlan(3e5, 2e5);
+    const v = (p.at(0) - p.at(1e-4)) / 1e-4;
+    expect(v / 2e5).toBeGreaterThan(0.97);
+    expect(v / 2e5).toBeLessThan(1.03);
+  });
+
+  it('the feet come down at a step\'s pace, and the last metres are slow', () => {
+    for (const c0 of [18, 1500, 20e3, 1.6e6]) {
+      const p = descentPlan(c0);
+      const vEnd = p.at(p.T - 1e-4) / 1e-4;
+      expect(vEnd / TOUCHDOWN_SPEED).toBeGreaterThan(0.9);
+      expect(vEnd / TOUCHDOWN_SPEED).toBeLessThan(1.1);
+      // the last metre takes about half a second or more
+      let t = p.T;
+      while (t > 0 && p.at(t) < 1) t -= 1e-3;
+      expect(p.T - t).toBeGreaterThan(0.4);
+    }
+  });
+});
+
+describe('a person\'s steps', () => {
+  it('about two steps a second at an easy walk on Earth, ~0.7 m long; under three running', () => {
+    const g = 9.81;
+    expect(cadence(1.4, g)).toBeGreaterThan(1.8);
+    expect(cadence(1.4, g)).toBeLessThan(2.1);
+    expect(1.4 / cadence(1.4, g)).toBeGreaterThan(0.65);
+    expect(1.4 / cadence(1.4, g)).toBeLessThan(0.8);
+    expect(cadence(3.8, g)).toBeGreaterThan(2.5);
+    expect(cadence(3.8, g)).toBeLessThan(3);
+    // faster always means quicker steps, with no jump between a walk and a run
+    for (let v = 0.2; v < 5; v += 0.05) expect(cadence(v + 0.05, g)).toBeGreaterThan(cadence(v, g));
+    expect(Math.abs(cadence(2.2 + 1e-6, g) - cadence(2.2 - 1e-6, g))).toBeLessThan(1e-4);
+  });
+
+  it('slower, longer strides on the Moon (over a metre at a walk)', () => {
+    const gMoon = gravityAt(MOON.gm, MOON.r);
+    expect(cadence(1.4, gMoon)).toBeLessThan(cadence(1.4, 9.81) * 0.75);
+    expect(1.4 / cadence(1.4, gMoon)).toBeGreaterThan(1);
+  });
+});
+
+describe('the touch stick', () => {
+  it('a thumb resting in the middle does nothing', () => {
+    expect(stickIntent(0.05, -0.08)).toEqual({ ahead: 0, turn: 0, pace: 0 });
+    expect(stickIntent(STICK_DEAD * 0.99, 0).turn).toBe(0);
+  });
+
+  it('pushed up it walks ahead as fast as it is pushed: a walk at three quarters of the way, a run all the way', () => {
+    const part = stickIntent(0, -0.6);
+    expect(part.ahead).toBeGreaterThan(0.6);
+    expect(part.ahead).toBeLessThan(0.8);
+    expect(part.pace).toBe(0);
+    expect(part.turn).toBeCloseTo(0, 12);
+    expect(stickIntent(0, -(STICK_DEAD + 0.75 * (1 - STICK_DEAD))).ahead).toBeCloseTo(1, 6);
+    expect(stickIntent(0, -1)).toEqual({ ahead: 1, turn: 0, pace: 1 });
+    // more push, never slower
+    let last = -1;
+    for (let y = 0; y <= 1; y += 0.01) {
+      const s = stickIntent(0, -y), v = s.ahead + s.pace;
+      expect(v).toBeGreaterThanOrEqual(last);
+      last = v;
+    }
+  });
+
+  it('to a side it turns that way (on the spot when pushed only sideways), gently near the middle', () => {
+    const right = stickIntent(1, 0), left = stickIntent(-1, 0);
+    expect(right.ahead).toBe(0);
+    expect(right.turn).toBeCloseTo(-STICK_TURN, 9);
+    expect(left.turn).toBeCloseTo(STICK_TURN, 9);
+    expect(Math.abs(stickIntent(0.3, 0).turn)).toBeLessThan(0.1 * STICK_TURN);
+    // up and to the right: ahead and turning right together, a curve
+    const both = stickIntent(0.7, -0.7);
+    expect(both.ahead).toBeGreaterThan(0.85);
+    expect(both.turn).toBeLessThan(-0.6);
+  });
+
+  it('pulled down it steps back, at most at a slow walk, never a run', () => {
+    const back = stickIntent(0, 1);
+    expect(back.ahead).toBeCloseTo(-0.6, 9);
+    expect(back.pace).toBe(0);
+  });
+
+  it('a pace between a walk and a run is that much of the way from the one speed to the other', () => {
+    const ground = sphere(EARTH.r);
+    const b = walker(EARTH, ground);
+    b.lope = false;
+    const wish = new Vector3(1, 0, 0);
+    for (let i = 0; i < 240; i++) b.step(1 / 60, intent({ wish, run: true, pace: 0.5 }), ground);
+    expect(b.groundSpeed).toBeCloseTo(WALK_SPEED + 0.5 * (runSpeed(9.82) - WALK_SPEED), 1);
+    // and the stick's part way walk is that share of a walk
+    for (let i = 0; i < 240; i++) b.step(1 / 60, intent({ wish: wish.clone().multiplyScalar(0.7), pace: 0 }), ground);
+    expect(b.groundSpeed).toBeCloseTo(0.7 * WALK_SPEED, 3);
+  });
+});
+
+describe('the head over the ground', () => {
+  it('a critically damped spring: nine tenths of a step up in about a third of a second, never overshoots from rest, the same at any frame rate', () => {
+    const run = (dt: number, T: number) => {
+      let x = 0, v = 0, most = 0;
+      for (let t = 0; t < T - 1e-9; t += dt) { [x, v] = spring(x, v, 0.3, 11, dt); most = Math.max(most, x); }
+      return { x, most };
+    };
+    expect(run(1 / 60, 0.36).x).toBeGreaterThan(0.27);
+    expect(run(1 / 60, 0.1).x).toBeLessThan(0.15);
+    expect(run(1 / 60, 2).most).toBeLessThanOrEqual(0.3 + 1e-12);
+    expect(run(1 / 60, 0.2).x).toBeCloseTo(run(1 / 10, 0.2).x, 9);
+    // stepping onto a 0.3 m rock, the eye has not jumped there in the first frame
+    expect(run(1 / 60, 1 / 60).x).toBeLessThan(0.05);
   });
 });

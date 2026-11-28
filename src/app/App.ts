@@ -582,6 +582,11 @@ export class App {
     app.showSaves();
     app.bindKeys();
     window.addEventListener('resize', () => app.resize());
+    // (and whenever the canvas itself changes size, measured after the page is laid out: on an iPhone the keyboard that
+    // search brings up, and its going, change the page's height without a window resize that has the new size yet, and the
+    // last frame was stretched to the new shape, everything round squashed, the owner, 28 Nov 2026)
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => app.resize()).observe(app.renderer.canvas);
+    window.visualViewport?.addEventListener('resize', () => app.resize());
     return app;
   }
 
@@ -654,14 +659,22 @@ export class App {
   // ------------------------------------------------------------------ setup
   private resize(): void {
     const c = this.renderer.canvas;
-    this.cssW = c.clientWidth || window.innerWidth;
-    this.cssH = c.clientHeight || window.innerHeight;
+    const w = c.clientWidth || window.innerWidth, h = c.clientHeight || window.innerHeight;
+    const ratio = canvasRatio(window.devicePixelRatio || 1, w, h);
+    // (the keyboard's coming and going asks again and again: the targets are made again only for a new size)
+    const same = w === this.cssW && h === this.cssH && ratio === this.sizedRatio;
+    this.cssW = w;
+    this.cssH = h;
     this.rig.viewport.width = this.cssW;
     this.rig.viewport.height = this.cssH;
     // what the camera is aimed at sits in the room the interface leaves (an upright phone: above the card)
     this.rig.aim = this.hud.subjectLift() * this.rig.pixelAngle;
-    this.renderer.setSize(this.cssW, this.cssH, canvasRatio(window.devicePixelRatio || 1, this.cssW, this.cssH));
+    if (same) return;
+    this.sizedRatio = ratio;
+    this.renderer.setSize(this.cssW, this.cssH, ratio);
   }
+  /** the pixel ratio the canvas was last sized at (resize) */
+  private sizedRatio = 0;
 
   private applyUrl(): void {
     const q = new URLSearchParams(location.search);

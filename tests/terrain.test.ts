@@ -1,7 +1,7 @@
 import { Matrix4, type Mesh, Quaternion, ShaderMaterial, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { UPos } from '../src/core/upos';
-import { Rocks } from '../src/render/Rocks';
+import { Rocks, sunOverHorizon } from '../src/render/Rocks';
 import { TerrainPatch } from '../src/render/TerrainPatch';
 import type { Body } from '../src/universe/Body';
 import { EXO_CRATER_CELLS, ExoGround, exoQuantile, exoQuantiles, exoTerrain } from '../src/universe/ExoTerrain';
@@ -309,5 +309,18 @@ describe('generated planets', () => {
     expect(EXO_FRAG).toContain(`float cellS[3] = float[3](${EXO_CRATER_CELLS.map((c) => c[0].toFixed(1)).join(', ')});`);
     expect(EXO_FRAG).toContain(`float densS[3] = float[3](${EXO_CRATER_CELLS.map((c) => String(c[1])).join(', ')});`);
     expect(EXO_FRAG).toContain(`float depS[3] = float[3](${EXO_CRATER_CELLS.map((c) => String(c[2])).join(', ')});`);
+  });
+});
+
+describe('rocks at night', () => {
+  it('take no sunlight with the Sun under the horizon (an airless world\'s night rocks shone as by day), all of it well over it', () => {
+    expect(sunOverHorizon(Math.sin((-8 * Math.PI) / 180))).toBe(0);
+    expect(sunOverHorizon(Math.sin((-2 * Math.PI) / 180))).toBe(0);
+    expect(sunOverHorizon(Math.sin((2 * Math.PI) / 180))).toBe(1);
+    expect(sunOverHorizon(Math.sin((25 * Math.PI) / 180))).toBe(1);
+    // half the disc on the horizon, half lit, and none of it a step
+    const at0 = sunOverHorizon(-0.003);
+    expect(at0).toBeCloseTo(0.5, 9);
+    for (let mu = -0.05; mu < 0.05; mu += 0.001) expect(Math.abs(sunOverHorizon(mu + 0.001) - sunOverHorizon(mu))).toBeLessThan(0.07);
   });
 });

@@ -6,6 +6,7 @@ import {
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { UPos } from '../core/upos';
 import { baseRadius, vnoise } from '../universe/Terrain';
+import { SUN_PEN } from '../universe/TerrainTiles';
 import { adaptMaterials, MAT, MATERIALS, ROCK_SHADOW_GLSL } from './Materials';
 import { FIX_LOGDEPTH, GLOBALS, LITE, OUTPUT_FRAGMENT, PROJECT_PARS } from './shaders/xr';
 import type { PlanetTerrain as TerrainPatch } from './PlanetTerrain';
@@ -406,7 +407,11 @@ export class Rocks {
     m.uSunIrr.value = u.uSunIrr.value;
     m.uExposure.value = (u.uExposure.value as number);
     m.uAirless.value = u.uAirless ? u.uAirless.value : 0;
-    this.skyLight(u, below.dir.clone().applyQuaternion(q), m.uSunT.value as Vector3, m.uSky.value as Vector3);
+    const upW = below.dir.clone().applyQuaternion(q);
+    this.skyLight(u, upW, m.uSunT.value as Vector3, m.uSky.value as Vector3);
+    // (no sunlight on the rocks with the Sun under the horizon, air or none: the ground's own curve hides it. The relief's
+    // clearance is only worked out for ground the Sun is up over, and on an airless world the night's rocks shone as by day)
+    (m.uSunT.value as Vector3).multiplyScalar(sunOverHorizon((u.uSunDir.value as Vector3).dot(upW)));
     m.uMap.value = u.uMap?.value ?? null;
     m.uHasMap.value = u.uHasMap?.value ?? 0;
     m.uMapGray.value = u.uMapGray?.value ?? 0;
@@ -718,4 +723,9 @@ export class Rocks {
   warmupObjects(): InstancedMesh[] {
     return [this.meshes[0]];
   }
+}
+
+/** How much of the Sun is over the horizon (0..1) at `mu`, the sine of its height there: the relief's penumbra (TerrainTiles). */
+export function sunOverHorizon(mu: number): number {
+  return Math.min(1, Math.max(0, 0.5 + (mu + 0.003) / SUN_PEN));
 }

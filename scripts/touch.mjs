@@ -443,6 +443,23 @@ const centreOf = async (page, sel) => {
   check('Search is ready to type, at the top of the screen (clear of the keyboard)', focused && typing.cls && typing.top < 60, JSON.stringify(typing));
   check('typing finds it', rows[0] === 'Sirius', rows.slice(0, 3).join(', '));
   await page.screenshot({ path: path.join(outDir, 'touch-8-search.png'), timeout: 300000 });
+  // the iPhone's keyboard, which search brings up: the page's height changes under it without a window resize that has the
+  // new size (emulated here: the page's foot raised by a keyboard's height, no resize event at all), and back when it goes.
+  // The drawing follows the view's shape each time, so nothing round is drawn squashed (the owner, 28 Nov 2026: "the screen
+  // is getting squished when I search for stuff")
+  const shape = () => page.evaluate(() => {
+    const a = window.app, c = a.renderer.canvas, r = a.renderer;
+    return { css: [c.clientWidth, c.clientHeight], buf: [c.width / r.pixelRatio, c.height / r.pixelRatio], aspect: r.camera.aspect };
+  });
+  const fits = (s) => Math.abs(s.buf[0] - s.css[0]) <= 1 && Math.abs(s.buf[1] - s.css[1]) <= 1 && Math.abs(s.aspect - s.css[0] / s.css[1]) < 0.005;
+  await page.evaluate(() => { document.body.style.bottom = '340px'; });
+  await f.frames(3);
+  const kbOpen = await shape();
+  await page.evaluate(() => { document.body.style.bottom = ''; });
+  await f.frames(3);
+  const kbGone = await shape();
+  check('the keyboard\'s coming and going (the page\'s height changing with nothing to say so) squashes nothing: the drawing follows the view\'s shape each time',
+    fits(kbOpen) && fits(kbGone) && kbOpen.css[1] < kbGone.css[1] - 300, JSON.stringify({ kbOpen, kbGone }));
   await tapOn('.explore .row');
   st = await state(page);
   check('a result is chosen with a tap', st.selection === 'Sirius' && st.flying && st.sheet === 'card', JSON.stringify([st.selection, st.flying, st.sheet]));

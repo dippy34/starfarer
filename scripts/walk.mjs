@@ -298,6 +298,49 @@ if (which === 'all' || which === 'touch') {
   const f = await fingers(page);
   const at = (sel) => page.evaluate((q) => { const b = document.querySelector(q).getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2, w: b.width }; }, sel);
   if (await page.evaluate(() => !document.querySelector('.hud-coach').hidden)) await f.tap(await at('.hud-coach [data-coach]'));
+  // Land on the Moon's card, at the Moon: one glide from there to standing (the owner, 28 Nov 2026: "I need the on land to be
+  // way smoother and easier, try making it as human and realistic as possible"): no stop on the way, only ever down, from
+  // rest gently, the view tilting up from the Moon below to the horizon ahead and level before the ground, standing at the end
+  await page.evaluate(() => { const a = window.app, m = a.findByName('Moon'); a.select(m); a.goTo(m); });
+  await page.waitForFunction(() => !window.app.rig.autopilot && window.app.rig.target?.name === 'Moon' && document.querySelector('#hud .card [data-act="go"]')?.textContent.includes('Land'), null, { timeout: 600000 });
+  await f.frames(3);
+  await page.evaluate(() => {
+    const a = window.app, w = a.walk, moon = a.findByName('Moon');
+    window.__land = [];
+    let after = 0;
+    const tick = () => {
+      const up = a.rig.upos.sub(moon.upos, a.rig.vel.clone()).normalize(), fw = a.rig.forward(a.rig.vel.clone());
+      window.__land.push({ state: w.state, auto: a.rig.autopilot, t: w.descend.t, T: w.descend.plan.T, c: w.descend.c, pitch: Math.asin(Math.max(-1, Math.min(1, fw.dot(up)))) * 57.29578 });
+      if (w.state === 'walk') after++;
+      if (after < 3 && window.__land.length < 5000) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  await f.tap(await at('#hud .card [data-act="go"]'));
+  const landed = await page.waitForFunction(() => window.app.walk.state === 'walk', null, { timeout: 900000 }).then(() => true).catch(() => false);
+  await f.frames(4);
+  {
+    const all = await page.evaluate(() => window.__land);
+    // (from the tap on: the frames before it are in free flight)
+    const log = all.slice(Math.max(0, all.findIndex((r) => r.state !== 'off')));
+    const glide = log.filter((r) => r.state === 'descend');
+    const states = [...new Set(log.map((r) => r.state))].join(' > ');
+    let up = 0, first = null;
+    for (let i = 1; i < glide.length; i++) if (glide[i].c > glide[i - 1].c + 1e-6) up++;
+    if (glide.length) first = { c0: glide[0].c, t: glide[0].t, T: glide[0].T };
+    // the height it started from: where the glide's own clock started (its first frame came down one step already)
+    const level = glide.filter((r) => r.c < 50);
+    const st = await page.evaluate(() => window.app.walk.debug());
+    check('t0: Land on the card at the Moon glides down to standing in one go: only ever down, at most 8 s, standing at the end',
+      landed && glide.length > 5 && up === 0 && !log.some((r) => r.state === 'off') && first.T <= 8 && st.state === 'walk' && Math.abs(st.eyeH - 1.7) < 0.15,
+      JSON.stringify({ states, frames: glide.length, up, first, eyeH: st.eyeH }));
+    check('t0b: ...the view tilts up from the Moon below to the horizon ahead, level (within 12 degrees) for the last 50 m, a little under it at the end',
+      glide.length > 5 && glide[0].pitch < -45 && level.length > 0 && level.every((r) => r.pitch > -12 && r.pitch < 3) && Math.abs(log[log.length - 1].pitch + 5.7) < 1.5,
+      JSON.stringify({ start: glide[0]?.pitch, at50: level[0]?.pitch, end: log[log.length - 1].pitch }));
+  }
+  await page.screenshot({ timeout: 400000, path: path.join(outDir, 't0-landed.png') });
+  await page.evaluate(() => window.app.walk.exit(true));
+  await f.frames(2);
   await goToSite(page, 'Apollo 17 landing site', 25);
   const offered = await page.waitForFunction(() => { const b = document.querySelector('.walk-fab'); return b && !b.hidden && b.getBoundingClientRect().width > 0; }, null, { timeout: 180000 }).then(() => true).catch(() => false);
   await f.tap(await at('.walk-fab'));
@@ -317,6 +360,23 @@ if (which === 'all' || which === 'touch') {
   const p1 = walk[walk.length - 1].pos;
   const moved = Math.hypot(p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]), top = Math.max(...walk.map((s) => s.speed));
   check('t2: the stick pushed part way walks the walker forward', moved > 1 && top > 0.5 && top < 1.6, `moved ${moved.toFixed(2)} m, top speed ${top.toFixed(2)} m/s`);
+  // the stick pushed to the right: the walker turns right where they stand, as a person turns to go another way (no sidestep)
+  {
+    const axes = () => page.evaluate(() => { const q = window.app.rig.quat; return { f: [-(2 * (q.x * q.z + q.w * q.y)), -(2 * (q.y * q.z - q.w * q.x)), -(1 - 2 * (q.x * q.x + q.y * q.y))], r: [1 - 2 * (q.y * q.y + q.z * q.z), 2 * (q.x * q.y + q.w * q.z), 2 * (q.x * q.z - q.w * q.y)] }; });
+    await page.waitForFunction(() => window.app.walk.body.groundSpeed < 0.05, null, { timeout: 120000 });
+    const a0 = await axes(), q0 = (await page.evaluate(() => window.app.walk.debug())).pos;
+    await f.press({ x: stick.x, y: stick.y });
+    await f.slide({ x: stick.x + stick.w * 0.3, y: stick.y });
+    await sample(page, 12);
+    await f.lift();
+    await page.waitForFunction(() => Math.abs(window.app.walk.turnRate) < 1e-3, null, { timeout: 120000 });
+    const a1 = await axes(), q1 = (await page.evaluate(() => window.app.walk.debug())).pos;
+    const turned = Math.acos(Math.min(1, a0.f[0] * a1.f[0] + a0.f[1] * a1.f[1] + a0.f[2] * a1.f[2])) * 57.2958;
+    const rightward = (a1.f[0] - a0.f[0]) * a0.r[0] + (a1.f[1] - a0.f[1]) * a0.r[1] + (a1.f[2] - a0.f[2]) * a0.r[2];
+    const stepped = Math.hypot(q1[0] - q0[0], q1[1] - q0[1], q1[2] - q0[2]);
+    check('t2b: the stick pushed to the right turns the walker right where they stand (no sidestep), and the turn eases out when let go',
+      turned > 3 && rightward > 0 && stepped < 0.3, `turned ${turned.toFixed(1)}°, stepped ${stepped.toFixed(2)} m`);
+  }
   // looking: a finger dragged to the right across the view turns it to the left
   const look = () => page.evaluate(() => { const q = window.app.rig.quat; return [-(2 * (q.x * q.z + q.w * q.y)), -(2 * (q.y * q.z - q.w * q.x)), -(1 - 2 * (q.x * q.x + q.y * q.y))]; });
   const right0 = await page.evaluate(() => { const q = window.app.rig.quat; return [-(1 - 2 * (q.y * q.y + q.z * q.z)), -(2 * (q.x * q.y + q.w * q.z)), -(2 * (q.x * q.z - q.w * q.y))]; });

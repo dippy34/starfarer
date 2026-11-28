@@ -1682,6 +1682,44 @@ its rocks black basalt (`Rocks.rockColour`); a giant's clouds with swirls finer 
 build stays at https://b4b8c1a5.starfarer.pages.dev (a Cloudflare deployment of its own, kept). The
 enlarging has its own switch in More, and its commits are kept apart so that they can be reverted.
 
+## Round, unsquashed, and landing like a person (28 Nov 2026, evening)
+
+The owner: "Everything like black holes are squished and stars, I still want them circular, and the screen is getting
+squished when I search for stuff and it's annoying, and I need the on land to be way smoother and easier, try making it as
+human and realistic as possible".
+*The squash after search:* the iPhone's keyboard changes the page's height without a window resize that has the new size
+yet, and the last frame was stretched to the new shape: everything round drawn oval, until something else resized. `App`
+now also resizes whenever the canvas itself changes size (a `ResizeObserver` on it, and `visualViewport`'s resize), and
+makes its targets again only for a new size (`sizedRatio`). touch.mjs pins it (the page's foot raised by a keyboard's
+height with no event at all, and back: the drawing and the camera's aspect follow each time).
+*Black holes round:* Go there came in 6-14 degrees over the disk, nearly edge-on, and its bright inner edge squeezed the
+shadow into a tilted oval; it now comes in 30-45 degrees over it (`BlackHole.approachDir`; tests/blackholes.test.ts): the
+shadow round in the middle, the far side lensed over it. Stars were round already, but for the seven whose shape has been
+measured (Altair, Vega, Regulus...: `StarShapes.ts`), which are kept as measured and now say so on the card ("Shape: spins so
+fast it bulges: 24% wider across its equator than pole to pole (measured)"), so the oval reads as the star's and not the
+screen's. (Decision recorded: kept, as real data; drawing them round is one line in `NearStars`/`StarLook` if the owner asks.)
+What is left of the upright phone's lift (the subject 10.8 degrees over the optical axis): under 2-3 % at the screen's middle.
+*Landing (`Walk.ts`):* one eased glide from wherever Land was pressed down to standing (`descentPlan`: a cubic in log height,
+`descentSeconds` 2.6 s from 20 m, 5.6 s from 20 km, at most 8; monotone by Fritsch-Carlson). It starts at the pace of the
+flight that brought the eye (Land at a world whose ground is drawn glides from there, with no flight first; a flight to a
+world hands over as soon as its ground is drawn, at the flight's speed: no stop between), the view pitches over from the
+world below to the horizon ahead (level from about 70 % of the way, `DESCENT_END_PITCH` a little under the horizon), what
+the view had off level (roll, the phone's lift) eases out early, the ground under the eye is followed smoothly as its tiles
+load, and the feet come down at 1.5 m/s (`TOUCHDOWN_SPEED`): the knees give (`TOUCHDOWN_DIP`), a footfall, prints, dust.
+It was: from rest to kilometres a second in a frame, the view held straight down until the last moment, then swung up.
+*Walking like a person:* steps at a person's cadence (`cadence`: ~1.9 a second at an easy walk on Earth, ~2.8 running, ~1.3
+and over a metre long on the Moon; it was 3 a second walking and 8 running), the head lowest as a foot comes down and swaying
+a little over the foot that carries the weight (no roll: the view stays level), easing in and out with walking and not while
+bounding; the head carried over the ground's small bumps by a critically damped spring (`HEAD_SPRING`, `spring`: nine tenths
+of a step up in a third of a second; it followed every bump within a twentieth), through the air with the body exactly, the
+landing's speed taken by the spring (the knees). The touch stick (`stickIntent`): up walks ahead as fast as it is pushed (a
+walk at three quarters of the way, a run all the way, `pace` in `WalkIntent`), down steps back slowly, and to a side it
+turns, easing into and out of the turn (`STICK_TURN` 1.7 rad/s), as a person turns to go another way: it used to sidestep.
+Rocks no longer shine at night: with the Sun under the horizon they take none of its light (`Rocks.sunOverHorizon`; an
+airless world's night rocks were lit as by day, the relief's clearance being worked out only where the Sun is up).
+Tests: tests/walk.test.ts (the glide, the steps, the stick, the spring), walk.mjs t0/t0b (Land on the card at the Moon: one
+glide, only down, at most 8 s, the view level for the last 50 m, standing) and t2b (the stick to a side turns, no sidestep).
+
 ## Next
 
 0. (28 Nov 2026, midday; the owner's fix list is the order) Waiting on the owner: the "release" (the owner's

@@ -50,6 +50,107 @@ export const WALK_REACH = 100;
 export const FLOAT_EYE = 0.32;
 export const SWIM_SPEED = 0.9, SWIM_FAST = 1.8, SWIM_ACCEL = 1.5, DIVE_SPEED = 1.2, RISE_SPEED = 1.4, BUOYANCY = 0.5, MAX_DIVE = 40;
 
+/**
+ * Coming down to walk (the owner, 28 Nov 2026: "I need the on land to be way smoother and easier, try making it as human and
+ * realistic as possible"). One eased glide from wherever Land was pressed down to standing: in log height (each tenfold of
+ * height takes about the same moment), starting at the pace the flight that brought the eye had (no stop between the flight
+ * and the landing), the view pitching over from the world below to the horizon ahead on the way (as the Apollo landers
+ * pitched over to see their site) and level well before the ground, the last metres slowing to a step down's pace, the knees
+ * taking the touchdown. (It was a jump from rest to kilometres a second, the view held looking straight down until the last
+ * moment, then swung up to the horizon on the ground.)
+ */
+export const TOUCHDOWN_SPEED = 1.5;
+/** the log height's scale (m): the glide follows ln(1 + clearance / DESCENT_SCALE) */
+const DESCENT_SCALE = 1;
+/** where the view looks at the touchdown (rad): a little under the horizon, at the ground ahead */
+export const DESCENT_END_PITCH = -0.1;
+/** the knees' give at the touchdown (m/s, into the dip spring) */
+const TOUCHDOWN_DIP = 1.6;
+
+/** Seconds the glide down takes from `clearance` metres over standing height: ~2.6 s from 20 m, ~5.6 s from 20 km, at most 8. */
+export function descentSeconds(clearance: number): number {
+  return Math.min(8, Math.max(1.6, 1.4 + 0.42 * Math.log1p(Math.max(0, clearance) / DESCENT_SCALE)));
+}
+
+/** Cubic Hermite from (0, a) to (1, b) with slopes ma and mb (per unit of t), at t in [0, 1]. */
+function hermite01(t: number, a: number, b: number, ma: number, mb: number): number {
+  const t2 = t * t, t3 = t2 * t;
+  return (2 * t3 - 3 * t2 + 1) * a + (t3 - 2 * t2 + t) * ma + (-2 * t3 + 3 * t2) * b + (t3 - t2) * mb;
+}
+
+function smoothstep(a: number, b: number, x: number): number {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+}
+
+/**
+ * The glide down from `clearance` metres over standing height, coming down at `speed` m/s when it starts: its length (s) and
+ * the clearance (m) `t` seconds in (0 at the end, where the feet touch down at TOUCHDOWN_SPEED). Monotone: never below the
+ * ground, never back up (Fritsch–Carlson's limit on the two slopes).
+ */
+export function descentPlan(clearance: number, speed = 0): { T: number; at: (t: number) => number } {
+  const c0 = Math.max(0, clearance);
+  const T = descentSeconds(c0);
+  const L0 = Math.log1p(c0 / DESCENT_SCALE);
+  let s0 = -Math.max(0, speed) / (DESCENT_SCALE + c0), s1 = -TOUCHDOWN_SPEED / DESCENT_SCALE;
+  if (L0 > 1e-9) {
+    const D = -L0 / T, a = s0 / D, b = s1 / D, m = Math.hypot(a, b);
+    if (m > 3) { s0 *= 3 / m; s1 *= 3 / m; }
+  }
+  return {
+    T,
+    at: (t: number) => {
+      if (t >= T || L0 <= 1e-9) return 0;
+      const L = hermite01(Math.max(0, t) / T, L0, 0, s0 * T, s1 * T);
+      return DESCENT_SCALE * Math.expm1(Math.max(0, L));
+    },
+  };
+}
+
+/**
+ * Steps a second of someone walking or running at `v` m/s where gravity is `g` m/s²: ~1.9 at an easy walk on Earth (steps
+ * ~0.7 m long), ~2.6-2.8 running; slower and longer under low gravity (~1.3 a second on the Moon, steps over a metre). The
+ * footfalls, the bootprints and the head's rise and fall keep this beat. (It was 2.2 steps a second per m/s, a shuffle of
+ * 3 a second at a walk and 8 running.)
+ */
+export function cadence(v: number, g: number): number {
+  const earth = v < 2.2 ? 0.9 + 0.75 * Math.max(0, v) : 2.55 + 0.1 * (v - 2.2);
+  return earth * Math.min(1.1, Math.max(0.65, Math.pow(Math.max(g, 1e-3) / 9.80665, 0.25)));
+}
+
+/** The touch stick's dead middle (a share of its reach): a thumb resting on it does not creep. */
+export const STICK_DEAD = 0.12;
+/** Fastest turn with the stick pushed all the way to a side (rad/s): about a person's turn on the spot. */
+export const STICK_TURN = 1.7;
+
+/**
+ * What the touch stick asks for, `x` right and `y` down (-1..1 each): how far ahead (1) or back (-1) to go, how fast to turn
+ * (rad/s, positive to the left), and how far past a walk towards a run (0..1). Up walks ahead, as fast as it is pushed, a walk
+ * at three quarters of the way and a run all the way; down steps back, at a slow walk; to a side it turns, the more the
+ * farther, as a person turns to go another way (it was a sidestep, a camera on rails).
+ */
+export function stickIntent(x: number, y: number): { ahead: number; turn: number; pace: number } {
+  const mag = Math.min(1, Math.hypot(x, y));
+  if (mag <= STICK_DEAD) return { ahead: 0, turn: 0, pace: 0 };
+  const k = (mag - STICK_DEAD) / (1 - STICK_DEAD) / mag;
+  const fwd = -y * k, side = x * k;
+  const ahead = fwd > 0 ? Math.min(1, fwd / 0.75) : fwd < 0 ? Math.max(-0.6, (fwd / 0.75) * 0.6) : 0;
+  const pace = fwd > 0.75 ? Math.min(1, (fwd - 0.75) / 0.2) : 0;
+  return { ahead, turn: side ? -Math.sign(side) * side * side * STICK_TURN : 0, pace };
+}
+
+/**
+ * The spring that carries the head over the ground's small rises and falls (rad/s): nine tenths of a rise in about a third of
+ * a second (a step up), bumps a stride apart or closer mostly smoothed away.
+ */
+const HEAD_SPRING = 11;
+
+/** A critically damped spring's exact step towards `target` (rate `w`, rad/s) over `dt` s: its new place and speed. */
+export function spring(x: number, v: number, target: number, w: number, dt: number): [number, number] {
+  const e = x - target, a = v + w * e, k = Math.exp(-w * dt);
+  return [target + (e + a * dt) * k, (v - w * a * dt) * k];
+}
+
 /** Surface gravity (m/s²) at distance r (m) from the centre of a world of gravitational parameter gm (m³/s²). */
 export function gravityAt(gm: number, r: number): number {
   return r > 0 ? gm / (r * r) : 0;
@@ -93,6 +194,8 @@ export interface WalkIntent {
   jump: boolean;
   /** swimming: down (1), up (-1), or neither (0: the swimmer comes up of themselves) */
   dive?: number;
+  /** the touch stick: how far from a walk (0) to a run (1); the wish's length scales a walk below that */
+  pace?: number;
 }
 
 /** Ground radius (m from the world's centre) below a body-fixed unit direction. */
@@ -351,7 +454,8 @@ export class WalkBody {
     const up = _up.copy(this.pos).divideScalar(r);
     const g = gravityAt(this.gm, r);
     const vmaxAll = 0.3 * escapeSpeed(this.gm, r);
-    const speed = intent.crouch ? CROUCH_SPEED : intent.run ? runSpeed(g) : WALK_SPEED;
+    const speed = intent.crouch ? CROUCH_SPEED : intent.pace !== undefined ? WALK_SPEED + Math.min(1, Math.max(0, intent.pace)) * (runSpeed(g) - WALK_SPEED)
+      : intent.run ? runSpeed(g) : WALK_SPEED;
     const want = _a.copy(intent.wish).addScaledVector(up, -intent.wish.dot(up));
     if (want.lengthSq() > 1) want.normalize();
     want.multiplyScalar(speed);
@@ -608,8 +712,19 @@ export class Walk {
   private fwd = new Vector3(1, 0, 0);
   private pitch = 0;
   private eye = EYE_STAND;
-  /** smoothed feet radius (hides small jumps of the ground when the terrain is rebuilt) */
+  /** the radius the eye stands over: the feet's, carried over the ground's small rises and falls by a spring (and its speed) */
   private visR = 0;
+  private visV = 0;
+  /** the feet's radius and speed up last frame (m, m/s): the eye's offset from them is carried through the air */
+  private lastPr = 0;
+  private lastVr = 0;
+  /** seconds the feet have been on the ground; how much the steps' rise and fall shows (0..1, eased) */
+  private groundFor = 0;
+  private stepW = 0;
+  /** the stick's turn (rad/s, positive to the left), eased */
+  private turnRate = 0;
+  /** the feet have just come down from the glide (its speed, m/s): the first step on the ground lands them */
+  private touchdown = 0;
   private dip = 0;
   private dipVel = 0;
   private bobPhase = 0;
@@ -637,7 +752,18 @@ export class Walk {
   private lostFrame = 0;
   private approachTarget: SpaceObject | null = null;
   private approachWait = 0;
-  private descend = { h0: 1, pitch0: 0 };
+  /** the eye's height over the ground on the way in (m; -1 unknown) and the moment it was taken over, for the flight's pace */
+  private approachH = -1;
+  private approachDt = 0;
+  /**
+   * The glide down (descentPlan): seconds in, its plan, the clearance last frame (m), the view's pitch at the start and at the
+   * end (rad), the heading (body-fixed, along the ground), the ground under the eye eased (m from the centre), and what turned
+   * the view off level at the start (its roll: faded out early on).
+   */
+  private descend = {
+    t: 0, plan: descentPlan(0), c: 0, pitch0: 0, pitchEnd: DESCENT_END_PITCH, head: new Vector3(1, 0, 0), ground: 0,
+    offset: new Quaternion(),
+  };
   /** body-fixed direction of the place being landed at (walking at a landmark), or null: straight down */
   private descendTo: Vector3 | null = null;
   /** VR controller inputs for the next update */
@@ -757,7 +883,9 @@ export class Walk {
     }
     const below = app.terrain.below(app.rig.upos);
     const owner = app.terrain.owner as SpaceObject | null;
-    if (!target && below && owner) {
+    // over the ground already (B, the Walk button), or Land on the world whose ground is drawn under the eye: down from here,
+    // in one glide (no flight first down to a stop over it)
+    if (below && owner && (!target || (target === owner && !(target instanceof Landmark)))) {
       const why = cannotWalkReason(owner);
       if (why) { this.say(why); return false; }
       this.bindWorld(owner);
@@ -774,6 +902,7 @@ export class Walk {
     if (why) { this.say(why); return false; }
     this.approachTarget = cand!;
     this.approachWait = 0;
+    this.approachH = -1;
     this.state = 'approach';
     if (cand instanceof Landmark && app.vr.active) {
       // the headset's own travel (blink, re-aim, vignette), then down from the viewpoint
@@ -895,7 +1024,11 @@ export class Walk {
     const wet = this.isWater(n);
     if (wet) this.body.floatOn(n, this.ground);
     else this.body.placeOn(n, this.ground);
-    this.visR = this.body.radius;
+    this.visR = this.lastPr = this.body.radius;
+    this.visV = this.lastVr = 0;
+    this.groundFor = this.stepW = 0;
+    this.turnRate = 0;
+    this.touchdown = 0;
     this.dip = this.dipVel = 0;
     this.eye = wet ? FLOAT_EYE : EYE_STAND;
     if (wet) this.say(`Swimming in the sea of ${this.world?.name ?? 'this world'}: ${this.app.input.touch ? 'Dive and Up go down and up' : 'C dives, Space comes up'}`);
@@ -926,10 +1059,43 @@ export class Walk {
     this.place(0);
   }
 
-  private beginDescend(h: number): void {
+  /** Glide down from `h` metres over the ground, coming down at `speed` m/s already (the flight that brought the eye here). */
+  private beginDescend(h: number, speed = 0): void {
+    const app = this.app;
     this.state = 'descend';
     if (h > WALK_REACH) this.say(`Coming down to walk on ${this.worldName()}…`);
-    this.descend = { h0: h, pitch0: Math.asin(Math.max(-1, Math.min(1, this.app.rig.forward(new Vector3()).dot(this.app.rig.upos.sub(this.centre, new Vector3()).normalize())))) };
+    const RT = this.R.clone().transpose();
+    const n = this.camBF();
+    const f = app.rig.forward(new Vector3()).applyMatrix3(RT).normalize();
+    const u = app.rig.up(new Vector3()).applyMatrix3(RT).normalize();
+    // the heading: where the view looks along the ground; looking (nearly) straight down, where the top of the screen points
+    const head = f.clone().addScaledVector(n, -f.dot(n));
+    if (head.lengthSq() < 4e-4) head.copy(u).addScaledVector(n, -u.dot(n));
+    if (head.lengthSq() < 1e-10) tangents(n, head, new Vector3());
+    head.normalize();
+    // (a headset's dolly stays level: the head does the looking)
+    const pitch0 = app.vr.active ? 0 : Math.asin(Math.max(-1, Math.min(1, f.dot(n))));
+    const d = this.descend;
+    d.t = 0;
+    d.plan = descentPlan(h - EYE_STAND, speed);
+    d.c = Math.max(0, h - EYE_STAND);
+    d.pitch0 = pitch0;
+    d.pitchEnd = app.vr.active ? 0 : DESCENT_END_PITCH;
+    d.head.copy(head);
+    d.ground = this.ground(n);
+    // what the view had that the glide's own does not (a roll, the aim on an upright phone's screen): eased out early on
+    d.offset.copy(this.descentView(n, head, pitch0).invert().multiply(app.rig.quat)).normalize();
+  }
+
+  /** The glide's view (world axes) over body-fixed `n`, looking along body-fixed heading `head` pitched by `pitch` (rad, up +). */
+  private descentView(n: Vector3, head: Vector3, pitch: number): Quaternion {
+    const upW = n.clone().applyMatrix3(this.R).normalize();
+    const hW = head.clone().applyMatrix3(this.R);
+    hW.addScaledVector(upW, -hW.dot(upW)).normalize();
+    const rW = new Vector3().crossVectors(hW, upW).normalize();
+    const fW = hW.clone().multiplyScalar(Math.cos(pitch)).addScaledVector(upW, Math.sin(pitch));
+    const uW = hW.clone().multiplyScalar(-Math.sin(pitch)).addScaledVector(upW, Math.cos(pitch));
+    return new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(rW, uW, fW.negate()));
   }
 
   worldName(): string {
@@ -998,10 +1164,30 @@ export class Walk {
     if (this.state === 'off') return false;
     if (this.state === 'approach') {
       app.vr.comfort = this.settings.vignette ? 0.45 : 0;
+      const target = this.approachTarget;
+      // flying to a world (not to a place on it): once its ground is drawn under the eye, the glide down takes over from the
+      // flight, at the pace it had (the flight would have come to a stop high over the ground first)
+      if (app.rig.autopilot && !app.vr.traveling && target && !(target instanceof Landmark)) {
+        const b = app.terrain.below(app.rig.upos);
+        const h = b && app.terrain.owner === target ? b.dist - b.ground : -1;
+        // (the pace from the height over the world's sphere, known before its ground is)
+        const hs = target.upos.sub(app.rig.upos, new Vector3()).length() - target.radius;
+        if (h > EYE_STAND + 1.5 && !cannotWalkReason(target)) {
+          const speed = this.approachH > hs && this.approachDt > 0 ? (this.approachH - hs) / this.approachDt : 0;
+          const keep = app.rig.target;
+          app.rig.cancelGoto();
+          // (still "at" the world, as the flight's end would have left it: its card's Land, Fly back up)
+          app.rig.target = keep;
+          this.bindWorld(target);
+          this.beginDescend(h, speed);
+          return this.updateDescend(dt);
+        }
+        this.approachH = hs;
+        this.approachDt = dt;
+      }
       if (app.rig.autopilot || app.vr.traveling) return false;
       const below = app.terrain.below(app.rig.upos);
       const owner = app.terrain.owner as SpaceObject | null;
-      const target = this.approachTarget;
       if (below && owner) {
         const why = cannotWalkReason(owner);
         if (why) { this.say(why); this.exit(true); return false; }
@@ -1040,38 +1226,41 @@ export class Walk {
     const app = this.app;
     app.input.consume();
     app.input.look.dx = app.input.look.dy = 0;
+    const d = this.descend;
+    d.t = Math.min(d.plan.T, d.t + dt);
+    const tau = d.t / d.plan.T;
+    const c = d.plan.at(d.t);
     let n = this.camBF();
-    const gR = this.ground(n);
-    const r = app.rig.upos.sub(this.centre, new Vector3()).length();
-    const h = r - gR;
-    const hEye = EYE_STAND;
-    let nh = hEye + (h - hEye) * Math.exp(-1.5 * dt);
-    nh = Math.min(nh, Math.max(hEye, h - 2 * dt));
     if (this.descendTo) {
       // glide over to the place at the same pace as the height comes down
       const ang = n.angleTo(this.descendTo);
-      const k = h - hEye > 1e-3 ? 1 - (nh - hEye) / (h - hEye) : 1;
+      const k = d.c > 1e-6 ? 1 - c / d.c : 1;
       if (ang > 1e-12) {
         const axis = new Vector3().crossVectors(n, this.descendTo).normalize();
-        n = n.clone().applyAxisAngle(axis, ang * Math.min(1, k)).normalize();
+        n = n.clone().applyAxisAngle(axis, ang * Math.min(1, Math.max(0, k))).normalize();
       }
     }
-    const up = n.clone().applyMatrix3(this.R);
-    // the eye nh above the ground under its (new) place, as an absolute position
-    app.rig.upos.copy(this.centre).addVec(up.clone().multiplyScalar(this.ground(n) + nh));
-    // level the view on the way down
-    const s = Math.max(0, Math.min(1, Math.log(Math.max(nh, 1)) / Math.log(Math.max(this.descend.h0, 2))));
-    const fw = app.rig.forward(new Vector3());
-    let flat = fw.clone().addScaledVector(up, -fw.dot(up));
-    if (flat.lengthSq() < 1e-4) { const u = app.rig.up(new Vector3()); flat = u.addScaledVector(up, -u.dot(up)); }
-    flat.normalize();
-    const pitch = app.vr.active ? 0 : this.descend.pitch0 * s + (1 - s) * Math.max(-0.15, Math.min(0.15, this.descend.pitch0));
-    const dir = flat.clone().multiplyScalar(Math.cos(pitch)).addScaledVector(up, Math.sin(pitch));
-    const want = new Quaternion().setFromRotationMatrix(new Matrix4().lookAt(new Vector3(), dir, up));
-    app.rig.quat.slerp(want, 1 - Math.exp(-dt * 3));
-    app.rig.speed = (h - nh) / Math.max(dt, 1e-6);
+    // the ground under the eye comes in finer as its tiles load: followed smoothly, and exactly by the touchdown
+    const gR = this.ground(n);
+    d.ground += (gR - d.ground) * (1 - Math.exp(-dt / 0.2));
+    const g = d.ground + (gR - d.ground) * smoothstep(0.8, 1, tau);
+    const eyeR = Math.max(g + EYE_STAND + c, gR + 0.3);
+    const up = n.clone().applyMatrix3(this.R).normalize();
+    app.rig.upos.copy(this.centre).addVec(up, eyeR);
+    // the view: pitching over from where it looked to the horizon ahead, level from about 70% of the way
+    d.head.addScaledVector(n, -d.head.dot(n));
+    if (d.head.lengthSq() < 1e-10) tangents(n, d.head, new Vector3());
+    d.head.normalize();
+    const pitch = d.pitch0 + (d.pitchEnd - d.pitch0) * smoothstep(0.04, 0.72, tau);
+    app.rig.quat.copy(this.descentView(n, d.head, pitch)).multiply(new Quaternion().slerp(d.offset, 1 - smoothstep(0, 0.45, tau)));
+    app.rig.speed = Math.max(0, d.c - c) / Math.max(dt, 1e-6);
+    d.c = c;
     app.vr.comfort = this.settings.vignette && app.vr.active ? 0.35 : 0;
-    if (nh - hEye < 0.3) this.beginWalk();
+    if (tau >= 1) {
+      this.beginWalk();
+      // the feet come down: the knees give, a footfall, prints and a little dust (next frame, on the ground)
+      this.touchdown = TOUCHDOWN_SPEED;
+    }
     return true;
   }
 
@@ -1127,12 +1316,20 @@ export class Walk {
       if (wish.lengthSq() > 0) wish.setLength(mag * mag);
       run = run || this.vr.run;
     }
-    // the stick (a touch screen): the way it is pushed, as far as it is pushed; all the way runs
-    if (!vrOn && (this.pad.x || this.pad.y)) {
-      const mag = Math.min(1, Math.hypot(this.pad.x, this.pad.y));
-      wish.copy(this.fwd).multiplyScalar(-this.pad.y).addScaledVector(right, this.pad.x);
-      if (wish.lengthSq() > 0) wish.setLength(mag);
-      run = run || mag > 0.95;
+    // the stick (a touch screen): up walks ahead, as fast as it is pushed (all the way: a run), down steps back, and to a side
+    // it turns, easing into and out of the turn (stickIntent)
+    let pace: number | undefined;
+    const stick = !vrOn && (this.pad.x || this.pad.y) ? stickIntent(this.pad.x, this.pad.y) : null;
+    this.turnRate += ((stick?.turn ?? 0) - this.turnRate) * (1 - Math.exp(-dt / 0.12));
+    if (Math.abs(this.turnRate) < 1e-4 && !stick?.turn) this.turnRate = 0;
+    if (this.turnRate) {
+      this.turn(this.turnRate * dt);
+      right.crossVectors(this.fwd, up).normalize();
+    }
+    if (stick && stick.ahead) {
+      wish.copy(this.fwd).multiplyScalar(stick.ahead);
+      pace = stick.pace;
+      run = run || stick.pace > 0;
     }
     this.vr.x = this.vr.y = 0;
     const vrRunning = this.vr.run;
@@ -1156,7 +1353,7 @@ export class Walk {
     if (b.swim) this.crouchToggle = false;
     for (let i = 0; i < n; i++) {
       const wantJump = this.jumpBuffer > 0 && b.onGround;
-      b.step(dt / n, { wish, run, crouch, jump: wantJump, dive }, this.ground);
+      b.step(dt / n, { wish, run, crouch, jump: wantJump, dive, pace }, this.ground);
       if (b.jumped) { jumped = true; this.jumpBuffer = 0; }
       if (b.landed) { landed = true; impact = Math.max(impact, b.impact); }
       if (b.splashed) splashed = true;
@@ -1167,32 +1364,50 @@ export class Walk {
     if (jumped && vrOn) this.app.vr.pulse(0.3, 15);
     if (landed && vrOn && impact > 0.6) this.app.vr.pulse(Math.min(0.6, impact * 0.25), 25);
 
-    // eye: crouch, landing dip (desktop), footstep bob (desktop, optional)
+    // the feet just down from the glide: a landing, as from a step down (on the ground; in the sea it was a splash)
+    if (this.touchdown > 0) {
+      if (!b.swim && b.onGround) { landed = true; impact = Math.max(impact, this.touchdown); if (!vrOn) this.dipVel -= TOUCHDOWN_DIP; }
+      this.touchdown = 0;
+    }
+
+    // eye: crouch, the knees' give on landing (not in a headset), the head's rise and fall with the steps (optional)
     const eyeWant = b.swim ? -b.depth : crouch ? EYE_CROUCH : EYE_STAND;
     this.eye += (eyeWant - this.eye) * (1 - Math.exp(-dt * (b.swim ? 6 : 10)));
-    if (landed && !vrOn) this.dipVel -= Math.min(2.5, impact * 0.5);
-    // spring back (critically damped)
-    const w = 14;
-    this.dipVel += (-w * w * this.dip - 2 * w * this.dipVel) * dt;
-    this.dip += this.dipVel * dt;
+    if (landed && !vrOn) this.dipVel -= Math.min(2.5, impact * 0.3);
+    // spring back (critically damped, exactly: steady at any frame rate)
+    [this.dip, this.dipVel] = spring(this.dip, this.dipVel, 0, 10, dt);
     this.dip = Math.max(-0.45, Math.min(0.1, this.dip));
     const gs = b.groundSpeed;
-    let bob = 0;
+    let bob = 0, sway = 0;
     // (floating: the swell lifts and lowers the head, a little)
     if (b.swim && b.depth < 0.2) { this.swellPhase += dt; bob = 0.05 * Math.sin(this.swellPhase * 1.3) + 0.025 * Math.sin(this.swellPhase * 2.9 + 1); }
-    if (b.onGround && gs > 0.2) {
-      this.bobPhase += dt * gs * 2.2;
-      if (!vrOn && this.settings.bob) bob = Math.sin(this.bobPhase * Math.PI) ** 2 * -0.035 * Math.min(1, gs / 1.4);
+    // a person's steps: lowest as a foot comes down, highest over it at mid-step; a little from side to side, over the foot
+    // that carries the weight, once each two steps (the view stays level: no roll). It comes in as walking starts and goes as
+    // it stops, and not while bounding (a lope's bounds are its own rise and fall)
+    this.groundFor = b.onGround ? this.groundFor + dt : 0;
+    const stepping = b.onGround && gs > 0.2 && this.groundFor > 0.4;
+    this.stepW += ((stepping ? 1 : 0) - this.stepW) * (1 - Math.exp(-dt / 0.2));
+    if (b.onGround && gs > 0.2) this.bobPhase += dt * cadence(gs, b.gravity);
+    if (!vrOn && this.settings.bob && !b.swim && this.stepW > 1e-3) {
+      bob = -Math.min(0.05, 0.025 * gs) * Math.cos(this.bobPhase * Math.PI) ** 2 * this.stepW;
+      sway = 0.012 * Math.min(1, gs / 1.4) * Math.sin(this.bobPhase * Math.PI) * this.stepW;
     }
-    // smoothed feet radius: hides sudden ground changes (terrain rebuilds), but not jumps
-    const pr = b.radius;
+    // the head over the ground: the legs take its small rises and falls (a stone, a rut, a rock stepped onto) and the eye goes
+    // over them smoothly, on a spring that takes about a third of a second (it was a twentieth: the view jolted over every
+    // bump). In the air the eye goes with the body, its arc exactly, what the legs held off it at the take-off easing away;
+    // it lands with the body's speed, and the spring's give is the knees'
+    const pr = b.radius, vr = b.vel.dot(b.pos) / Math.max(pr, 1);
     if (b.onGround) {
-      this.visR += (pr - this.visR) * (1 - Math.exp(-dt / 0.06));
-      if (Math.abs(pr - this.visR) > 0.4) this.visR = pr + Math.sign(this.visR - pr) * 0.4;
+      [this.visR, this.visV] = spring(this.visR, this.visV, pr, HEAD_SPRING, dt);
+      if (Math.abs(pr - this.visR) > 0.5) this.visR = pr + Math.sign(this.visR - pr) * 0.5;
     } else {
-      this.visR += (pr - this.visR) * (1 - Math.exp(-dt / 0.03));
+      const [o, ov] = spring(this.visR - this.lastPr, this.visV - this.lastVr, 0, HEAD_SPRING * 1.5, dt);
+      this.visR = pr + o;
+      this.visV = vr + ov;
     }
-    this.place(bob + this.dip);
+    this.lastPr = pr;
+    this.lastVr = vr;
+    this.place(bob + this.dip, sway);
     this.updateMarks(dt, landed, impact, up);
 
     // comfort vignette while moving or turning (VR)
@@ -1240,8 +1455,11 @@ export class Walk {
     this.marks.update(dt, g, drag, up, b.onGround ? b.radius : this.ground(up), this.R, camRel, true);
   }
 
-  /** Put the camera rig where the walker's eyes are (VR: the dolly at the feet; the headset adds its height). */
-  private place(eyeExtra: number): void {
+  /**
+   * Put the camera rig where the walker's eyes are (VR: the dolly at the feet; the headset adds its height), `eyeExtra` metres
+   * higher and `side` metres to the right (the steps' rise and fall and sway; not in a headset).
+   */
+  private place(eyeExtra: number, side = 0): void {
     const app = this.app;
     const b = this.body;
     const up = b.pos.clone().normalize();
@@ -1263,6 +1481,7 @@ export class Walk {
     }
     this.lift = lift;
     app.rig.upos.copy(this.centre).addVec(feet).addVec(upW, lift);
+    if (side && !app.vr.active) app.rig.upos.addVec(rW, side);
     const m = new Matrix4().makeBasis(rW, upW, fW.clone().negate());
     app.rig.quat.setFromRotationMatrix(m);
     if (!app.vr.active) app.rig.quat.multiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), this.pitch));
@@ -1289,7 +1508,7 @@ export class Walk {
     }
     const how = b.swim
       ? (this.app.input.touch ? 'the stick swims (all the way: fast) · drag to look · Dive · Up · Fly to take off' : 'W A S D swim · mouse look · Shift fast · C/Ctrl dive · Space up · B fly')
-      : this.app.input.touch ? 'the stick walks (all the way: run) · drag to look · Jump · Fly to take off' : 'W A S D move · mouse look · Shift run · Space jump · C/Ctrl crouch · B fly';
+      : this.app.input.touch ? 'the stick walks and turns (all the way up: run) · drag to look · Jump · Fly to take off' : 'W A S D move · mouse look · Shift run · Space jump · C/Ctrl crouch · B fly';
     this.hudEl.innerHTML = `<b>${escapeHtml(doing)}</b>, gravity ${g.toFixed(2)} m/s² (${(g / 9.80665).toFixed(2)} g) · ${motion}`
       + `<br><span style="opacity:.65">${how}</span>`;
   }
