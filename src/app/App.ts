@@ -667,8 +667,16 @@ export class App {
     this.cssH = h;
     this.rig.viewport.width = this.cssW;
     this.rig.viewport.height = this.cssH;
-    // what the camera is aimed at sits in the room the interface leaves (an upright phone: above the card)
-    this.rig.aim = this.hud.subjectLift() * this.rig.pixelAngle;
+    // what the camera is aimed at sits in the room the interface leaves (an upright phone: above the card). When that room
+    // changes (the phone turned, the keyboard, or the interface laid out a moment after the start, which the canvas's own
+    // resizing reports), the view turns with it, so which way it looks (`pureTurn`) stays exactly as it was: a link opened
+    // just then was 0.05 degrees off. (On foot, in the ship or in a headset the view is the walker's, the ship's or the head's.)
+    const aim = this.hud.subjectLift() * this.rig.pixelAngle;
+    if (aim !== this.rig.aim) {
+      // (not at the first sizing: the camera is placed after it, with the aim it then has)
+      if (this.sizedRatio > 0 && !this.walk.active && !this.game.active && !this.vr.active) this.rig.quat.multiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), this.rig.aim - aim));
+      this.rig.aim = aim;
+    }
     if (same) return;
     this.sizedRatio = ratio;
     this.renderer.setSize(this.cssW, this.cssH, ratio);

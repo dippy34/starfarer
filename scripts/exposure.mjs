@@ -21,6 +21,7 @@
 //   - its colour holds
 //   - from far outside (M87* from round its galaxy), where it is a point alone, it has the same light
 //
+// Go there to a black hole (scene 'hole-round'): its shadow round, seen 30-45 degrees over its disk.
 // The big look (scene 'big-look'): far worlds drawn larger than they are, in their real places. From open space Jupiter
 // is a lit disc in its colours, not burnt out, and the eye's exposure is the same as with Real size on (a point there);
 // from the Earth's neighbourhood the other planets are the points they are. The planets of other stars too: 51 Peg b
@@ -172,7 +173,7 @@ for (const scene of SCENES) {
  * it (for M87*: 40,000, 8,000 and 1,600 light years, in and round its galaxy).
  */
 const APPROACHES = [
-  { id: 'approach-m87', label: 'M87*', target: 'M87*', outside: [2e7, 4e6, 8e5], far: 5e4, near: 6, bright: 16 },
+  { id: 'approach-m87', label: 'M87*', target: 'M87*', outside: [2e7, 4e6, 8e5], far: 5e4, near: 6, bright: 16, above: 14 },
   { id: 'approach-sgr-a', label: 'Sagittarius A*', target: 'Sagittarius A*', far: 5e4, near: 6, bright: 16 },
   { id: 'approach-quasar', label: 'the quasar 3C 273', target: '3C 273', far: 5e4, near: 6, bright: 16 },
   { id: 'approach-cygnus-x1', label: 'Cygnus X-1', target: 'Cygnus X-1', far: 2e6, near: 6, bright: 800 },
@@ -180,6 +181,15 @@ const APPROACHES = [
 ];
 /** (the height above the disk a hole with a companion is come up to from, degrees) */
 const ABOVE = 25;
+/*
+ * `above` (degrees): a hole without a companion is come up to from that height over its disk, on the side Go there put the
+ * eye, instead of from where Go there put it. M87*'s colour is checked from 14 degrees, where Go there came in until 28 Nov
+ * 2026 and the check was set: there the light of its inner ring is all the measured square holds. From the 30-45 degrees Go
+ * there comes in at now (BlackHole.approachDir, for round shadows: scene 'hole-round'), its broad disk's outer, redder part
+ * and its jet's base fill more or less of the square as the eye nears and leaves, and the colour of what is in it follows,
+ * smoothly and the same both ways (blue to red 0.36 far, 0.56 at 2,600 radii, 0.36 again: run 46195928221): the drawing's
+ * colour holds, the square's does not.
+ */
 /** each frame comes this much nearer on the way in, and goes this much farther on the way out (a quick pinch) */
 const IN = 0.84, OUT = 1.45;
 /**
@@ -200,20 +210,28 @@ for (const hole of APPROACHES) {
   // (a hole of the catalogue's is looked up before the view goes to it)
   await page.waitForFunction((name) => window.app.rig.target?.name === name, hole.target, { timeout: 180000 });
   await page.waitForFunction(() => window.app.debugState().pendingTiles === 0, null, { timeout: 180000 }).catch(() => undefined);
-  await page.evaluate((above) => {
+  await page.evaluate(([above, own]) => {
     const a = window.app, r = a.rig, t = r.target;
     a.renderer.gl.setAnimationLoop(null);
     a.hud.setHidden(true);
     a.labels.enabled = false;
     a.orbits.enabled = false;
-    if (!t.companion) return;
-    // the line the eye comes in on: across from where the star is, above the disk; the star to the left
+    if (!t.companion && own === null) return;
     const up = t.diskNormal.clone().normalize();
-    const line = up.clone().cross(t.companion.upos.sub(t.upos)).normalize().multiplyScalar(Math.cos(above)).addScaledVector(up, Math.sin(above));
-    const dist = r.upos.sub(t.upos).length();
+    const from = r.upos.sub(t.upos), dist = from.length();
+    let line;
+    if (t.companion) {
+      // the line the eye comes in on: across from where the star is, above the disk; the star to the left
+      line = up.clone().cross(t.companion.upos.sub(t.upos)).normalize().multiplyScalar(Math.cos(above)).addScaledVector(up, Math.sin(above));
+    } else {
+      // the hole's own height over its disk, on the side of it (and of the disk) the eye is on
+      from.normalize();
+      const side = from.dot(up) < 0 ? -1 : 1;
+      line = from.clone().addScaledVector(up, -from.dot(up)).normalize().multiplyScalar(Math.cos(own)).addScaledVector(up, side * Math.sin(own));
+    }
     r.upos.copy(t.upos).addVec(line, dist);
     r.lookAt(line.clone().negate(), up);
-  }, (ABOVE * Math.PI) / 180);
+  }, [(ABOVE * Math.PI) / 180, hole.above !== undefined ? (hole.above * Math.PI) / 180 : null]);
   // one frame with the eye `dist` radii from the hole (on the line it is on), and the hole's light in it
   const frame = (dist) => page.evaluate(async ([dist, near, wide]) => {
     const a = window.app, r = a.rig, t = r.target;
@@ -519,6 +537,44 @@ if (!only.length || only.includes('big-look')) {
 }
 
 console.log(errors.length ? `console errors:\n${errors.slice(0, 10).join('\n')}` : 'no console errors');
+// Go there to a black hole (scene 'hole-round'): its shadow round in the middle of the view, as tall as it is wide (the owner,
+// 28 Nov 2026: "black holes are squished ... I still want them circular"). Go there comes in 30-45 degrees over the disk
+// (BlackHole.approachDir); from the 6-14 degrees it came in at before, the disk nearly edge-on, its bright inner edge squeezed
+// the shadow into a tilted oval. Measured on the phone's screen as drawn (the subject lifted above the card): from the hole's
+// middle out to where the shadow ends, up, down, left and right.
+if (!only.length || only.includes('hole-round')) {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+  collectErrors(page, errors);
+  await page.goto(`${base}?menu=0&time=2026-10-01T20:00:00Z`, { waitUntil: 'load', timeout: 180000 });
+  await page.waitForFunction(() => window.app && window.app.frameCount > 30 && !document.getElementById('boot'), null, { timeout: 600000 });
+  const dir = path.join(outDir, 'exposure-hole-round');
+  fs.mkdirSync(dir, { recursive: true });
+  for (const name of ['Sagittarius A*', 'M87*']) {
+    await page.evaluate((n) => { const a = window.app, o = a.findByName(n); a.select(o); a.goTo(o); }, name);
+    await page.waitForFunction((n) => window.app.rig.target?.name === n && !window.app.rig.autopilot, name, { timeout: 600000 });
+    // (the eye settled on it: a few seconds' frames)
+    { const f = await page.evaluate(() => window.app.frameCount); await page.waitForFunction((x) => window.app.frameCount >= x, f + 40, { timeout: 600000 }); }
+    const m = await page.evaluate(async (n) => {
+      const a = window.app, h = a.findByName(n), V = a.rig.forward().constructor, p = a.project(h.upos.sub(a.rig.upos, new V()));
+      const img = new Image(); img.src = a.renderer.screenshot(); await img.decode();
+      const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+      const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
+      const k = img.width / innerWidth, d = g.getImageData(0, 0, img.width, img.height).data, W = img.width, H = img.height;
+      const lum = (x, y) => { const o = (y * W + x) * 4; return (d[o] + d[o + 1] + d[o + 2]) / 3; };
+      const x0 = Math.round(p.x * k), y0 = Math.round(p.y * k);
+      const run = (dx, dy) => { let n = 0, x = x0, y = y0; while (x + dx >= 0 && x + dx < W && y + dy >= 0 && y + dy < H && lum(x + dx, y + dy) < 40) { x += dx; y += dy; n++; } return n / k; };
+      const r = { left: run(-1, 0), right: run(1, 0), up: run(0, -1), down: run(0, 1) };
+      const up = a.rig.upos.sub(h.upos, new V()).normalize();
+      return { ...r, wide: r.left + r.right, tall: r.up + r.down, middle: lum(x0, y0), above: Math.asin(Math.abs(up.dot(h.diskNormal))) * 57.29578 };
+    }, name);
+    await page.screenshot({ path: path.join(dir, `${name.replace(/[^a-z0-9]/gi, '')}.png`) });
+    check(`Go there to ${name}: its shadow is round (as tall as it is wide, to a tenth), seen 30-45 degrees over its disk`,
+      m.middle < 40 && m.wide > 60 && m.tall / m.wide > 0.9 && m.tall / m.wide < 1.1 && m.above > 29.9 && m.above < 45.1,
+      `${m.wide.toFixed(0)} px wide, ${m.tall.toFixed(0)} tall (x${(m.tall / m.wide).toFixed(3)}), ${m.above.toFixed(1)}° over the disk`);
+  }
+  await page.close();
+}
+
 check('no console errors', errors.length === 0);
 await browser.close();
 const failed = results.filter((r) => !r.ok);
