@@ -565,12 +565,16 @@ if (!only.length || only.includes('hole-round')) {
       const run = (dx, dy) => { let n = 0, x = x0, y = y0; while (x + dx >= 0 && x + dx < W && y + dy >= 0 && y + dy < H && lum(x + dx, y + dy) < 40) { x += dx; y += dy; n++; } return n / k; };
       const r = { left: run(-1, 0), right: run(1, 0), up: run(0, -1), down: run(0, 1) };
       const up = a.rig.upos.sub(h.upos, new V()).normalize();
-      return { ...r, wide: r.left + r.right, tall: r.up + r.down, middle: lum(x0, y0), above: Math.asin(Math.abs(up.dot(h.diskNormal))) * 57.29578 };
+      // (its height from top to bottom: a disk seen nearly edge-on crosses the shadow, its far side lensed over the top, and
+      // leaves it short; its width from its longer side: the disk's side coming towards the eye, brightened and blued by its
+      // speed, glares over that edge of the shadow now and then, M87*'s most, and cuts that side short. From 10 degrees over
+      // the disk, as before: 0.64 and 0.61 as tall as wide; from Go there now, 1.02 and 1.05)
+      return { ...r, wide: 2 * Math.max(r.left, r.right), tall: r.up + r.down, middle: lum(x0, y0), above: Math.asin(Math.abs(up.dot(h.diskNormal))) * 57.29578 };
     }, name);
     await page.screenshot({ path: path.join(dir, `${name.replace(/[^a-z0-9]/gi, '')}.png`) });
     check(`Go there to ${name}: its shadow is round (as tall as it is wide, to a tenth), seen 30-45 degrees over its disk`,
       m.middle < 40 && m.wide > 60 && m.tall / m.wide > 0.9 && m.tall / m.wide < 1.1 && m.above > 29.9 && m.above < 45.1,
-      `${m.wide.toFixed(0)} px wide, ${m.tall.toFixed(0)} tall (x${(m.tall / m.wide).toFixed(3)}), ${m.above.toFixed(1)}° over the disk`);
+      `${m.wide.toFixed(0)} px wide, ${m.tall.toFixed(0)} tall (x${(m.tall / m.wide).toFixed(3)}; left ${m.left.toFixed(0)}, right ${m.right.toFixed(0)}, up ${m.up.toFixed(0)}, down ${m.down.toFixed(0)}), ${m.above.toFixed(1)}° over the disk`);
   }
   await page.close();
 }
