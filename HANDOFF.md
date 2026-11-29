@@ -1789,11 +1789,13 @@ its system), made (on a phone, where the plan's place is out of sight, the world
 0. (29 Nov 2026; the owner's fix list is the order) Waiting on the owner: the "release" (the owner's
    word for: copy the developers' site to the testers'), and what they make of the big round and of the evening's
    three ("The big round" and "Round, unsquashed, and landing like a person" above; the way back is there), and of
-   "Anything, anywhere, and walking cleaned up" (Create anywhere, round other stars too; landing and walking). Small,
-   seen in the walking checks: a crater wall facing away from a low Sun ends in a hard, stepped edge (the airless ground's
-   light, Lommel-Seeliger, drops to nothing at the relief's terminator within a pixel at a grazing look: soften it over the
-   Sun's half-degree disc or a pixel, whichever is more, `shaders/body.ts`; then the terrain and walk suites). To confirm
-   on the owner's iPhone: the ship's first boarding no longer stands still
+   "Anything, anywhere, and walking cleaned up" (Create anywhere, round other stars too; landing and walking). Done since:
+   a far slope facing away from a low Sun was a black slab with a hard, stepped edge (the airless ground's light,
+   Lommel-Seeliger, went from full to nothing within a pixel at a grazing look, and the light thrown back by the sunlit
+   ground round it was given to the near ground only): its terminator is now soft over the Sun's half-degree disc or a
+   pixel and a half, and that thrown-back light reaches all of the landing terrain (`shaders/body.ts`; found by taking one
+   term of the ground's light out at a time in the page). Still to do there: the far crater rims' dashed outline (the
+   landing tiles' triangles at that distance: sharper tiles, item 2 below). To confirm on the owner's iPhone: the ship's first boarding no longer stands still
    (`Renderer.primeDraw`, `docs/notes/phone-speed.md`), and the keyboard of search no longer squashes the view. Then: the sandbox's next steps (size set by hand,
    an empty universe: `docs/notes/ideas.md`); a sea floor where the sea is shallow (the landing terrain draws
    the sea flat at its level: there is no floor under it to see); clouds to fly through on a giant. The offline

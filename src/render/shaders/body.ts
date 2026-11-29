@@ -548,7 +548,14 @@ void main() {
   float dayside = smoothstep(-0.04, 0.06, mu0g);
   float light;
   if (uAirless > 0.5) {
-    light = mu0 > 0.0 ? 2.0 * mu0 / (mu0 + mu + 1e-4) : 0.0; // Lommel-Seeliger
+    // Lommel-Seeliger. On the landing terrain its terminator, where a slope turns from the Sun, is soft over the Sun's own disc
+    // (half a degree: 0.0046 of the cosine either way) or over a pixel and a half, whichever is more: at a grazing look the law
+    // goes from full to nothing within a pixel, and a far slope facing away ended in a hard, stepped edge (the owner, 29 Nov
+    // 2026, walking). The cosine eased into its softplus over that width: the same away from the edge.
+    float tw = uTerrain > 0.5 ? max(0.0046, 1.5 * fwidth(mu0)) : 0.0;
+    float xw = tw > 0.0 ? mu0 / tw : 0.0;
+    float m0 = tw > 0.0 ? tw * (max(xw, 0.0) + log(1.0 + exp(-abs(xw)))) : max(mu0, 0.0);
+    light = m0 > 0.0 ? 2.0 * m0 / (m0 + mu + 1e-4) : 0.0;
   } else {
     // Lambert (clouds hide the relief; their own billows show, softly: light diffuses through cloud)
     float muC = mix(mu0g, (dot(nCloud, uSunDir) + 0.3 * mu0g) / 1.3, 0.8);
@@ -613,8 +620,9 @@ void main() {
   radiance *= 1.0 - 0.4 * rockAO;
   // light thrown back up by the sunlit ground round it, on a world with no air the one light in a shadow: some 6 % of what
   // the open ground takes (an albedo of about 0.12, half the sky's worth of ground seen). The shadows of the Apollo photographs
-  // are dark, not black: their stones and footprints there to see. (It was black: a crater's shadow a hole in the picture)
-  if (uTerrain > 0.5 && uAtmo < 0.5) radiance += albedo * sunL * (0.06 * max(mu0g, 0.0) * dayside * uHScale) * (1.0 - 0.6 * rockAO);
+  // are dark, not black: their stones and footprints there to see. (It was black: a crater's shadow a hole in the picture.)
+  // On all of the landing terrain, near and far: a far hill's slope turned from the Sun was a black slab
+  if (uTerrain > 0.5 && uAtmo < 0.5) radiance += albedo * sunL * (0.06 * max(mu0g, 0.0) * dayside) * (1.0 - 0.6 * rockAO);
   // in a planet's shadow, sunlight refracted through its atmosphere (the Moon turns copper in an eclipse)
   if (eclRed > 0.0) radiance += albedo * sunL * eclRed * 0.004 * vec3(1.0, 0.32, 0.1) * max(mu0g, 0.0);
 
