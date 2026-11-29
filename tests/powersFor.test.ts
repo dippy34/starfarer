@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { POWER_NAMES, powersFor, type PowerName, type PowerTable } from '../src/app/powersFor';
+import { MADE_MOST } from '../src/app/WhatIf';
 import { AU, DAY } from '../src/core/units';
 import { UPos } from '../src/core/upos';
 import { Comet } from '../src/render/SmallBodies';
@@ -110,35 +111,38 @@ const planetSpec: PlanetSpec = {
 };
 
 describe('the powers beyond the Solar System', () => {
-  it('a real planet of another star with a measured size has Mass, Size, Move and Remove; Add says why not', () => {
+  it('a real planet of another star with a measured size has Mass, Size, Move, Add and Remove; with no room for another made world Add says why', () => {
+    // (Add round another star since 29 Nov 2026: it was "Add works only round the Sun, so far")
     const system = new PlanetarySystem(host, [planetSpec], true, new Vector3(0, 0, 1), { kg: M_SUN, from: 'measured' });
     const table = powersFor(system.planets[0]);
-    expect(working(table)).toEqual(['mass', 'size', 'move', 'remove']);
-    expectPlainReason(table, 'add');
-    expect(reason(table, 'add')).toMatch(/round the Sun/);
+    expect(working(table)).toEqual(['mass', 'size', 'move', 'add', 'remove']);
+    const full = powersFor(system.planets[0], MADE_MOST);
+    expect(working(full)).toEqual(['mass', 'size', 'move', 'remove']);
+    expectPlainReason(full, 'add');
+    expect(reason(full, 'add')).toMatch(/made worlds/);
   });
 
-  it('a planet whose size is estimated, generated or not seen in transit keeps Mass, Move and Remove; its Size says which', () => {
+  it('a planet whose size is estimated, generated or not seen in transit keeps Mass, Move, Add and Remove; its Size says which', () => {
     const estimated = new PlanetarySystem(host, [{ ...planetSpec, est: ['radius'] }], true, new Vector3(0, 0, 1), { kg: M_SUN, from: 'measured' }).planets[0];
     const generated = new PlanetarySystem(host, [{ ...planetSpec, name: 'Test generated b', real: false }], false, new Vector3(0, 0, 1)).planets[0];
     const wobble = new PlanetarySystem(host, [{ ...planetSpec, method: 'Radial Velocity' }], true, new Vector3(0, 0, 1), { kg: M_SUN, from: 'measured' }).planets[0];
     expect(generated.system.hostMass.from).toBe('generated');
     expect(reason(powersFor(wobble), 'size')).toMatch(/transit/);
     for (const planet of [estimated, generated, wobble]) {
-      expect(working(powersFor(planet))).toEqual(['mass', 'move', 'remove']);
+      expect(working(powersFor(planet))).toEqual(['mass', 'move', 'add', 'remove']);
       expectPlainReason(powersFor(planet), 'size');
-      expectPlainReason(powersFor(planet), 'add');
+      expectPlainReason(powersFor(planet, MADE_MOST), 'add');
     }
     expect(reason(powersFor(estimated), 'size')).toMatch(/estimated/);
     expect(reason(powersFor(generated), 'size')).toMatch(/generated/);
   });
 
-  it('the star of a planetary system has Mass, Move and Remove; a star whose mass nobody knows has none', () => {
+  it('the star of a planetary system has Mass, Move, Add and Remove; a star whose mass nobody knows has none', () => {
     const system = new PlanetarySystem(host, [planetSpec], true, new Vector3(0, 0, 1), { kg: M_SUN, from: 'measured' });
     const table = powersFor(host, 0, { system });
-    expect(working(table)).toEqual(['mass', 'move', 'remove']);
+    expect(working(table)).toEqual(['mass', 'move', 'add', 'remove']);
     expectPlainReason(table, 'size');
-    expectPlainReason(table, 'add');
+    expectPlainReason(powersFor(host, MADE_MOST, { system }), 'add');
     const unweighed = new PlanetarySystem(host, [planetSpec], true, new Vector3(0, 0, 1), { kg: 0, from: 'unknown' });
     for (const object of [unweighed.host, unweighed.planets[0]]) {
       expectNoPowers(powersFor(object, 0, { system: unweighed }));
@@ -164,7 +168,7 @@ describe('the powers beyond the Solar System', () => {
       expect(reason(table, 'move')).toMatch(/one at a time/);
     }
     // live in that star's system: its own planets keep their powers, the Solar System's and another system's wait
-    expect(working(powersFor(system.planets[0], 0, { live: system }))).toEqual(['mass', 'size', 'move', 'remove']);
+    expect(working(powersFor(system.planets[0], 0, { live: system }))).toEqual(['mass', 'size', 'move', 'add', 'remove']);
     expect(reason(powersFor(other.planets[0], 0, { live: system }), 'mass')).toMatch(/one at a time/);
     expect(reason(powersFor(earth, 0, { live: system }), 'mass')).toMatch(/one at a time/);
     expect(working(powersFor(earth, 0, { live: 'solar' }))).toEqual(['mass', 'size', 'move', 'add', 'remove']);

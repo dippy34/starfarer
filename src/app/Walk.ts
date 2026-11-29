@@ -1140,8 +1140,9 @@ export class Walk {
       cands.push(off(at, t1.clone().multiplyScalar(Math.cos(ang)).addScaledVector(t2, Math.sin(ang)), k * reach));
     }
     const scored = cands.map((p) => ({ p, dry: !wet(p) }));
-    // (the kind of place it is above: over the sea in the sea, over land on land while there is any)
-    const overSea = !scored[0].dry;
+    // (the kind of place it is above, straight down from the eye, not where the low Sun took the search: over the sea in the sea,
+    // over land on land while there is any. At Nazaré at dawn the search went a few heights east, onto the beach)
+    const overSea = wet(n.clone().normalize());
     anyDry = scored.some((c) => c.dry);
     for (const { p, dry } of scored) {
       if (overSea ? dry : anyDry && !dry) continue;

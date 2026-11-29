@@ -183,6 +183,8 @@ export interface BodyView {
   resolved: boolean;
   /** the sun that lights it (the brightest in its sky), or null: there is none, or it is one itself */
   sun: Body | null;
+  /** where that sun is from the eye (m), this frame */
+  sunRel: Vector3;
   /** how many times its size it is drawn (the big look: 1, as it is) */
   scale: number;
   /** drawn larger than it is, the most exposure it is shown with (App.updateExposure; Infinity: none of its own) */
@@ -660,6 +662,8 @@ export class BodiesLayer {
       const toSun = new Vector3().copy(sunRel).sub(view.rel), rSun = toSun.length();
       (u.uSunDir.value as Vector3).copy(toSun).divideScalar(rSun);
       u.uSunIrr.value = sunIrradianceAt(rSun, sunLight);
+      // (made round another star: in the colour of its light, as that star's own planets are)
+      if (view.sun && this.system.isGuest(b) && u.uSunColor) (u.uSunColor.value as Vector3).fromArray(this.lightColour(view.sun.teff));
     } else u.uSunIrr.value = 0;
     const ring = this.lookedRings.get(b);
     if (ring) {
@@ -912,7 +916,8 @@ export class BodiesLayer {
     const m4 = new Matrix4();
     const rot3 = new Matrix3();
     const tmp = new Vector3();
-    for (const b of this.system.bodies) {
+    // (the Solar System's bodies and those made round another star, each lit by its own system's sun: SolarSystem.drawn, lightOf)
+    for (const b of this.system.drawn) {
       if (!b.valid) {
         // (no position at this date)
         this.views.delete(b);
@@ -923,7 +928,7 @@ export class BodiesLayer {
         if (this.ringParticles && b === this.ringParticlesBody) this.ringParticles.update(null, b.orientation, b.radius, new Vector3(), 0);
         continue;
       }
-      const view = this.views.get(b) ?? { body: b, rel: new Vector3(), dist: 0, pixelRadius: 0, irradiance: 0, apparentMag: 99, resolved: false, sun: null, scale: 1, own: Infinity };
+      const view = this.views.get(b) ?? { body: b, rel: new Vector3(), dist: 0, pixelRadius: 0, irradiance: 0, apparentMag: 99, resolved: false, sun: null, sunRel: new Vector3(), scale: 1, own: Infinity };
       b.upos.sub(cam, view.rel);
       const dist = view.rel.length();
       view.dist = dist;
@@ -932,8 +937,10 @@ export class BodiesLayer {
       // Irradiance at the observer: a sun's own light, or what a world reflects of its sun's (none in the dark)
       let irr = 0;
       let color: [number, number, number];
-      const sun = b.kind === 'star' ? null : this.system.sunAt(b.pos);
-      const sunRel = sun ? this.sunRels[suns.indexOf(sun)] : null;
+      const sun = b.kind === 'star' ? null : this.system.lightOf(b);
+      const k = sun ? suns.indexOf(sun) : -1;
+      // (a sun of another star's system, for a world made there: from the eye, as the Solar System's are)
+      const sunRel = sun ? (k >= 0 ? view.sunRel.copy(this.sunRels[k]) : sun.upos.sub(cam, view.sunRel)) : null;
       const sunLight = sun ? this.system.brightness(sun) : 0;
       view.sun = sun;
       if (b.kind === 'star') {
@@ -998,6 +1005,8 @@ export class BodiesLayer {
           const rSun = toSun.length();
           u.uSunDir.value.copy(toSun).divideScalar(rSun);
           u.uSunIrr.value = sunIrradianceAt(rSun, sunLight);
+          // (a world made round another star in the colour of that star's light, as its own planets are: TRAPPIST-1's is red)
+          if (sun && this.system.isGuest(b) && u.uSunColor) (u.uSunColor.value as Vector3).fromArray(this.lightColour(sun.teff));
         } else if (b.kind !== 'star') u.uSunIrr.value = 0;
         // the cloud layer is painted on the surface: close up it would lie on the mountains, so it
         // fades out on descent, between 150 and 50 km up (no cloud layer to fly through yet)
@@ -1059,7 +1068,7 @@ export class BodiesLayer {
    */
   private homeOf(cam: UPos): { planet: Body; out: number } | null {
     const rel = new Vector3();
-    for (const b of this.system.bodies) {
+    for (const b of this.system.drawn) {
       if (!b.valid || b.kind === 'star' || (b.parent && b.parent.kind !== 'star')) continue;
       const soi = b.soiRadius(), d = b.upos.sub(cam, rel).length();
       if (d < soi) return { planet: b, out: smoothstep(0.3, 1, d / soi) };
@@ -1077,7 +1086,7 @@ export class BodiesLayer {
     let least = BIG_PX * Math.pow(b.radius / JUPITER_RADIUS, 0.25) * this.pixelRatio;
     if (home && familyOf(b) !== home.planet) least *= home.out;
     if (pixelRadius >= least) return 1;
-    const host = b.parent ?? this.system.sunAt(b.pos);
+    const host = b.parent ?? this.system.lightOf(b);
     const room = host && host !== b ? (BIG_ROOM * b.pos.distanceTo(host.pos)) / b.radius : Infinity;
     return Math.max(1, Math.min(least / Math.max(pixelRadius, 1e-12), room));
   }
@@ -1125,6 +1134,17 @@ export class BodiesLayer {
     }
   }
 
+  /** the colour of a star's light of `teff` (K), its luminance 1 (as `sunColor`): worked out once a temperature */
+  private lightColour(teff: number): [number, number, number] {
+    let c = this.colours.get(teff);
+    if (!c) {
+      const rgb = blackbodyRGB(teff), L = luminance(rgb);
+      this.colours.set(teff, (c = [rgb[0] / L, rgb[1] / L, rgb[2] / L]));
+    }
+    return c;
+  }
+  private colours = new Map<number, [number, number, number]>();
+
   private occluders: Body[] | null = null;
   /** each sun's place from the eye this frame, in the order of `SolarSystem.suns` */
   private sunRels: Vector3[] = [];
@@ -1148,7 +1168,6 @@ export class BodiesLayer {
   private updateEclipses(): void {
     this.occluders ??= this.system.bodies.filter((o) => o.kind !== 'star' && o.radius > 50e3);
     const toSun = new Vector3(), v = new Vector3();
-    const suns = this.system.suns;
     for (const view of this.views.values()) {
       const b = view.body;
       const mesh = this.meshes.get(b);
@@ -1160,7 +1179,7 @@ export class BodiesLayer {
         u.uOccN.value = 0;
         continue;
       }
-      const sunRel = this.sunRels[suns.indexOf(view.sun)];
+      const sunRel = view.sunRel;
       toSun.copy(sunRel).sub(view.rel);
       const dS = toSun.length();
       toSun.divideScalar(dS);

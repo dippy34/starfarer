@@ -149,7 +149,8 @@ export class OrbitsLayer {
     if (!this.enabled) return;
     const sun = this.system.sun;
     const camToSun = sun.upos.sub(cam, new Vector3()).length();
-    for (const b of this.system.bodies) {
+    // (and the worlds made round another star, each about what it goes round there: SolarSystem.drawn)
+    for (const b of this.system.drawn) {
       const p = b.valid ? b.parent ?? this.leaving(b) : null;
       if (!p) continue;
       const isSel = b === this.selected;

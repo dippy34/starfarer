@@ -927,6 +927,8 @@ for (const kind of kinds) {
         tilt: Math.abs(r.clone().normalize().dot(north)), speed: v.length() / Math.sqrt((sun.gm + m.gm) / r.length()), way: r.clone().cross(v).normalize().dot(north), e: o.e, period: o.period,
         toast: document.querySelector('#hud .hud-toast').textContent, powers: [...document.querySelectorAll('#hud .card .card-powers .power')].filter((b) => !b.hidden).map((b) => b.textContent).join(),
         drawn: a.bodies.views.has(m), jd: a.clock.jdTdb, dir: r.clone().normalize().toArray(), pole: r.clone().cross(v).normalize().toArray(),
+        // (where it was put: on the plan's circle, which was in sight, or where the eye looks, App.add; and where it is on the screen)
+        where: a.madeWhere, seen: (() => { const p = a.project(m.upos.sub(a.rig.upos, new (sun.pos.constructor)())), f = a.hud.freeArea(); return !!p && p.x >= f.left && p.x <= f.right && p.y >= f.top && p.y <= f.bottom; })(),
       };
     }, eye);
     // (Jupiter is 317.83 Earths: 317.8 is 0.9999 of it; a gas giant from 0.3 Jupiters on is Jupiter's size, its mean radius, 69,911 km)
@@ -934,9 +936,16 @@ for (const kind of kinds) {
       first.name === 'New rocky world' && Math.abs(first.earths - 1) < 1e-3 && made.name === 'New gas giant' && made.card === 'New gas giant' && made.kind === 'planet' && made.on && made.simulated && made.made === 1 && made.parent === 'Sun'
         && Math.abs(made.gm - 1) < 2e-4 && Math.abs(made.radiusKm - 69911) < 1 && made.drawn && /Live physics is on/.test(first.toast),
       `${first.name} (${first.earths.toFixed(4)} Earths), then ${made.name}, ${made.gm} of Jupiter's mass, ${made.radiusKm.toFixed(0)} km in radius, round ${made.parent}`);
-    check(on('it is on the orbit promised: a circle round the Sun in the plane of the planets, the way they go, 0.55 of the way to the eye, and that is said as it is made'),
-      Math.abs(made.far - 0.55) < 1e-6 && made.side > 0.7 && made.tilt < 0.03 && Math.abs(made.speed - 1) < 1e-6 && made.way > 0.999 && made.e < 1e-6 && new RegExp(`New rocky world is new: ${Number((made.au * 149.5978707).toPrecision(3)).toLocaleString('en-US')} million km from the Sun, once round in [\\d.]+ (days|years)\\.`).test(first.toast),
-      `${made.au.toFixed(3)} AU out (${made.far.toFixed(6)} of the eye's distance), ${(Math.asin(made.tilt) * 57.3).toFixed(2)} deg from the Earth's plane, ${made.speed.toFixed(6)} of the circular speed; "${first.toast.split('\n').pop()}"`);
+    // (where the plan's place is out of the clear part of the view, a narrow phone's, what is made is put where the eye looks
+    // instead, on a circle round what holds sway there, the way the plan goes round: since 29 Nov 2026, the owner: "it forces me to
+    // some place", when the camera came out to frame it. Either way it is in sight and the words say where it is)
+    const said = new RegExp(`New rocky world is new: ${Number((made.au * 149.5978707).toPrecision(3)).toLocaleString('en-US')} million km from the Sun, once round in [\\d.]+ (days|years)\\.`).test(first.toast);
+    check(on(made.where === 'plan'
+      ? 'it is on the orbit promised: a circle round the Sun in the plane of the planets, the way they go, 0.55 of the way to the eye, and that is said as it is made'
+      : 'the orbit promised is out of sight here: it is where the eye looks, in the clear part of the view, on a circle round the Sun the way the planets go, and that is said as it is made'),
+      (made.where === 'plan' ? Math.abs(made.far - 0.55) < 1e-6 && made.side > 0.7 && made.tilt < 0.03 && made.way > 0.999 : made.where === 'view' && made.way > 0 && made.seen)
+        && Math.abs(made.speed - 1) < 1e-6 && made.e < 1e-6 && said,
+      `${made.where}: ${made.au.toFixed(3)} AU out (${made.far.toFixed(6)} of the eye's distance), ${(Math.asin(made.tilt) * 57.3).toFixed(2)} deg from the Earth's plane, ${made.speed.toFixed(6)} of the circular speed, ${made.seen ? 'in sight' : 'out of sight'}; "${first.toast.split('\n').pop()}"`);
     check(on('it can be changed like any world: its card has Mass, Size, Move, Add and Remove'), made.powers === 'Mass,Size,Move,Add,Remove', made.powers);
     await press(page, '#hud .card [data-power="mass"]');
     await frames(page, 2);
@@ -977,7 +986,9 @@ for (const kind of kinds) {
       asked === '7 days a second' && Math.abs(went.turned - 1) < 0.03 && Math.abs(went.far - 1) < 0.03 && went.parent === 'Sun',
       `${(went.year * 100).toFixed(1)} % of its year on: ${(went.turned * 100).toFixed(1)} % of the way Kepler has it go, at ${went.far.toFixed(3)} of its distance`);
 
-    // a second sun
+    // a second sun (every toast from here kept, to say what was shown if the words of its making are not: they were missing once,
+    // with three browsers at once here, 29 Nov 2026, and not again alone)
+    await page.evaluate(() => { const a = window.app, hud = a.hud, orig = hud.toast.bind(hud); window.__toasts = []; hud.toast = (msg, sec) => { window.__toasts.push({ f: a.frameCount, msg }); return orig(msg, sec); }; });
     await find(page, 'Sun');
     await press(page, '#hud .hud-flight [data-act="stop"]');
     await press(page, '#hud .card [data-power="add"]');
@@ -1003,7 +1014,7 @@ for (const kind of kinds) {
     check(on('a second sun is made the same way: a star of the system that shines; the two go round each other, with no ring in what goes round what'),
       two.name === 'Sun 2' && two.kind === 'star' && two.suns === 'Sun,Sun 2' && two.far >= 0.3 - 1e-9 && pair && !two.ring && two.rows[0] === 'each other, with the Sun' && two.rows[1] === 'each other, with Sun 2'
         && two.shines && two.type === 'Star (made by you)' && /^Sun 2 is new: [\d.,]+ (million|billion) km from the Sun, once round in [\d.,]+ (minutes|hours|days|years)\.$/m.test(two.toast),
-      `${two.name} at ${two.far.toFixed(2)} AU, ${two.parents[0] ? 'going round the Sun' : 'the Sun going round it'}; "${two.toast.split('\n').find((l) => /is new/.test(l))}"; goes round: ${two.rows.join(' / ')}`);
+      `${two.name} at ${two.far.toFixed(2)} AU, ${two.parents[0] ? 'going round the Sun' : 'the Sun going round it'}; "${two.toast.split('\n').find((l) => /is new/.test(l))}"; goes round: ${two.rows.join(' / ')}${/is new/.test(two.toast) ? '' : `; toasts ${JSON.stringify(await page.evaluate(() => window.__toasts))}, told ${JSON.stringify(two.told.slice(-6))}`}`);
     check(on('each world is lit by the sun that is brighter in its sky'), two.light, `by the new one: ${two.byTwin.join(', ') || 'none yet'}`);
     await frames(page, 6);
     await page.screenshot({ path: path.join(outDir, `live-${kind}-two-suns.png`) });
@@ -1985,11 +1996,13 @@ for (const kind of kinds) {
     await page.screenshot({ path: path.join(outDir, `live-${kind}-exo-before.png`) });
     const s0 = await exo();
 
-    await step("TRAPPIST-1 e's card offers Mass, Size, Move and Remove (Add says why not); nothing is live yet", async () => {
+    // (Add round another star too since 29 Nov 2026, the owner: "When I was selected on a solar system before, it won't let me
+    // place a black hole wherever I want"; it said "Add works only round the Sun, so far")
+    await step("TRAPPIST-1 e's card offers Mass, Size, Move, Add and Remove; nothing is live yet", async () => {
       const states = await page.evaluate(() => Object.fromEntries(['[data-power="mass"]', '[data-power="size"]', '[data-act="move"]', '[data-power="add"]', '[data-act="remove"]']
         .map((sel) => [sel.replace(/\[data-(power|act)="|"\]/g, ''), document.querySelector(`#hud .card ${sel}`).getAttribute('aria-disabled') !== 'true'])));
-      check(on("TRAPPIST-1 e's card offers Mass, Size, Move and Remove (Add says why not); nothing is live yet"),
-        states.mass && states.size && states.move && !states.add && states.remove && !s0.on && s0.off === 0 && !!view, JSON.stringify({ ...states, view: !!view }));
+      check(on("TRAPPIST-1 e's card offers Mass, Size, Move, Add and Remove; nothing is live yet"),
+        states.mass && states.size && states.move && states.add && states.remove && !s0.on && s0.off === 0 && !!view, JSON.stringify({ ...states, view: !!view }));
     });
 
     // Mass: twice as heavy with the slider. The planet does not move for it: it starts from its rail
@@ -2137,6 +2150,50 @@ for (const kind of kinds) {
         ran && later.off > 0.1 * s0.r && !s.on && !s.live && s.off === 0 && s.jd === s0.jd && s.radius && s.star === 0 && said.some((t) => t.startsWith('Back to reality')),
         `ran on ${(later.jd - moved.jd).toFixed(2)} days, then ${(later.off / s0.r).toFixed(3)} of its orbit off its rail; back: ${s.off} m off, ${((s.jd - s0.jd) * 86400).toFixed(3)} s from the first change; "${said.join('" then "')}"`);
     });
+
+    // Add a black hole at TRAPPIST-1 e: made in TRAPPIST-1's own system, simulated with its star and planets, drawn in sight and
+    // found with the Solar System's worlds (a guest there); time run on, it pulls TRAPPIST-1 e off its orbit; Undo takes it away
+    await step('Add at TRAPPIST-1 e: a black hole made in TRAPPIST-1\'s own system, in sight, the camera not moved; it pulls TRAPPIST-1 e off its orbit; Undo takes it away', async () => {
+      await page.evaluate(() => { const a = window.app; a.select(a.findByName('TRAPPIST-1 e')); window.__camAt = a.rig.upos.clone(); });
+      await openCard(page);
+      await press(page, '#hud .card [data-power="add"]');
+      await frames(page, 2);
+      const offers = await page.evaluate(() => [...document.querySelectorAll('#hud .card [data-panel="add"] .row')].filter((r) => !r.hidden && r.getBoundingClientRect().height >= 44).map((r) => r.querySelector('b').textContent));
+      await page.locator('#hud .card [data-act="add-hole"]').scrollIntoViewIfNeeded();
+      await press(page, '#hud .card [data-act="add-hole"]');
+      await page.waitForFunction(() => window.app.selection?.name?.startsWith('Black hole'), null, { timeout: 30000 }).catch(() => undefined);
+      await frames(page, 6);
+      const made = await page.evaluate(() => {
+        const a = window.app, m = a.selection, V = m.pos.constructor, free = a.hud.freeArea(), p = a.project(m.upos.sub(a.rig.upos, new V()));
+        return {
+          name: m.name, star: a.physics.system.sun?.name ?? null, simulated: a.physics.simulated(m), live: !!a.findByName('TRAPPIST-1 e').system.live,
+          guest: a.system.drawn.includes(m) && !a.system.bodies.includes(m), inside: !!p && p.x > free.left && p.x < free.right && p.y > free.top && p.y < free.bottom,
+          moved: a.rig.upos.sub(window.__camAt, new V()).length(), placing: a.mover.placing && a.mover.body === m, id: m.id,
+        };
+      });
+      await page.screenshot({ path: path.join(outDir, `live-${kind}-exo-hole.png`) });
+      await press(page, '#hud .card [data-act="place-done"]');
+      await frames(page, 3);
+      const before = await exo();
+      await rate(page, '1 day a second');
+      if (await page.evaluate(() => window.app.clock.paused)) {
+        await press(page, '#hud .hud-tabs [data-tab="time"]');
+        await press(page, '#hud .transport [data-act="pause"]');
+        await press(page, '#hud .sheet.time [data-close]');
+      }
+      const ran = await until(page, (jd) => window.app.clock.jdTdb > jd + 1, before.jd, 600);
+      await pause(page);
+      const pulled = await page.evaluate(() => { const a = window.app, e = a.findByName('TRAPPIST-1 e'), b = a.powerBody(e, false), V = e.rel.constructor; return { off: e.rel.distanceTo(e.system.position(e.spec, a.clock.jdTdb, new V())), gone: !!e.system.live?.gone(e), sim: !!b && a.physics.simulated(b) }; });
+      await listen(page);
+      await liveWay(page, 'undo', (sel) => press(page, sel));
+      await frames(page, 3);
+      const after = await page.evaluate((id) => { const a = window.app; return { there: a.system.drawn.some((b) => b.id === id), made: a.made.length, on: a.physics.on }; }, made.id);
+      const said = await heard(page);
+      check(on('Add at TRAPPIST-1 e: a black hole made in TRAPPIST-1\'s own system, in sight, the camera not moved; it pulls TRAPPIST-1 e off its orbit; Undo takes it away'),
+        offers.join() === 'A moon,A planet,A star,A black hole' && made.name?.startsWith('Black hole') && made.star === 'TRAPPIST-1' && made.simulated && made.live && made.guest && made.inside && made.moved < 1e-3 && made.placing
+          && ran && (pulled.gone || pulled.off > 0.05 * s0.r) && !after.there && after.made === 0 && said.some((t) => /^Undone/.test(t)),
+        JSON.stringify({ offers, made, pulled: { ...pulled, off: pulled.off / s0.r }, after, said }));
+    });
     await ctx.close();
   }
 
@@ -2167,6 +2224,10 @@ for (const kind of kinds) {
     const atSun = await created('target=Sun&dist=473&el=40');
     check(on('at the Sun, Create opens its card at Add: a planet, a star and a black hole, of any mass'),
       atSun.card === 'Sun' && atSun.add && atSun.offers.join() === 'A planet,A star,A black hole', JSON.stringify(atSun));
+    // (round another star with planets, its own card: things are made in its own system since 29 Nov 2026)
+    const atTrappist = await created('target=TRAPPIST-1&dist=10');
+    check(on('at TRAPPIST-1, Create opens TRAPPIST-1\'s card at Add: a planet, a star and a black hole'),
+      atTrappist.card === 'TRAPPIST-1' && atTrappist.selected === 'TRAPPIST-1' && atTrappist.add && atTrappist.offers.join() === 'A planet,A star,A black hole', JSON.stringify(atTrappist));
     const far = await created('target=Sirius&dist=10');
     check(on('far from the Solar System (at Sirius), Create opens the Sun\'s card at Add'), far.card === 'Sun' && far.selected === 'Sun' && far.add && far.offers.includes('A planet'), JSON.stringify(far));
     // a black hole made where the camera is, by the Earth or out at Sirius: in sight, in the clear part of the view, and the camera
@@ -2189,9 +2250,10 @@ for (const kind of kinds) {
         const a = window.app, r = a.rig, m = a.selection, V = m.pos.constructor, free = a.hud.freeArea();
         const p = a.project(m.upos.sub(r.upos, new V()));
         const moved = r.upos.sub(window.__camAt, new V()).length(), turned = Math.abs(r.quat.toArray().reduce((s, x, i) => s + x * b0.q[i], 0));
-        const gone = a.system.bodies.filter((b) => a.system.isGone(b)).map((b) => b.name);
+        const sys = a.physics.system, gone = sys.bodies.filter((b) => sys.isGone(b)).map((b) => b.name);
         return {
           name: m.name, simulated: a.physics.simulated(m), placing: a.mover.placing && a.mover.body === m, moved, turned, autopilot: a.rig.autopilot, gone, target: r.target?.name ?? null, was: b0.target,
+          star: sys.sun?.name ?? null,
           at: p ? [Math.round(p.x), Math.round(p.y)] : null, inside: !!p && p.x > free.left && p.x < free.right && p.y > free.top && p.y < free.bottom,
           dist: m.upos.sub(r.upos, new V()).length(),
         };
@@ -2200,10 +2262,10 @@ for (const kind of kinds) {
       await ctx.close();
       return got;
     };
-    for (const [where, query] of [['by the Earth', 'target=Earth&dist=4'], ['out at Sirius, light years from the Sun', 'target=Sirius&dist=10']]) {
+    for (const [where, query, star] of [['by the Earth', 'target=Earth&dist=4', 'Sun'], ['out at Sirius, light years from the Sun', 'target=Sirius&dist=10', 'Sun'], ['at TRAPPIST-1, in its own system', 'target=TRAPPIST-1&dist=10', 'TRAPPIST-1']]) {
       const h = await madeHere(query);
       check(on(`Create a black hole ${where}: made and simulated where the camera is looking, in the clear part of the view, nothing swallowed while it is put in place, and the camera has not moved or turned at all`),
-        h.name?.startsWith('Black hole') && h.simulated && h.placing && h.inside && !h.autopilot && h.moved < 1e-3 && h.turned > 1 - 1e-12 && h.gone.length === 0 && h.target === h.was, JSON.stringify(h));
+        h.name?.startsWith('Black hole') && h.simulated && h.placing && h.inside && !h.autopilot && h.moved < 1e-3 && h.turned > 1 - 1e-12 && h.gone.length === 0 && h.target === h.was && h.star === star, JSON.stringify(h));
     }
   }
 

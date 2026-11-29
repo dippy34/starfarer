@@ -242,7 +242,8 @@ export class AtmospheresLayer {
       // (a world drawn larger than it is, far off, is drawn without its air: a shell a pixel thick, of its real size, would lie inside the disc)
       if (!v.resolved || v.pixelRadius < 2.5 || v.scale > 1) continue;
       // (air is seen by the sunlight it scatters: without a sun there is nothing of it to draw)
-      const sunRel = v.sun ? views.get(v.sun)?.rel : undefined;
+      // (the sun's place from the eye: of the Solar System's suns, or another star's for a world made there)
+      const sunRel = v.sun ? views.get(v.sun)?.rel ?? v.sunRel : undefined;
       if (!v.sun || !sunRel) continue;
       const s = this.shell(b);
       if (!s) continue;

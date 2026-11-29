@@ -24,10 +24,10 @@ const POWERS = {
   sun: ['Mass', 'Move', 'Add', 'Remove'],
   dwarf: ['Mass', 'Size', 'Move', 'Add', 'Remove'],
   // another star's planets and their star, under live physics one system at a time (src/universe/PlanetarySim.ts): Size
-  // only for a planet measured in transit, Add round the Sun only
-  transiting: ['Mass', 'Size', 'Move', 'Remove'],
-  exoplanet: ['Mass', 'Move', 'Remove'],
-  host: ['Mass', 'Move', 'Remove'],
+  // only for a planet measured in transit; Add round another star too since 29 Nov 2026
+  transiting: ['Mass', 'Size', 'Move', 'Add', 'Remove'],
+  exoplanet: ['Mass', 'Move', 'Add', 'Remove'],
+  host: ['Mass', 'Move', 'Add', 'Remove'],
   // a comet can be taken away, moved and thrown (task/comet-powers); Mass, Size and Add stay off, each with its reason
   comet: ['Move', 'Remove'],
   // a black hole of the catalogue: its Mass changes the hole itself (task/hole-mass); Size, Move, Add and Remove stay off, each with its reason

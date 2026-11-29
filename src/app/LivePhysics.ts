@@ -63,7 +63,7 @@ export const PLANETARY_LEFT_OUT: readonly string[] = [
   'Each planet starts exactly where it is drawn on its orbit, as fast as it goes there: the orbits of the NASA Exoplanet Archive (or of the app\'s generator, for a system it made up). Its planets then pull on one another, which the drawn orbits leave out, so they drift from them a little, as the real ones do.',
   'Masses are the archive\'s, marked where the archive estimated them. A star the archive gives no mass for is weighed by a planet\'s measured orbit (Kepler\'s third law); a made-up system\'s star has the mass its planets were made with.',
   'A planet keeps its size and look whatever mass you give it, unless you change its size too, which needs a measured size. A star keeps its size, colour and light.',
-  'Nothing can be added here yet: Add works round the Sun only, so far. A changed system is not kept in a link or a save yet.',
+  'What you make here (a world, a moon, a second sun, a black hole) is simulated with this star and its planets, pulled by them and pulling them. A world you make is lit by the star brightest in its sky, in the colour of the Sun\'s light; the archive\'s planets are lit by their own star alone, never by a sun you make.',
   'Run backwards, time undoes what gravity did, but two bodies that have become one stay one.',
 ];
 /** an unbound body this far from what it left has left for good */
@@ -307,12 +307,14 @@ export class LivePhysics {
    * The body that holds sway at a place (m from the system's centre): the one a small body put
    * there would go round, by the measure of Laplace's sphere of influence (distance to the fifth
    * power over mass squared: the simulation's own for pairing bodies). Never `but` itself, nor
-   * what goes round it. Null where nothing has a mass.
+   * what goes round it. `heavy`: only one with at least this G times mass (m³/s²): a body goes round
+   * one at least as heavy as itself, as the simulation has it (NBody: census), so a sun made beside
+   * the Earth does not go round the Earth. Null where nothing has a mass (or is heavy enough).
    */
-  swayAt(pos: ArrayLike<number>, but: Body): Body | null {
+  swayAt(pos: ArrayLike<number>, but: Body, heavy = 0): Body | null {
     let best: Body | null = null, least = Infinity;
     for (const q of this.system.bodies) {
-      if (q === but || !q.valid || !(q.gm > 0) || goesRound(q, but)) continue;
+      if (q === but || !q.valid || !(q.gm > 0) || q.gm < heavy || goesRound(q, but)) continue;
       const d = Math.hypot(pos[0] - q.pos.x, pos[1] - q.pos.y, pos[2] - q.pos.z);
       const measure = d ** 5 / (q.gm + but.gm) ** 2;
       if (measure < least) { least = measure; best = q; }

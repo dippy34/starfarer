@@ -69,6 +69,39 @@ export function hash01(n: number): number {
   return ((x ^ (x >>> 16)) >>> 0) / 4294967296;
 }
 
+/**
+ * A body from its description (`bj`, as the catalogue gives one, or as src/app/WhatIf.ts makes one): its size, mass and look,
+ * filled into `b` (by default a new Body). No measured size: a deterministic estimate, flagged.
+ */
+export function describeBody(bj: BodyJson, b: Body = new Body(bj.id, bj.name, bj.type)): Body {
+  const r = (bj.radii ?? []).map((x) => x * 1e3);
+  if (r.length === 3) {
+    b.radii = [r[0], r[1], r[2]];
+  } else {
+    // No measured size in the sources: deterministic procedural estimate (flagged in the UI).
+    const est = (1 + 3 * hash01(bj.id)) * 1e3;
+    b.radii = [est, est, est];
+    b.radiusEstimated = true;
+  }
+  b.radius = Math.cbrt(b.radii[0] * b.radii[1] * b.radii[2]);
+  b.gm = (bj.gm ?? 0) * 1e9;
+  b.systemGm = (bj.systemGm ?? bj.gm ?? 0) * 1e9;
+  b.rotation = bj.rot ?? null;
+  b.texture = bj.texture ?? null;
+  if (bj.color) b.color = [bj.color[0], bj.color[1], bj.color[2]];
+  if (bj.albedo !== undefined) b.albedo = bj.albedo;
+  else if (bj.type === 'moon' || bj.type === 'asteroid' || bj.type === 'tno') b.albedo = 0.1 + 0.4 * hash01(bj.id + 7);
+  if (bj.type === 'star') {
+    b.teff = bj.teff ?? SUN_TEFF;
+    b.absMag = bj.absMag ?? SUN_ABS_MAG;
+  }
+  b.meta = { ...bj, ephem: undefined };
+  return b;
+}
+
+/** What lights a guest (SolarSystem.addGuest): the star its own system has shining brightest where it is, or none. */
+export type GuestLight = (b: Body) => Body | null;
+
 export class SolarSystem {
   readonly bodies: Body[] = [];
   readonly byId = new Map<number, Body>();
@@ -91,6 +124,14 @@ export class SolarSystem {
   private gone = new Set<Body>();
   /** the stars that shine in the system now */
   private lit: Body[] = [];
+  /**
+   * Guests: bodies made round another star (src/universe/PlanetarySim.ts), simulated there, not here, and drawn, found and
+   * named with the Solar System's own (`drawn`), each lit by its own system's stars (`lightOf`). None of this system's own
+   * workings (its paths, its families, live physics round the Sun) ever sees one.
+   */
+  private guests = new Map<Body, GuestLight>();
+  /** `drawn`, made again when a body comes or goes */
+  private shown: readonly Body[] | null = null;
   private satFrames = new Map<Body, Matrix3>();
   private keplerEl = new Map<Body, OrbitalElements>();
   private angles: NutPrecAngles;
@@ -116,32 +157,11 @@ export class SolarSystem {
 
   /** A body from its description: size, mass, look. */
   private make(bj: BodyJson): Body {
-    const b = new Body(bj.id, bj.name, bj.type);
-    const r = (bj.radii ?? []).map((x) => x * 1e3);
-    if (r.length === 3) {
-      b.radii = [r[0], r[1], r[2]];
-    } else {
-      // No measured size in the sources: deterministic procedural estimate (flagged in the UI).
-      const est = (1 + 3 * hash01(bj.id)) * 1e3;
-      b.radii = [est, est, est];
-      b.radiusEstimated = true;
-    }
-    b.radius = Math.cbrt(b.radii[0] * b.radii[1] * b.radii[2]);
-    b.gm = (bj.gm ?? 0) * 1e9;
-    b.systemGm = (bj.systemGm ?? bj.gm ?? 0) * 1e9;
-    b.rotation = bj.rot ?? null;
-    b.texture = bj.texture ?? null;
-    if (bj.color) b.color = [bj.color[0], bj.color[1], bj.color[2]];
-    if (bj.albedo !== undefined) b.albedo = bj.albedo;
-    else if (bj.type === 'moon' || bj.type === 'asteroid' || bj.type === 'tno') b.albedo = 0.1 + 0.4 * hash01(bj.id + 7);
-    if (bj.type === 'star') {
-      b.teff = bj.teff ?? SUN_TEFF;
-      b.absMag = bj.absMag ?? SUN_ABS_MAG;
-    }
-    b.meta = { ...bj, ephem: undefined };
+    const b = describeBody(bj);
     this.bodies.push(b);
     this.byId.set(bj.id, b);
     this.ephemOf.set(b, bj.ephem);
+    this.shown = null;
     return b;
   }
 
@@ -254,6 +274,32 @@ export class SolarSystem {
     return star === this.sun ? 1 : Math.pow(10, -0.4 * (star.absMag - this.sun.absMag));
   }
 
+  /** A body made round another star is drawn, found and named with this system's, lit as `light` says (see `guests`). */
+  addGuest(b: Body, light: GuestLight): void {
+    this.guests.set(b, light);
+    this.shown = null;
+  }
+
+  /** ...and no longer. */
+  removeGuest(b: Body): void {
+    if (this.guests.delete(b)) this.shown = null;
+  }
+
+  isGuest(b: Body): boolean {
+    return this.guests.has(b);
+  }
+
+  /** What is drawn, found and named: this system's bodies, then the guests (the same array until a guest comes). */
+  get drawn(): readonly Body[] {
+    return (this.shown ??= this.guests.size ? [...this.bodies, ...this.guests.keys()] : this.bodies);
+  }
+
+  /** The sun that lights a body: for a guest, its own system's that shines brightest on it; else the brightest where it is (`sunAt`). */
+  lightOf(b: Body): Body | null {
+    const g = this.guests.get(b);
+    return g ? g(b) : this.sunAt(b.pos);
+  }
+
   /** The frame its orbit is given in, or its elements: worked out once. */
   private prepare(b: Body): void {
     const e = this.ephemOf.get(b)!;
@@ -298,6 +344,7 @@ export class SolarSystem {
     if (this.byId.has(b.id) || !b.meta.made) return;
     this.bodies.push(b);
     this.byId.set(b.id, b);
+    this.shown = null;
     this.ephemOf.set(b, { kind: 'placed' });
     const home = typeof b.meta.parent === 'number' ? this.byId.get(b.meta.parent) ?? null : null;
     this.home.set(b, home);
@@ -316,6 +363,7 @@ export class SolarSystem {
     if (i < 0 || b.children.length) return;
     this.bodies.splice(i, 1);
     this.byId.delete(b.id);
+    this.shown = null;
     this.ephemOf.delete(b);
     this.satFrames.delete(b);
     this.keplerEl.delete(b);

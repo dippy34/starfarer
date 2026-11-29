@@ -7,13 +7,14 @@ import { workedOut } from '../src/app/Worked';
 import { decodeWorld, encodeWorld, fromBase64Url, SYSTEM_KEY, toBase64Url, WORLD_FORMAT, WORLD_FORMAT_SYSTEM, WorldError } from '../src/app/SceneWorld';
 import { powersFor, type PowerTable } from '../src/app/powersFor';
 import { hostMassOf, Systems } from '../src/app/Systems';
-import { newMoon, SUN_ZONES, zonesOf } from '../src/app/WhatIf';
+import { MADE_FIRST_ID, MADE_MOST, madeAgain, newHole, newMoon, newWorld, SUN_ZONES, zonesOf } from '../src/app/WhatIf';
 import { SimClock } from '../src/core/time';
 import { G, luminosity, num, R_EARTH } from '../src/sim/physics';
 import { Body } from '../src/universe/Body';
 import { liveDate } from '../src/sim/SystemSim';
 import type { ExoPlanet as ExoPlanetT, PlanetarySystem } from '../src/universe/Planets';
-import { PlanetarySim } from '../src/universe/PlanetarySim';
+import { GuestBody, PlanetarySim } from '../src/universe/PlanetarySim';
+import type { GuestLight } from '../src/universe/SolarSystem';
 import { CatalogStar } from '../src/universe/Stars';
 
 // Systems fetches the archive itself: read the real file from public/data instead
@@ -48,8 +49,8 @@ function generated(): PlanetarySystem {
 }
 
 /** live physics over one system, as the app runs it each frame: the clock advanced, the simulation followed, the bodies placed */
-function setup(sys: PlanetarySystem, jd = JD) {
-  const source = new PlanetarySim(sys);
+function setup(sys: PlanetarySystem, jd = JD, book: GuestBook | null = null) {
+  const source = new PlanetarySim(sys, book);
   source.update(jd);
   const physics = new LivePhysics(source, { left: () => undefined, dropped: () => undefined });
   const clock = new SimClock(jd);
@@ -63,6 +64,13 @@ function setup(sys: PlanetarySystem, jd = JD) {
     }
   };
   return { source, physics, clock, run };
+}
+
+/** where the bodies made round another star are drawn (the Solar System's guests, SolarSystem.addGuest): kept here to look at */
+class GuestBook {
+  readonly guests = new Map<Body, GuestLight>();
+  addGuest(b: Body, light: GuestLight) { this.guests.set(b, light); }
+  removeGuest(b: Body) { this.guests.delete(b); }
 }
 
 /** each planet's place and velocity about its star on the rail at `jd` */
@@ -261,14 +269,81 @@ describe('another star\'s planets under live physics', () => {
     expect(h.valid).toBe(true);
   });
 
-  it('the one table says Mass, Size, Move and Remove work on TRAPPIST-1 e, and Mass, Move and Remove on its star', () => {
+  it('the one table says Mass, Size, Move, Add and Remove work on TRAPPIST-1 e, and Mass, Move, Add and Remove on its star', () => {
     const working = (t: PowerTable) => (['mass', 'size', 'move', 'add', 'remove'] as const).filter((k) => t[k].works);
     const e = trappist.planets.find((p) => p.name === 'TRAPPIST-1 e')!;
-    expect(working(powersFor(e))).toEqual(['mass', 'size', 'move', 'remove']);
-    expect(working(powersFor(trappist.host, 0, { system: trappist }))).toEqual(['mass', 'move', 'remove']);
-    expect(working(powersFor(generated().planets[0]))).toEqual(['mass', 'move', 'remove']);
+    // (Add round another star too since 29 Nov 2026, the owner: "When I was selected on a solar system before, it won't let me
+    // place a black hole wherever I want")
+    expect(working(powersFor(e))).toEqual(['mass', 'size', 'move', 'add', 'remove']);
+    expect(working(powersFor(trappist.host, 0, { system: trappist }))).toEqual(['mass', 'move', 'add', 'remove']);
+    expect(working(powersFor(generated().planets[0]))).toEqual(['mass', 'move', 'add', 'remove']);
+    // Add stays off once the made worlds are as many as can be, saying so
+    expect(powersFor(e, MADE_MOST).add).toEqual({ works: false, reason: expect.stringContaining(`${MADE_MOST} made worlds`) });
     // and none while live physics runs round the Sun
     expect(working(powersFor(e, 0, { live: 'solar' }))).toEqual([]);
+  });
+
+  it('Add round TRAPPIST-1: a black hole made there joins its simulation, is drawn with the Solar System\'s as a guest lit by TRAPPIST-1, and pulls its planets', () => {
+    const book = new GuestBook();
+    const u = setup(trappist, JD, book), plain = setup(trappist);
+    const star = u.source.sun, L = luminosity(star.radius, star.teff).value, zones = zonesOf(L, star.gm / G / 1.98847e30);
+    const plan = newHole(star, [0.05 * AU, 0.02 * AU, 0], 0, MADE_FIRST_ID, zones);
+    const hole = u.physics.make(plan.json, star, plan.pos, plan.vel, JD, 'made');
+    expect(hole).toBeInstanceOf(GuestBody);
+    expect((hole as GuestBody).system).toBe(trappist);
+    for (const x of [u.source.byId.get(hole.id), u.source.made[0], u.physics.made[0]]) expect(x).toBe(hole);
+    expect(u.source.homeOf(hole)).toBe(star);
+    expect(u.physics.live!.sim.indexOf(hole.id)).toBeGreaterThanOrEqual(0);
+    // (ten Suns: TRAPPIST-1, a tenth of one, goes round it now)
+    expect(star.parent).toBe(hole);
+    // drawn and found with the Solar System's, lit by TRAPPIST-1 (not the Sun, 12 parsecs off)
+    expect([...book.guests.keys()]).toEqual([hole]);
+    expect(book.guests.get(hole)!(hole)).toBe(star);
+    // the powers over it, while its system is the one live physics runs in; none while it runs round the Sun
+    const working = (t: PowerTable) => (['mass', 'size', 'move', 'add', 'remove'] as const).filter((k) => t[k].works);
+    expect(working(powersFor(hole, 1, { live: trappist }))).toEqual(['mass', 'move', 'add', 'remove']);
+    expect(working(powersFor(hole, 1, { live: 'solar' }))).toEqual([]);
+    // a month on, it is where the simulation has it (drawn there), and TRAPPIST-1 e is not where it would be without it
+    u.source.attach(); plain.physics.setMass(plain.source.sun, plain.source.sun.gm, JD); plain.source.attach();
+    u.run(JD + 30); plain.run(JD + 30);
+    expect(hole.upos.sub(u.source.origin, new Vector3()).distanceTo(hole.pos)).toBeLessThan(1);
+    const e = u.source.bodies.find((b) => b.name === 'TRAPPIST-1 e')!, e0 = plain.source.bodies.find((b) => b.name === 'TRAPPIST-1 e')!;
+    expect(e.pos.clone().sub(u.source.sun.pos).distanceTo(e0.pos.clone().sub(plain.source.sun.pos))).toBeGreaterThan(1e6);
+  });
+
+  it('round TRAPPIST-1 a moon made by a planet goes round that planet, a world by the star round the star; Undo takes them out of the simulation and the drawing, Back to reality too', () => {
+    const book = new GuestBook();
+    const { source, physics, clock } = setup(trappist, JD, book);
+    const star = source.sun, e = source.bodies.find((b) => b.name === 'TRAPPIST-1 e')!;
+    const zones = zonesOf(luminosity(star.radius, star.teff).value, star.gm / G / 1.98847e30);
+    const before = physics.checkpoint(JD);
+    const m = newMoon(e, [1e8, 0, 0], 0.03 * AU, 0, MADE_FIRST_ID, zones);
+    const moon = physics.make(m.json, e, m.pos, m.vel, JD, 'made');
+    const look = { albedo: 0.3, color: [0.5, 0.5, 0.5] as [number, number, number] };
+    const w = newWorld('terran', star, [0.08 * AU, 0.01 * AU, 0], 0, MADE_FIRST_ID + 1, 7, look, zones);
+    const world = physics.make(w.json, star, w.pos, w.vel, JD, 'made');
+    for (const [b, p] of [[moon, e], [world, star]] as const) { expect(b.parent).toBe(p); expect(source.homeOf(b)).toBe(p); }
+    // (the frost line of so faint a star is at 0.07 AU, round it: a moon 0.03 AU from it is made of rock)
+    expect(m.json.madeAs?.icy).toBe(false);
+    expect([...book.guests.keys()]).toEqual([moon, world]);
+    const lit = book.guests.get(world)!;
+    expect(lit(world)).toBe(star);
+    // made again after its Undo, then let go: Undo takes both out (the last made first)
+    const after = physics.checkpoint(JD);
+    physics.restore(before);
+    expect([source.byId.has(world.id), source.byId.has(moon.id), book.guests.size, physics.made.length, e.children.includes(moon)]).toEqual([false, false, 0, 0, false]);
+    physics.restore(after);
+    expect(source.byId.get(world.id)).toBe(world);
+    expect(source.byId.get(moon.id)).toBe(moon);
+    expect([...book.guests.keys()].map((b) => b.id)).toEqual([moon.id, world.id]);
+    expect(physics.made.map((b) => b.id)).toEqual([moon.id, world.id]);
+    expect(moon.parent).toBe(e);
+    // the rails and the drawing take no notice of them (they have none of their own)
+    source.update(JD);
+    source.place();
+    physics.backToReality(clock);
+    source.detach(clock.jdTdb);
+    expect([source.bodies.length, book.guests.size, source.made.length, world.valid, moon.valid]).toEqual([trappist.planets.length + 1, 0, 0, false, false]);
   });
 
 });
@@ -317,6 +392,27 @@ describe('a changed system of another star, kept in a link or a save (src/app/Sc
     // and it goes on bit for bit the same on both
     for (const l of [receiver, physics]) { const clock = new SimClock(liveDate(l.live!)); clock.jdTdb += 3; l.follow(clock, 1); }
     expect(bits(receiver.live!.sim)).toEqual(bits(physics.live!.sim));
+  });
+
+  it('a black hole made round TRAPPIST-1 is kept: written with the system, made again there by the one who opens it, and going on the same, bit for bit', () => {
+    const u = setup(trappist, JD, new GuestBook());
+    const star = u.source.sun, plan = newHole(star, [0.05 * AU, 0.02 * AU, 0], 0, MADE_FIRST_ID);
+    const hole = u.physics.make(plan.json, star, plan.pos, plan.vel, JD, 'made');
+    u.source.attach();
+    u.run(JD + 5);
+    const world = u.physics.world()!;
+    world.system = trappist.host.key;
+    expect(world.made.map((m) => [m.kind, m.home, m.id])).toEqual([['hole', star.id, hole.id]]);
+    const back = decodeWorld(encodeWorld(world));
+    u.physics.rebase(back);
+    u.source.detach(JD + 5);
+    const book = new GuestBook(), there = new PlanetarySim(trappist, book), receiver = new LivePhysics(there, { left: () => undefined, dropped: () => undefined });
+    receiver.adoptWorld(back, (m) => madeAgain(m, there.byId.get(m.home)!, null, null, null));
+    expect(bits(receiver.live!.sim)).toEqual(bits(u.physics.live!.sim));
+    const again = there.byId.get(hole.id)!;
+    expect([again instanceof GuestBody, again.gm, again.radius, [...book.guests.keys()][0] === again]).toEqual([true, hole.gm, hole.radius, true]);
+    for (const l of [receiver, u.physics]) { const clock = new SimClock(liveDate(l.live!)); clock.jdTdb += 3; l.follow(clock, 1); }
+    expect(bits(receiver.live!.sim)).toEqual(bits(u.physics.live!.sim));
   });
 
   it('older records read as ever: their bytes are unchanged, and a record without a system is of the first form', () => {

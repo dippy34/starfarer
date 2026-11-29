@@ -1,9 +1,10 @@
+import type { Vector3 } from 'three';
 import type { UPos } from '../core/upos';
 import { G } from '../sim/physics';
 import type { SimSystem } from '../sim/SystemSim';
 import { Body, type SpaceObject } from './Body';
 import type { ExoPlanet, LiveDraw, PlanetarySystem, StarMassSource } from './Planets';
-import type { BodyJson, Family } from './SolarSystem';
+import { type BodyJson, describeBody, type Family, type GuestLight } from './SolarSystem';
 import type { CatalogStar } from './Stars';
 
 /**
@@ -43,12 +44,29 @@ export class SimBody extends Body {
   }
 }
 
+/**
+ * A body the explorer made round another star (src/app/WhatIf.ts, App.add): simulated in that star's system, drawn, found and
+ * named with the Solar System's own as a guest there (SolarSystem.addGuest), lit by its own system's stars.
+ */
+export class GuestBody extends Body {
+  constructor(bj: BodyJson, readonly system: PlanetarySystem) {
+    super(bj.id, bj.name, bj.type);
+    describeBody(bj, this);
+  }
+}
+
+/** Where the bodies made round another star are drawn and found with the Solar System's (SolarSystem: addGuest, removeGuest). */
+export interface GuestBook {
+  addGuest(b: Body, light: GuestLight): void;
+  removeGuest(b: Body): void;
+}
+
 /** How a body's mass is known, for the card: measured; estimated (the archive's mark); from a planet's orbit (a star the archive gives no mass for); generated; or not at all. */
 /** how a world's mass is known; 'least': only the least it can be (the star's wobble alone, the orbit's tilt unknown: the archive's "Msini") */
 export type MassKnown = 'measured' | 'estimated' | 'least' | 'orbits' | 'generated' | 'unknown';
 
 export class PlanetarySim implements SimSystem, LiveDraw {
-  readonly bodies: SimBody[] = [];
+  readonly bodies: Body[] = [];
   readonly byId = new Map<number, Body>();
   readonly sun: SimBody;
   readonly origin: UPos;
@@ -57,7 +75,11 @@ export class PlanetarySim implements SimSystem, LiveDraw {
   private readonly of = new Map<SpaceObject, SimBody>();
   private readonly known = new Map<Body, MassKnown>();
 
-  constructor(readonly system: PlanetarySystem) {
+  /** the bodies made here, oldest first (each also in `bodies`) */
+  private readonly guests: GuestBody[] = [];
+
+  /** `book`: where what is made here is drawn and found (the Solar System's own: none in a test of the simulation alone) */
+  constructor(readonly system: PlanetarySystem, private readonly book: GuestBook | null = null) {
     const host = system.host;
     this.origin = host.upos.clone();
     const star = (this.sun = new SimBody(SIM_HOST_ID, host.name, 'star', host, system));
@@ -118,7 +140,9 @@ export class PlanetarySim implements SimSystem, LiveDraw {
     star.pos.set(0, 0, 0);
     star.vel.set(0, 0, 0);
     let gm = 0, mx = 0, my = 0, mz = 0;
+    // (the catalogue's bodies: what was made here has no rail, and is where the simulation puts it)
     for (const b of this.bodies) {
+      if (!(b instanceof SimBody)) continue;
       if (b !== star) this.system.state((b.shows as ExoPlanet).spec, jd, b.pos, b.vel);
       if (this.away.has(b)) continue;
       gm += b.gm;
@@ -126,6 +150,7 @@ export class PlanetarySim implements SimSystem, LiveDraw {
     }
     const k = gm > 0 ? 1 / gm : 0;
     for (const b of this.bodies) {
+      if (!(b instanceof SimBody)) continue;
       b.vel.set(b.vel.x - k * mx, b.vel.y - k * my, b.vel.z - k * mz);
       b.upos.copy(this.origin).addVec(b.pos);
     }
@@ -178,16 +203,65 @@ export class PlanetarySim implements SimSystem, LiveDraw {
     }
   }
 
-  /** Nothing can be made here yet (the app's Add works round the Sun only): see src/app/powersFor.ts. */
-  add(_bj: BodyJson): Body {
-    throw new Error('Add works only round the Sun, so far');
+  /**
+   * A body made here joins the system (src/app/WhatIf.ts describes it, App.add makes it): from then on it is simulated with
+   * the star and its planets, and drawn, found and named with the Solar System's own (the guest book), lit by this system's
+   * stars. What it goes round in the description (`parent`) is its home here. Where it is and how it moves is its maker's to say.
+   */
+  add(bj: BodyJson): Body {
+    if (this.byId.has(bj.id)) throw new Error(`a body ${bj.id} is there already`);
+    const b = new GuestBody(bj, this.system);
+    this.enter(b);
+    return b;
   }
 
-  /** (nothing is ever made here: nothing to bring back) */
-  bringBack(_b: Body): void {}
+  /** A body that `add` put in and `remove` took out comes back, as it was (undo: src/app/LivePhysics.ts). Nothing for one that is there. */
+  bringBack(b: Body): void {
+    if (!(b instanceof GuestBody) || this.byId.has(b.id)) return;
+    this.enter(b);
+  }
 
-  /** (the catalogue's bodies stay: only a made one is ever taken out, and none is made here) */
-  remove(_b: Body): void {}
+  /** Take a body out again (one that `add` put in: the catalogue's stay), unless something goes round it. */
+  remove(b: Body): void {
+    const i = this.bodies.indexOf(b);
+    if (!(b instanceof GuestBody) || i < 0 || b.children.length) return;
+    this.bodies.splice(i, 1);
+    this.guests.splice(this.guests.indexOf(b), 1);
+    this.byId.delete(b.id);
+    this.home.delete(b);
+    this.away.delete(b);
+    this.adopt(b, null);
+    b.valid = false;
+    this.book?.removeGuest(b);
+  }
+
+  /** The bodies made here that are here now, oldest first. */
+  get made(): readonly GuestBody[] {
+    return this.guests;
+  }
+
+  /** (`add`, `bringBack`) in the lists, in its family, in the guest book */
+  private enter(b: GuestBody): void {
+    const home = typeof b.meta.parent === 'number' ? this.byId.get(b.meta.parent) ?? null : null;
+    this.bodies.push(b);
+    this.guests.push(b);
+    this.byId.set(b.id, b);
+    this.home.set(b, home);
+    b.valid = true;
+    this.adopt(b, home);
+    this.book?.addGuest(b, (x) => this.sunAt(x.pos));
+  }
+
+  /** The star that lights a place here (m, from `origin`): of this system's star and those made here, the one brightest there (as SolarSystem.sunAt). */
+  sunAt(pos: Vector3): Body | null {
+    let best: Body | null = null, most = 0;
+    for (const s of this.bodies) {
+      if (s.kind !== 'star' || this.away.has(s) || !s.valid) continue;
+      const e = Math.pow(10, -0.4 * s.absMag) / Math.max(pos.distanceToSquared(s.pos), s.radius * s.radius);
+      if (e > most) { most = e; best = s; }
+    }
+    return best;
+  }
 
   /** (a planet's face is drawn by the planet layer from its spin and its star: nothing to keep here) */
   updateOrientation(_b: Body, _jd: number): void {}
@@ -216,7 +290,8 @@ export class PlanetarySim implements SimSystem, LiveDraw {
     const host = this.system.host, star = this.sun;
     host.upos.copy(this.origin).addVec(star.pos);
     for (const b of this.bodies) {
-      if (b === star) continue;
+      // (what was made here is drawn as the Solar System's are, where the simulation has it: LivePhysics.place)
+      if (b === star || !(b instanceof SimBody)) continue;
       const p = b.shows as ExoPlanet;
       p.rel.copy(b.pos).sub(star.pos);
       p.upos.copy(host.upos).addVec(p.rel);

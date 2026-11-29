@@ -6,7 +6,7 @@ import { Galaxy } from '../universe/Galaxies';
 import { Landmark } from '../universe/Landmarks';
 import { MilkyWay } from '../universe/MilkyWay';
 import { ExoPlanet, type PlanetarySystem, type PlanetSpec } from '../universe/Planets';
-import { SimBody } from '../universe/PlanetarySim';
+import { GuestBody, SimBody } from '../universe/PlanetarySim';
 import { RingSpot } from '../universe/RingSpot';
 import { Spacecraft } from '../universe/Spacecraft';
 import { CatalogStar } from '../universe/Stars';
@@ -35,7 +35,6 @@ const STAR_UNWEIGHED = 'No measured mass for its star in our data';
 const SIZE_ESTIMATED = 'Its size is estimated, not measured';
 const SIZE_GENERATED = 'Its size is generated, not measured';
 const SIZE_UNSEEN = 'Only a transit measures a size; it was found otherwise';
-const ADD_SUN = 'Add works only round the Sun, so far';
 const GONE = 'It has been taken away: Undo brings it back';
 const NO_MASS = 'No measured mass for this world in our data';
 const STAR_MASS = 'No measured mass for this star in our data';
@@ -73,9 +72,10 @@ export interface PowerPlace {
  */
 export function powersFor(obj: SpaceObject, made = 0, where: PowerPlace = {}): PowerTable {
   // (a body of another star's system, as live physics has it, has the powers of what it stands for)
-  if (obj instanceof SimBody) return planetary(obj.system, obj.shows instanceof ExoPlanet ? obj.shows : null, where);
+  if (obj instanceof SimBody) return planetary(obj.system, obj.shows instanceof ExoPlanet ? obj.shows : null, where, made);
   if (obj instanceof Body) {
-    if (where.live && where.live !== 'solar') return none(where.undo ? UNDO_ELSEWHERE : ONE_AT_A_TIME);
+    // (a world of the Solar System, or one made round another star, simulated in that star's system: src/universe/PlanetarySim.ts)
+    if (where.live && where.live !== (obj instanceof GuestBody ? obj.system : 'solar')) return none(where.undo ? UNDO_ELSEWHERE : ONE_AT_A_TIME);
     if (!obj.valid) return none(INVALID);
     const weighed = obj.gm > 0;
     const addReason = made >= MADE_MOST ? ADD_FULL : !weighed ? NO_MASS : ADD_KIND;
@@ -90,11 +90,11 @@ export function powersFor(obj: SpaceObject, made = 0, where: PowerPlace = {}): P
       WORKS,
     );
   }
-  if (obj instanceof ExoPlanet) return planetary(obj.system, obj, where);
+  if (obj instanceof ExoPlanet) return planetary(obj.system, obj, where, made);
   // (a black hole of the catalogue: its mass changes the hole itself, its horizon and its shadow with it; nothing round it is simulated)
   if (obj instanceof BlackHole) return table(WORKS, no(HOLE_SET), no(HOLE), no(HOLE), no(HOLE));
   if (obj instanceof CatalogStar) {
-    if (where.system) return planetary(where.system, null, where);
+    if (where.system) return planetary(where.system, null, where, made);
     return table(no(STAR_MASS), no(NO_PLANETS), no(NO_PLANETS), no(NO_PLANETS), no(NO_PLANETS));
   }
   if (obj instanceof Comet) return comet(obj, where);
@@ -120,17 +120,21 @@ function comet(_c: Comet, where: PowerPlace): PowerTable {
 
 /**
  * The powers in another star's planetary system (src/universe/PlanetarySim.ts), on one of its
- * planets or (`planet` null) on its star: Mass, Move (and Throw) and Remove; Size only for a planet
- * whose size was measured; Add not yet. None while live physics runs in another system, nor in a
- * system whose star's mass is not known at all.
+ * planets or (`planet` null) on its star: Mass, Move (and Throw), Add and Remove; Size only for a
+ * planet whose size was measured. Add makes anything there, as round the Sun (WhatIf.canAdd: each has
+ * a mass), until `made` worlds have been made. None while live physics runs in another system, nor in
+ * a system whose star's mass is not known at all.
  */
-function planetary(system: PlanetarySystem, planet: ExoPlanet | null, where: PowerPlace): PowerTable {
+function planetary(system: PlanetarySystem, planet: ExoPlanet | null, where: PowerPlace, made: number): PowerTable {
   if (where.live && where.live !== system) return none(where.undo ? UNDO_ELSEWHERE : ONE_AT_A_TIME);
   if (system.hostMass.from === 'unknown') return none(STAR_UNWEIGHED);
   if (system.hostMass.from === 'disagree') return none(ORBITS_DISAGREE);
   if (system.live?.gone(planet ?? system.host)) return none(GONE);
-  if (!planet) return table(WORKS, no(STAR_SIZE), WORKS, no(ADD_SUN), WORKS);
-  return table(WORKS, sizeOf(planet.spec), WORKS, no(ADD_SUN), WORKS);
+  // (round another star too, the owner, 29 Nov 2026: "When I was selected on a solar system before, it won't let me place a
+  // black hole wherever I want". It was "Add works only round the Sun, so far")
+  const add = made >= MADE_MOST ? no(ADD_FULL) : WORKS;
+  if (!planet) return table(WORKS, no(STAR_SIZE), WORKS, add, WORKS);
+  return table(WORKS, sizeOf(planet.spec), WORKS, add, WORKS);
 }
 
 /**

@@ -14,7 +14,7 @@ import { OBLIQUITY_J2000 } from '../src/core/frames';
 import { SimClock } from '../src/core/time';
 import { AU } from '../src/core/units';
 import { G, M_EARTH, M_JUPITER, M_SUN, mainSequence, R_EARTH, R_JUPITER, R_SUN } from '../src/sim/physics';
-import type { Body } from '../src/universe/Body';
+import { Body } from '../src/universe/Body';
 import { SolarSystem } from '../src/universe/SolarSystem';
 
 // The Solar System as the app has it: its catalogue and the JPL ephemeris, read from public/ as the browser fetches them.
@@ -505,5 +505,32 @@ describe('worlds of a generated look', () => {
       expect(json.madeAs!.hue).toBeUndefined();
       expect(madeAgain({ ...m, hue: 0.25 }, star, null, null, look).madeAs!.hue).toBe(0.25);
     }
+  });
+});
+
+describe('a body made round another star, drawn with the Solar System (SolarSystem: guests)', () => {
+  it('is drawn, found and named after the Solar System\'s own bodies, lit by its own system\'s star; nothing of the Solar System\'s own workings sees it', async () => {
+    const { sys } = await setup();
+    const before = sys.drawn;
+    // (no guest: the drawn list is the system's own, the very array)
+    expect(before).toBe(sys.bodies);
+    const star = new Body(800_000_000, 'Test star', 'star');
+    star.absMag = 18.4;
+    const guest = new Body(MADE_FIRST_ID, 'Test guest', 'planet');
+    sys.addGuest(guest, () => star);
+    expect(sys.drawn).toEqual([...sys.bodies, guest]);
+    expect(sys.isGuest(guest)).toBe(true);
+    expect(sys.bodies.includes(guest)).toBe(false);
+    expect(sys.byId.has(guest.id)).toBe(false);
+    // lit by its own star, however near the Sun its place in its own system's frame
+    guest.pos.set(1e9, 0, 0);
+    expect(sys.lightOf(guest)).toBe(star);
+    expect(sys.lightOf(sys.bodies.find((b) => b.name === 'Earth')!)).toBe(sys.sun);
+    // the Solar System's paths take no notice of it
+    sys.update(JD + 1);
+    expect([guest.upos.xh + guest.upos.xl, guest.upos.yh + guest.upos.yl]).toEqual([0, 0]);
+    sys.removeGuest(guest);
+    expect(sys.drawn).toEqual(sys.bodies);
+    expect(sys.isGuest(guest)).toBe(false);
   });
 });

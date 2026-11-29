@@ -1741,9 +1741,17 @@ Roche limit there. (It was `frameOn`: the camera eased out to frame a world made
 swallowed while time stands still or a world is being made (`LivePhysics.frozen`, set by the app each frame): what is carried
 past a world is put where it is wanted first; and `settle` puts the bodies before swallowing, so that a hole that swallows the
 world the camera rides with hands it on from where it really is (a 10-Sun hole made by the Earth swallowed it at once and the
-camera jumped 1 AU, from the new hole's unset place). Decision recorded: round other stars, Create still makes things in the
-Sun's live physics, where the camera is looking (they are not pulled by that star or its planets): making them part of another
-star's own simulation needs made worlds drawn in its light (`PlanetarySim.add`, Bodies' lighting): the next step.
+camera jumped 1 AU, from the new hole's unset place). What is made goes round something at least as heavy as itself
+(`LivePhysics.swayAt`'s `heavy`, as the simulation pairs bodies): a second sun made beside the Earth went round the Earth, and flew
+off. A link or a save with anything made by anything opens (`LivePhysics.checkWorld` still had the old rule, and refused one).
+*Round other stars too:* Add and Create work on another star and its planets (and on what is made there), and what is made is
+simulated in that star's own system, pulled by its planets and pulling them (`PlanetarySim.add`: a `GuestBody`). It is drawn,
+found, named and searched for with the Solar System's own bodies as a guest (`SolarSystem.addGuest`, `drawn`; the Solar
+System's paths, families and live physics never see one), lit by the brightest star of its own system in that star's colour
+(`SolarSystem.lightOf`, `PlanetarySim.sunAt`, Bodies' `lightColour`), made at that star's distances (`zonesOf`). Create, with
+nothing chosen, uses the star whose system the camera is in, if it is nearer than the Sun (`App.nearSystem`). Undo, Back to
+reality, saves and links keep it (the world record held made worlds round another star already). Left out: the archive's
+planets are lit by their own star alone, never by a sun made there; made worlds there cast no eclipse shadows.
 *Walking (`Walk.ts`, `render/Quality.ts`, `shaders/body.ts`):* on foot (and coming down) a phone keeps 50 frames a second
 (`MOVING_FPS`; elsewhere 30), giving up sharpness sooner: a view that turns under a finger judders at 30. No box of words over
 the view on a touch screen (the chip at the top says where; on arriving a toast: "On the Moon, a sixth of the Earth's gravity.
@@ -1762,15 +1770,20 @@ the on-foot rate), live `create` (Create a black hole by the Earth and at Sirius
 moved), live `hole` (a world put inside the Roche limit waits while time stands still, and is swallowed once time runs),
 whatif (the new moon in sight by the Earth, the camera not moved; a moon of a moon), walk t1 (no box over the view on a phone),
 t0 (the glide ends in sunlight, on level ground, in at most 6 s), t0c (from the night side into the sunlight), w7 (over the
-open sea it still comes down into the water), everywhere (the Moon's card has Add).
+open sea it still comes down into the water), everywhere (the Moon's card has Add; TRAPPIST-1, its planets and the other
+stars' planets too). Round other stars: unit exolive (a black hole made round TRAPPIST-1 is simulated there, a guest lit by
+TRAPPIST-1, and pulls e; a moon and a world made there, Undo and Back to reality take them out; a link keeps one, bit for
+bit), whatif (a guest is drawn with the Solar System, lit by its own star, unseen by its paths), sceneworld (a black hole by
+the Earth, a world by the Moon, a moon by the hole: a link round trip); live exo (Add at TRAPPIST-1 e: made in its system, in
+sight, the camera not moved, e pulled off its orbit, Undo), create (at TRAPPIST-1 its own card; a black hole made there, in
+its system), made (on a phone, where the plan's place is out of sight, the world is where the eye looks, on a circle).
 
 ## Next
 
 0. (29 Nov 2026; the owner's fix list is the order) Waiting on the owner: the "release" (the owner's
    word for: copy the developers' site to the testers'), and what they make of the big round and of the evening's
-   three ("The big round" and "Round, unsquashed, and landing like a person" above; the way back is there). Open:
-   Add round other stars (TASKS.md task/exo-sandbox step 2: a made world there must be drawn with its host star's
-   light). To confirm on the owner's iPhone: the ship's first boarding no longer stands still
+   three ("The big round" and "Round, unsquashed, and landing like a person" above; the way back is there). To confirm
+   on the owner's iPhone: the ship's first boarding no longer stands still
    (`Renderer.primeDraw`, `docs/notes/phone-speed.md`), and the keyboard of search no longer squashes the view. Then: the sandbox's next steps (size set by hand,
    an empty universe: `docs/notes/ideas.md`); a sea floor where the sea is shallow (the landing terrain draws
    the sea flat at its level: there is no floor under it to see); clouds to fly through on a giant. The offline
