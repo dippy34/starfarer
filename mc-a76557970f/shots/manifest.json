@@ -1,5 +1,27 @@
 [
  {
+  "id": "20261129-000004-land-in-one-smooth-glide",
+  "at": "2026-11-29T00:00:04+00:00",
+  "kind": "live",
+  "title": "Land in one smooth glide",
+  "text": "Land now glides down in one go from wherever you press it: the view tilts up from the ground to the horizon on the way, and you touch down softly on your feet. Walking has a person's steps, and the stick turns you instead of sidestepping.",
+  "link": "https://dev.starfarer.pages.dev",
+  "pictures": [
+   {
+    "src": "20261129-000004-land-in-one-smooth-glide-1.jpg",
+    "w": 960,
+    "h": 512,
+    "caption": "Before: looking straight down all the way, then standing"
+   },
+   {
+    "src": "20261129-000004-land-in-one-smooth-glide-2.jpg",
+    "w": 960,
+    "h": 512,
+    "caption": "After: the horizon comes up as you come down"
+   }
+  ]
+ },
+ {
   "id": "20261127-135227-name-a-world-you-made",
   "at": "2026-11-27T13:52:27+00:00",
   "kind": "live",
@@ -310,40 +332,6 @@
     "w": 390,
     "h": 844,
     "caption": "Cygnus X-1"
-   }
-  ]
- },
- {
-  "id": "20261125-160641-tap-a-galaxy-where-you-see-it",
-  "at": "2026-11-25T16:06:41+00:00",
-  "kind": "live",
-  "title": "Tap a galaxy where you see it",
-  "text": "Tapping a galaxy now selects it: the Milky Way when you look at it from outside, and Andromeda instead of the little galaxy in front of it. Work by the cheap team (Kimi K3.1 Pro), checked and tested.",
-  "link": "https://github.com/dippy34/starfarer/commits/claude/friendly-hypatia-up418z",
-  "pictures": [
-   {
-    "src": "20261125-160641-tap-a-galaxy-where-you-see-it-1.jpg",
-    "w": 780,
-    "h": 1688,
-    "caption": "Before: Milky Way tap picks another galaxy"
-   },
-   {
-    "src": "20261125-160641-tap-a-galaxy-where-you-see-it-2.jpg",
-    "w": 780,
-    "h": 1688,
-    "caption": "After: Milky Way"
-   },
-   {
-    "src": "20261125-160641-tap-a-galaxy-where-you-see-it-3.jpg",
-    "w": 780,
-    "h": 1688,
-    "caption": "Before: Andromeda tap picks Triangulum"
-   },
-   {
-    "src": "20261125-160641-tap-a-galaxy-where-you-see-it-4.jpg",
-    "w": 780,
-    "h": 1688,
-    "caption": "After: Andromeda"
    }
   ]
  }
