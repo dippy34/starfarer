@@ -865,6 +865,26 @@ need the OpenCode workspace's region set to Global.
   - The `start`, `touch` and `share` suites pass. `npm run check` passes.
 - **Don't touch:** `src/game/`, the tab bar and round buttons (task/tab-bar), `src/app/powersFor.ts`.
 
+### `task/empty-universe`: start in empty space and build from nothing
+
+- **Status:** planned by Claude, 29 Nov 2026 (the owner asked "whats next?"; the sandbox plan's step 3,
+  docs/notes/ideas.md). Claude builds it.
+- **The problem:** everything the explorer makes is made by something with a mass. There is no way to start from
+  nothing: take everything away and the Create tab falls back to the Sun, gone, and nothing can be made.
+- **What to do,** step by step, each tested before the next:
+  1. *Empty space.* "Empty universe" on the title screen (and a row in More): one change of live physics takes away
+     every body of the Solar System (the Sun, planets, moons, the belt and the comets; the spacecraft hidden), the stars
+     and galaxies far off staying; Undo and Back to reality bring it all back.
+  2. *Made from nothing.* In empty space the Create tab opens a card for the place the camera looks at ("Empty space"),
+     with Add: a star, a planet, a black hole, made where the eye looks (the place rules of `App.spawnSpot`), at rest;
+     the next ones made by what is there, as everywhere else.
+  3. *Kept.* A save and a link keep an empty universe and what was made in it (what a world record says was taken
+     away, and made worlds whose home is nothing: a new, optional part, older records reading as ever).
+- **Done when:** unit tests (empty space as one change, undone exactly; a world record of it read back the same), and
+  browser checks in `scripts/live.mjs` (a block `empty`: the title screen's choice, a star made from nothing in sight,
+  a planet made by it going round it, Undo, a save opened again).
+- **Don't touch:** the catalogue's data (nothing is changed to look made), the real universe's records and their bytes.
+
 ## Adding a task
 
 Copy a section: a branch name starting `task/`, a status, the problem, what to do, when it is
