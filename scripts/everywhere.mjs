@@ -19,7 +19,8 @@ const ARRIVAL_WAIT = 600_000;
 // power must remain visible and dimmed, and tapping it must show its own short reason.
 const POWERS = {
   planet: ['Mass', 'Size', 'Move', 'Add', 'Remove'],
-  moon: ['Mass', 'Size', 'Move', 'Remove'],
+  // anything can be made by anything with a mass (29 Nov 2026, src/app/WhatIf.ts canAdd): a moon has Add too
+  moon: ['Mass', 'Size', 'Move', 'Add', 'Remove'],
   sun: ['Mass', 'Move', 'Add', 'Remove'],
   dwarf: ['Mass', 'Size', 'Move', 'Add', 'Remove'],
   // another star's planets and their star, under live physics one system at a time (src/universe/PlanetarySim.ts): Size

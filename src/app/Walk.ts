@@ -1102,7 +1102,8 @@ export class Walk {
    * ground. From the night side, first towards where the Sun stands some 25 degrees up (from `height` metres up no farther over
    * the ground than four times that, and at most 120 degrees of arc: from high up the glide goes round the world into the
    * sunlight, from a few metres up nowhere); then, of the ground within `reach` metres of that, the most level spot the
-   * Sun lights, not in water (unless there is nothing but water), the nearest of equals. Null: straight down will do. (The owner,
+   * Sun lights, the nearest of equals: over land on land (not a lake, while there is land), over the sea in the sea (to swim
+   * in: the owner asked for that). Null: straight down will do. (The owner,
    * 29 Nov 2026, of landing: "it's horrible"; it came down wherever was under the eye: a crater's wall to slide down, the dark.)
    */
   private landingSpot(n: Vector3, reach: number, height = 0): Vector3 | null {
@@ -1139,9 +1140,11 @@ export class Walk {
       cands.push(off(at, t1.clone().multiplyScalar(Math.cos(ang)).addScaledVector(t2, Math.sin(ang)), k * reach));
     }
     const scored = cands.map((p) => ({ p, dry: !wet(p) }));
+    // (the kind of place it is above: over the sea in the sea, over land on land while there is any)
+    const overSea = !scored[0].dry;
     anyDry = scored.some((c) => c.dry);
     for (const { p, dry } of scored) {
-      if (anyDry && !dry) continue;
+      if (overSea ? dry : anyDry && !dry) continue;
       const sl = slopeAt(p) / deg;
       const score = Math.max(0, sl - 4) / 3 + (lit(p) ? 0 : 6) + (p.angleTo(at) * R0) / Math.max(reach, 1) * 0.5;
       if (score < bestScore) { bestScore = score; best = p; }
@@ -1296,7 +1299,7 @@ export class Walk {
     // (the place chosen from high up, looked at again from low down, where the ground is drawn finely: within 400 m of it)
     if (this.spotChosen && !this.spotRefined && this.descendTo && d.c < 3000) {
       this.spotRefined = true;
-      this.descendTo = this.landingSpot(this.descendTo, 400) ?? this.descendTo;
+      this.descendTo = this.landingSpot(this.descendTo, Math.min(400, Math.max(10, 0.5 * d.c))) ?? this.descendTo;
     }
     if (this.descendTo) {
       // glide over to the place at the same pace as the height comes down

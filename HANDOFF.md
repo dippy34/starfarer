@@ -1751,10 +1751,18 @@ The stick walks and turns, a finger looks around", `gravityWords`). The relief's
 clearance runs straight across each triangle: on a coarse tile a hard edge was a black sawtooth across a crater) and, on worlds
 with no air, lit by the sunlit ground round them (6 % of the open ground's light: the Apollo photographs' shadows are dark, not
 black). The glide down takes at most 6 s (`descentSeconds`).
+*Where it comes down (`Walk.landingSpot`):* Land on the card no longer drops straight down onto whatever is under the eye (a
+crater wall, the night side, a cliff): it looks, within half the height (at most 30 km), for the spot a person would step down
+on: in sunlight (from over the night side the glide goes round toward the day, at most 120 degrees or four heights of arc,
+until the Sun is 25 degrees up), level (a slope under 4 degrees costs nothing), dry where there is land; over a sea it stays
+in the sea (the owner swims there on purpose). 3 km up it looks once more, on the sharper ground, within 400 m or half the
+height. A landmark's own place is kept as it is.
 Tests: unit (whatif, makeanynumber, hole, powersFor: anything by anything; walk: the glide's length, gravity in words; quality:
 the on-foot rate), live `create` (Create a black hole by the Earth and at Sirius: in sight, nothing swallowed, the camera not
 moved), live `hole` (a world put inside the Roche limit waits while time stands still, and is swallowed once time runs),
-whatif (the new moon in sight by the Earth, the camera not moved; a moon of a moon), walk t1 (no box over the view on a phone).
+whatif (the new moon in sight by the Earth, the camera not moved; a moon of a moon), walk t1 (no box over the view on a phone),
+t0 (the glide ends in sunlight, on level ground, in at most 6 s), t0c (from the night side into the sunlight), w7 (over the
+open sea it still comes down into the water), everywhere (the Moon's card has Add).
 
 ## Next
 

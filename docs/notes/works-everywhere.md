@@ -32,7 +32,7 @@ star with planets (real or generated) and its own powers; a star without planets
 | Throw | yes (C) | yes (C) | yes (C) | yes (C) | its star: yes (C) | no | no | no |
 | Mass | yes (S) | yes (S) | yes (L, U) | yes, marked generated (L) | its star: yes, marked as known (L) | yes, a tenth to ten times, no live physics (L, U) | no | no |
 | Size | yes where the radius is measured (S) | no, by design | measured in transit only (L) | no: generated | no, by design | no | no | no |
-| Add | a moon for planets and dwarfs only (S) | yes (S) | no, "round the Sun only" | no | no | no | no | no |
+| Add | yes: anything (a moon, a planet, a star, a black hole) by anything with a mass, placed where the camera looks (S) | yes (S) | no, "round the Sun only" | no | no | no | no | no |
 | Remove | yes (S) | yes (S) | yes (U) | yes (C) | its star: yes (C) | no | no | no |
 | Undo, Back to reality | yes (S) | yes (S) | yes (L, U) | yes (U) | yes (C) | n/a | n/a | n/a |
 | Watch, Replay, Impacts, future path | yes (S/C) | yes (C) | yes (seen in the owner's pictures; C) | yes (C) | yes (C) | no | no | no |
