@@ -642,8 +642,10 @@ export class LivePhysics {
     for (const m of w.made) {
       if (m.id < MADE_FIRST_ID || made.has(m.id) || cat(m.id)) bad('a world made in it is numbered twice');
       const home = kindOf(m.home);
-      // (made for what it could be made for: a moon for a planet or a dwarf planet, the rest for a star)
-      const fits = m.kind === 'moon' ? home === 'planet' || home === 'dwarf' : home === 'star';
+      // (made by what it could be made by, as src/app/WhatIf.ts canAdd has it: anything with a mass, and a moon by anything but a
+      // star. It was a moon for a planet or a dwarf planet and the rest for a star, until 29 Nov 2026: a link with a black hole
+      // made by the Earth was refused)
+      const fits = home !== null && (made.has(m.home) || (cat(m.home)?.gm ?? 0) > 0) && !(m.kind === 'moon' && home === 'star');
       if (!fits) bad('a world made in it was made for something it cannot be made for');
       made.set(m.id, m);
     }

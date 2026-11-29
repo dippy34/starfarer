@@ -10,7 +10,7 @@ import { decodeLink, encodeLink } from '../src/app/SceneLink';
 import { COMET_FIRST_ID } from '../src/app/CometBody';
 import { decodeWorld, encodeWorld, fromBase64Url, type LiveWorld, toBase64Url, WorldError } from '../src/app/SceneWorld';
 import { savedFragment, savedScenes, saveScene } from '../src/app/Saves';
-import { isCopyKind, isWorldKind, MADE_FIRST_ID, madeAgain, newMoon, newTwin, newWorld, TWIN_OF, WORLD_KINDS } from '../src/app/WhatIf';
+import { isCopyKind, isWorldKind, MADE_FIRST_ID, madeAgain, newHole, newMoon, newTwin, newWorld, TWIN_OF, WORLD_KINDS } from '../src/app/WhatIf';
 import type { CometRow } from '../src/astro/comet';
 import { SimClock } from '../src/core/time';
 import { Comet } from '../src/render/SmallBodies';
@@ -101,6 +101,17 @@ const MORE: Record<string, (u: U) => void> = {
     physics.removeSmall(other, JD);
   },
   'Mars into the Earth, a month on': (u) => { SCENES['Mars sent at the Earth'](u); u.run(JD + 30, 1); },
+  // anything by anything with a mass (29 Nov 2026, WhatIf.canAdd): a black hole made by the Earth, a world by the Moon, a moon by the hole
+  'a black hole by the Earth, a world by the Moon, a moon by the hole': ({ physics, named }) => {
+    const earth = named('Earth'), moon = named('Moon');
+    const hole = newHole(earth, [3e11, 1e11, 0], 0, MADE_FIRST_ID);
+    const h = physics.make(hole.json, earth, hole.pos, hole.vel, JD, 'new');
+    // (a copy of the Earth: a world of a generated look has its seed added by App.sceneView, as the test of those does)
+    const world = newTwin(earth, null, moon, [3e11, -1e11, 0], 0, MADE_FIRST_ID + 1);
+    physics.make(world.json, moon, world.pos, world.vel, JD, 'new');
+    const small = newMoon(h, [2e9, 0, 0], Infinity, 0, MADE_FIRST_ID + 2);
+    physics.make(small.json, h, small.pos, small.vel, JD, 'new');
+  },
 };
 
 /** The link a scene comes to (as App.sceneView writes it): the readable view part, and the changed universe in base64url. */
