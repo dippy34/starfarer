@@ -1721,14 +1721,15 @@ export class App {
       // (a black hole no nearer what it is given to than a fifth beyond where it would tear it apart: placing it there is the
       // explorer's to do, with time running)
       const clear = kind === 'hole' && body.gm > 0 ? 1.2 * rocheLimit(body.radius, body.gm / G, gm / G) : 0;
-      const spot = this.spawnSpot(body, (plan.json.radii?.[0] ?? 1) * 1e3, free, seen, clear);
+      // (the plan's own way round: its plane, turning the same way)
+      const turn = new Vector3(...plan.pos).cross(new Vector3(...plan.vel));
+      const normal = turn.lengthSq() > 0 ? turn.normalize() : new Vector3(0, 0, 1);
+      // (where the line of sight meets that plane, within three times the plan's distance of what it is given to)
+      const spot = this.spawnSpot(body, (plan.json.radii?.[0] ?? 1) * 1e3, free, seen, clear, { normal, far: 3 * plan.orbit });
       // (what it goes round there is at least as heavy as it is: a sun made beside the Earth goes round the Sun, not the Earth;
       // nothing that heavy, it goes round with what it was made by)
       const sway = this.physics.swayAt(spot.toArray(), placeholder(gm), gm) ?? body;
       const r = spot.clone().sub(sway.pos), d = r.length(), mu = sway.gm + gm;
-      // (the plan's own way round: its plane, turning the same way)
-      const turn = new Vector3(...plan.pos).cross(new Vector3(...plan.vel));
-      const normal = turn.lengthSq() > 0 ? turn.normalize() : new Vector3(0, 0, 1);
       const v = new Vector3(...circularVelocity(r.toArray(), mu, normal.toArray())).add(sway.vel);
       pos = spot.clone().sub(body.pos).toArray() as typeof pos;
       vel = v.sub(body.vel).toArray() as typeof vel;
@@ -1757,9 +1758,12 @@ export class App {
   /**
    * Where something just made goes when its plan's place is out of sight (m from the live system's centre): where the eye is
    * looking. Beside what it is given to, at its distance, if that is in sight (a quarter of the clear part's width to the side
-   * the room is); else in front of the eye, a little to the side of the middle, where its radius (m) spans 18 CSS pixels.
+   * the room is); else, a little to the side of the middle of the clear part, where the line of sight meets the plane the plan
+   * goes round in (`plane`: its normal, through what it is given to), if that is within `plane.far` of it; else in front of the
+   * eye, where its radius (m) spans 18 CSS pixels. (In front of the eye, the plane it is then moved in, through what it goes
+   * round, holds the eye: seen edge on, a finger could not move it in it. The owner, 29 Nov 2026: "place it wherever I want")
    */
-  private spawnSpot(to: Body, radius: number, free: { left: number; top: number; right: number; bottom: number }, seen: (rel: Vector3) => boolean, clear = 0): Vector3 {
+  private spawnSpot(to: Body, radius: number, free: { left: number; top: number; right: number; bottom: number }, seen: (rel: Vector3) => boolean, clear = 0, plane?: { normal: Vector3; far: number }): Vector3 {
     const toRel = to.upos.sub(this.rig.upos, new Vector3()), fwd = this.rig.forward(new Vector3());
     const cx = (free.left + free.right) / 2, cy = (free.top + free.bottom) / 2, width = free.right - free.left;
     const p = seen(toRel) ? this.project(toRel) : null;
@@ -1769,6 +1773,13 @@ export class App {
     let t = depth / Math.max(0.2, ray.dot(fwd));
     // (no nearer what it is given to than `clear` (m): further out along the same line of sight)
     const least = Math.max(clear, to.radius * 1.5);
+    if (!p && plane) {
+      // (the line of sight, eye + s ray, meets the plane (X - it) . n = 0 at s = (it - eye) . n / ray . n: in front, not too
+      // slant, and neither too near what it is given to nor too far from it)
+      const slant = ray.dot(plane.normal), s = slant !== 0 ? toRel.dot(plane.normal) / slant : -1;
+      const d = s > 0 ? ray.clone().multiplyScalar(s).sub(toRel).length() : -1;
+      if (Math.abs(slant) > 0.05 && s > 0 && d >= least && d <= plane.far) t = s;
+    }
     const along = ray.dot(toRel), side2 = toRel.lengthSq() - along * along;
     if (toRel.clone().sub(ray.clone().multiplyScalar(t)).length() < least && least * least > side2) t = Math.max(t, along + Math.sqrt(least * least - side2));
     const off = ray.multiplyScalar(t);

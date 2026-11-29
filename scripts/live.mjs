@@ -1896,11 +1896,13 @@ for (const kind of kinds) {
       const a = window.app, m = a.selection, sun = a.system.sun, V = m.pos.constructor, r = m.pos.clone().sub(sun.pos);
       return { from: a.project(m.upos.sub(a.rig.upos, new V())), to: a.project(sun.upos.sub(a.rig.upos, new V()).add(r.multiplyScalar(1.3))) };
     });
-    await hand.drag(out.from, out.to, { steps: 10, rest: 0.3 });
+    // (both places on the screen, or the drag cannot be made: then the check fails, saying so, and the rest goes on)
+    if (out.from && out.to) await hand.drag(out.from, out.to, { steps: 10, rest: 0.3 });
     await frames(page, 2);
     const p2 = await placing();
     check(on('dragged out half as far again and let go: on a circle round the Sun there; time still waits, for Done'),
-      Math.abs(p2.d / p0.d - 1.3) < 0.06 && p2.e < 1e-6 && p2.paused && p2.placing && p2.jd === p0.jd, `${(p2.d / p0.d).toFixed(3)} of its distance, e ${p2.e.toExponential(1)}`);
+      Math.abs(p2.d / p0.d - 1.3) < 0.06 && p2.e < 1e-6 && p2.paused && p2.placing && p2.jd === p0.jd,
+      `${(p2.d / p0.d).toFixed(3)} of its distance, e ${p2.e.toExponential(1)}${out.from && out.to ? '' : `; not on the screen: from ${JSON.stringify(out.from)} to ${JSON.stringify(out.to)}`}`);
     await press(page, '#hud .card .place-done');
     await frames(page, 2);
     const p3 = await watching(page);
