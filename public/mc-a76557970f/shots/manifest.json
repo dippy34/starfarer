@@ -1,5 +1,37 @@
 [
  {
+  "id": "20261129-104930-make-anything-anywhere",
+  "at": "2026-11-29T10:49:30+00:00",
+  "kind": "live",
+  "title": "Make anything, anywhere",
+  "text": "Create no longer moves the camera: what you make appears where you are looking. Anything can be made by anything with a mass, and round other stars too: a black hole made at TRAPPIST-1 pulls its planets.",
+  "link": "https://dev.starfarer.pages.dev",
+  "pictures": [
+   {
+    "src": "20261129-104930-make-anything-anywhere-1.jpg",
+    "w": 390,
+    "h": 844,
+    "caption": "A black hole made at TRAPPIST-1: its star and planets now go round it"
+   }
+  ]
+ },
+ {
+  "id": "20261129-104929-landing-in-the-sunlight",
+  "at": "2026-11-29T10:49:29+00:00",
+  "kind": "live",
+  "title": "Landing in the sunlight",
+  "text": "Land now comes down where a person would step: in sunlight, on level ground, or into the water if you are over the sea. From the night side you glide round into the morning. On a phone, walking aims for 50 frames a second and no box of words covers the view.",
+  "link": "https://dev.starfarer.pages.dev",
+  "pictures": [
+   {
+    "src": "20261129-104929-landing-in-the-sunlight-1.jpg",
+    "w": 390,
+    "h": 844,
+    "caption": "Landed from over the night side: in the morning light, on level ground"
+   }
+  ]
+ },
+ {
   "id": "20261129-000004-land-in-one-smooth-glide",
   "at": "2026-11-29T00:00:04+00:00",
   "kind": "live",
@@ -258,80 +290,6 @@
     "w": 720,
     "h": 1280,
     "caption": "After: small phone, steering list"
-   }
-  ]
- },
- {
-  "id": "20261125-184634-search-finds-the-names-people-ty",
-  "at": "2026-11-25T18:46:34+00:00",
-  "kind": "live",
-  "title": "Search finds the names people type",
-  "text": "Alpha Centauri, Tau Ceti and Eta Carinae are found now, Sol gives the Sun first and ISS the space station, and made-up planets like Vega b come up too. Work by the cheap team (GLM 5.3 Flash), with the checker's fix to the constellation names.",
-  "link": "https://github.com/dippy34/starfarer/commits/claude/friendly-hypatia-up418z",
-  "pictures": [
-   {
-    "src": "20261125-184634-search-finds-the-names-people-ty-1.jpg",
-    "w": 780,
-    "h": 1688,
-    "caption": "Before: Alpha Centauri"
-   },
-   {
-    "src": "20261125-184634-search-finds-the-names-people-ty-2.jpg",
-    "w": 780,
-    "h": 1688,
-    "caption": "After: Alpha Centauri"
-   },
-   {
-    "src": "20261125-184634-search-finds-the-names-people-ty-3.jpg",
-    "w": 780,
-    "h": 1688,
-    "caption": "After: Sol"
-   },
-   {
-    "src": "20261125-184634-search-finds-the-names-people-ty-4.jpg",
-    "w": 780,
-    "h": 1688,
-    "caption": "After: ISS"
-   },
-   {
-    "src": "20261125-184634-search-finds-the-names-people-ty-5.jpg",
-    "w": 780,
-    "h": 1688,
-    "caption": "After: Vega b"
-   }
-  ]
- },
- {
-  "id": "20261125-161657-a-test-that-visits-20-places-acr",
-  "at": "2026-11-25T16:16:57+00:00",
-  "kind": "tests",
-  "title": "A test that visits 20 places across space",
-  "text": "Every change is now checked at 20 places: planets, moons, stars, planets of other stars, black holes, a nebula and galaxies. At each it checks search, the card, Go there, tapping, the powers, Undo and share links. 141 of 144 checks pass; the other 3 wait for fixes already under way. Written by the cheap team (Kimi K3.1 Pro), checked and live.",
-  "link": "https://github.com/dippy34/starfarer/blob/claude/friendly-hypatia-up418z/scripts/everywhere.mjs",
-  "pictures": [
-   {
-    "src": "20261125-161657-a-test-that-visits-20-places-acr-1.jpg",
-    "w": 390,
-    "h": 844,
-    "caption": "The Moon"
-   },
-   {
-    "src": "20261125-161657-a-test-that-visits-20-places-acr-2.jpg",
-    "w": 390,
-    "h": 844,
-    "caption": "TRAPPIST-1"
-   },
-   {
-    "src": "20261125-161657-a-test-that-visits-20-places-acr-3.jpg",
-    "w": 390,
-    "h": 844,
-    "caption": "Sagittarius A*"
-   },
-   {
-    "src": "20261125-161657-a-test-that-visits-20-places-acr-4.jpg",
-    "w": 390,
-    "h": 844,
-    "caption": "Cygnus X-1"
    }
   ]
  }
