@@ -139,10 +139,12 @@ Two copies of the app, so that play testers have one that does not change under 
   released commit, so `main` is always exactly what the play testers have. Never a commit made on
   `main` itself and never a force push: the branch's history runs through every release. A push
   to `main` builds nothing (`deploy-pages.yml` follows this branch only, so an approved version
-  never replaces the newest on the developers' site). Until the first release after 27 Nov, `main`
-  still holds only the repository's first commit (the release of 936d146 came before this).
+  never replaces the newest on the developers' site). `main` held only the repository's first commit
+  until the release of a5542d5 (29 Nov 2026; the release of 936d146 came before the rule).
 
-Releases so far: 936d146 (the first play-test version, 26 Nov 2026).
+Releases so far: 936d146 (the first play-test version, 26 Nov 2026); a5542d5 (29 Nov 2026, the owner: "Push all the working
+changes im finnally getting playtesters", taken as a release of what had passed every check: make anything anywhere, tap to
+place, the empty universe, landing and walking; built from a clean copy of the commit, its bundle the developers' site's own).
 
 ## Progress page
 
