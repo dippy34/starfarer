@@ -1727,11 +1727,12 @@ glide, only down, at most 8 s, the view level for the last 50 m, standing) and t
 
 ## Next
 
-0. (28 Nov 2026, midday; the owner's fix list is the order) Waiting on the owner: the "release" (the owner's
-   word for: copy the developers' site to the testers'), and what they make of the big round ("The big round"
-   above; the way back is there). Being built by the cheap team: Mass on the catalogue's black holes (TASKS.md
-   task/hole-mass; #9 step 3). To confirm on the owner's iPhone: the ship's first boarding no longer stands
-   still (`Renderer.primeDraw`, `docs/notes/phone-speed.md`). Then: the sandbox's next steps (size set by hand,
+0. (29 Nov 2026; the owner's fix list is the order) Waiting on the owner: the "release" (the owner's
+   word for: copy the developers' site to the testers'), and what they make of the big round and of the evening's
+   three ("The big round" and "Round, unsquashed, and landing like a person" above; the way back is there). Open:
+   Add round other stars (TASKS.md task/exo-sandbox step 2: a made world there must be drawn with its host star's
+   light). To confirm on the owner's iPhone: the ship's first boarding no longer stands still
+   (`Renderer.primeDraw`, `docs/notes/phone-speed.md`), and the keyboard of search no longer squashes the view. Then: the sandbox's next steps (size set by hand,
    an empty universe: `docs/notes/ideas.md`); a sea floor where the sea is shallow (the landing terrain draws
    the sea flat at its level: there is no floor under it to see); clouds to fly through on a giant. The offline
    suite's two-tab flake: its other tab no longer runs the app (docs/notes/testing.md, "offline").
