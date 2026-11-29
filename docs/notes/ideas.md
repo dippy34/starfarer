@@ -102,7 +102,8 @@ come first):
    (HANDOFF.md, "Make anything, step 1"). *Being built:* a name of your own (TASKS.md task/name-it).
    *Done 27 Nov, evening:* Create in the tab bar, from anywhere (HANDOFF "Create, in the tab bar").
    *Still to do:* a star or a black hole of your own; size set by hand;
-   placing with a tap. *Seen on the live site (27 Nov, a phone 390 wide):* while a world is put in
+   placing with a tap. *Done 29 Nov 2026:* placing with a tap (`Mover.tapTo`); stars and black holes of your own (28 Nov);
+   Create anywhere, round other stars too (HANDOFF, "Anything, anywhere"). Size set by hand is still to do. *Seen on the live site (27 Nov, a phone 390 wide):* while a world is put in
    place, the card holds its mass, Name, New look and Add rings, Colour and three lines of help, and
    covers half the view: the help could fold away once read, or the look's controls share a row.
    *Done the same evening:* a picture of the world, drawn with its own shaders, beside New look, rings

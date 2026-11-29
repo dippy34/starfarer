@@ -364,7 +364,7 @@ const TEMPLATE = `
           <p class="power-hint">
             <span class="hint-move"><span class="touch-only">Put a finger on it and drag it to where you want it.</span><span class="mouse-only">Drag it to where you want it.</span> Time waits while you hold it.</span>
             <span class="hint-throw"><span class="touch-only">Pull back from it and let go, like a slingshot, or flick it.</span><span class="mouse-only">Drag back from it and let go, like a slingshot, or flick it.</span> The arrow's marks: going round in a circle, and escaping.</span>
-            <span class="hint-place">Drag it where you want it, or flick it to throw it. Time waits until Done.</span>
+            <span class="hint-place">Tap or drag it where you want it, or flick it to throw it. Time waits until Done.</span>
             <span class="move-plane"></span>
           </p>
           <div class="seg" role="group" aria-label="What it does where you leave it">

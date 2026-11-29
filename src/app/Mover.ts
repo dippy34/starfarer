@@ -108,6 +108,27 @@ export class Mover {
     if (placing) this.app.placed(done);
   }
 
+  /**
+   * A tap in the open while a world is put in place: it goes there, in the plane a drag would move it in (its orbit's, through
+   * what it goes round, or across the view through itself), and is left on a circle round what holds sway there. Where the line
+   * of sight misses that plane, at the distance it is now from the eye. False if no world is being put in place. (The owner,
+   * 29 Nov 2026: "whatever I want, whenever I want, wherever I want": a tap is quicker than a drag, and reaches further)
+   */
+  tapTo(x: number, y: number): boolean {
+    const app = this.app, b = this.body, view = b?.valid ? app.viewOf(b) : undefined;
+    if (!b || !view || !this.placing || this.holding) return false;
+    const plane = this.plane(b), ray = app.rig.ray(x, y);
+    const round = plane.orbit && b.parent ? app.viewOf(b.parent)?.rel : undefined;
+    const hit = onPlane(ray.toArray(), (round ?? view.rel).toArray(), plane.normal);
+    const at = hit ? new Vector3(...hit) : ray.multiplyScalar(view.rel.length());
+    // (behind the eye, or so far off on a slanting plane that it would be lost: at its distance from the eye, on the line of sight)
+    if (at.dot(app.rig.forward(new Vector3())) <= 0 || at.length() > 100 * Math.max(view.rel.length(), 1)) at.copy(app.rig.ray(x, y)).multiplyScalar(view.rel.length());
+    const origin = app.physics.system.origin;
+    this.thrown = false;
+    this.put(b, (origin ? app.rig.upos.sub(origin, new Vector3()) : app.rig.upos.toVector3()).add(at));
+    return true;
+  }
+
   /** What it does where it is left, from now. Keeping its speed or going in a circle is a change of its own where it is now (to undo and to watch). */
   leave(how: Leave): void {
     const b = this.body;
@@ -290,7 +311,8 @@ export class Mover {
 
   /** Put the world at `pos` (m from the system's centre) with the velocity it is to have there. */
   private put(b: Body, pos: Vector3): void {
-    const physics = this.app.physics, sway = physics.swayAt(pos.toArray(), b);
+    // (round something at least as heavy as itself, as the simulation pairs them: a sun put beside the Earth goes round the Sun)
+    const physics = this.app.physics, sway = physics.swayAt(pos.toArray(), b, b.gm);
     const vel = this.kept.clone();
     if (sway) {
       const r = pos.clone().sub(sway.pos), least = CLEAR * (sway.radius + b.radius);

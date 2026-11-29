@@ -1754,6 +1754,10 @@ System's paths, families and live physics never see one), lit by the brightest s
 nothing chosen, uses the star whose system the camera is in, if it is nearer than the Sun (`App.nearSystem`). Undo, Back to
 reality, saves and links keep it (the world record held made worlds round another star already). Left out: the archive's
 planets are lit by their own star alone, never by a sun made there; made worlds there cast no eclipse shadows.
+*Tap to place (`Mover.tapTo`):* while what was made is put in place, a tap (or click) in the open view puts it there, in the
+plane a drag would move it in, on a circle round what holds sway there (a tap on a world still chooses that world); the help
+says "Tap or drag it where you want it". A drag or a tap leaves it going round something at least as heavy as itself
+(`Mover.put`, `swayAt`'s `heavy`).
 *Walking (`Walk.ts`, `render/Quality.ts`, `shaders/body.ts`):* on foot (and coming down) a phone keeps 50 frames a second
 (`MOVING_FPS`; elsewhere 30), giving up sharpness sooner: a view that turns under a finger judders at 30. No box of words over
 the view on a touch screen (the chip at the top says where; on arriving a toast: "On the Moon, a sixth of the Earth's gravity.

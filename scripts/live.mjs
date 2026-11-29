@@ -328,6 +328,8 @@ async function mouseHand(page) {
       for (let i = 1; i <= steps; i++) await hand.slide(lerp(a, b, i / steps));
       await hand.lift(rest);
     },
+    /** a click, the button let go at once */
+    async tap(p) { await hand.press(p); await hand.lift(0.05); },
   };
   return hand;
 }
@@ -335,7 +337,7 @@ async function mouseHand(page) {
 /** The finger, or the mouse with its events timed: press, slide, lift (after `rest` s still; 0: a flick) and drag. */
 async function handOf(page, touch) {
   if (!touch) return mouseHand(page);
-  return { press: (p) => touch.press(p), slide: (p) => touch.slide(p), lift: async (rest = 0.3) => { touch.wait(rest - 0.3); await touch.lift(); }, drag: (a, b, o) => touch.drag(a, b, o) };
+  return { press: (p) => touch.press(p), slide: (p) => touch.slide(p), lift: async (rest = 0.3) => { touch.wait(rest - 0.3); await touch.lift(); }, drag: (a, b, o) => touch.drag(a, b, o), tap: (p) => touch.tap(p) };
 }
 
 /**
@@ -1867,7 +1869,7 @@ for (const kind of kinds) {
     const inRect = (p, r) => !!p && p.x > r.left && p.x < r.right && p.y > r.top && p.y < r.bottom;
     check(on('a planet is made and waits to be put in place: time waits; the card has its mass, Done and a slider, and says how; the new world is in sight, clear of the card'),
       p0.name === 'New rocky world' && p0.placing && p0.paused && inRect(p0.at, p0.free) && p0.panel && p0.read === '1 Earth' && p0.what === "A rocky world, the Earth's size" && p0.done >= 44 && p0.slider >= 44 && !p0.seg
-        && p0.hint === 'Drag it where you want it, or flick it to throw it. Time waits until Done.',
+        && p0.hint === 'Tap or drag it where you want it, or flick it to throw it. Time waits until Done.',
       `at (${p0.at?.x.toFixed(0)}, ${p0.at?.y.toFixed(0)}) in ${p0.free.left.toFixed(0)}-${p0.free.right.toFixed(0)} x ${p0.free.top.toFixed(0)}-${p0.free.bottom.toFixed(0)}; "${p0.read}", "${p0.what}"`);
     await page.screenshot({ path: path.join(outDir, `live-${kind}-placing.png`) });
     // its mass: the knob to 5 Earths (the slider runs from a millionth of an Earth to 10,000, ten powers of ten: a pixel
@@ -1903,6 +1905,28 @@ for (const kind of kinds) {
     check(on('dragged out half as far again and let go: on a circle round the Sun there; time still waits, for Done'),
       Math.abs(p2.d / p0.d - 1.3) < 0.06 && p2.e < 1e-6 && p2.paused && p2.placing && p2.jd === p0.jd,
       `${(p2.d / p0.d).toFixed(3)} of its distance, e ${p2.e.toExponential(1)}${out.from && out.to ? '' : `; not on the screen: from ${JSON.stringify(out.from)} to ${JSON.stringify(out.to)}`}`);
+    // a tap in the open puts it there (29 Nov 2026, the owner: "whatever I want, whenever I want, wherever I want"): a point of
+    // the clear part of the view across from where it is, where nothing else is to be chosen; it goes there, still being put in
+    // place, on a circle round the Sun, time still waiting
+    const spot = await page.evaluate(() => {
+      const a = window.app, m = a.selection, V = m.pos.constructor, f = a.hud.freeArea(), at = a.project(m.upos.sub(a.rig.upos, new V()));
+      const touch = matchMedia('(pointer: coarse)').matches;
+      for (const fx of at && at.x > (f.left + f.right) / 2 ? [0.25, 0.35, 0.15] : [0.75, 0.65, 0.85]) for (const fy of [0.5, 0.35, 0.65]) {
+        const p = { x: f.left + fx * (f.right - f.left), y: f.top + fy * (f.bottom - f.top) };
+        if (!a.pickAt(p.x, p.y, touch)) return p;
+      }
+      return null;
+    });
+    if (spot) await hand.tap(spot);
+    await frames(page, 2);
+    const tapped = await page.evaluate(() => {
+      const a = window.app, m = a.selection, V = m.pos.constructor, o = a.physics.orbit(m);
+      return { name: m.name, at: a.project(m.upos.sub(a.rig.upos, new V())), e: o?.e ?? -1, round: m.parent?.name ?? null, paused: a.clock.paused, placing: a.mover.placing && a.mover.body === m, jd: a.clock.jdTdb };
+    });
+    const missed = spot && tapped.at ? Math.hypot(tapped.at.x - spot.x, tapped.at.y - spot.y) : Infinity;
+    check(on('a tap in the open puts it there: where the finger tapped, on a circle round the Sun, still being put in place; time still waits'),
+      tapped.name === 'New rocky world' && missed < 4 && tapped.e < 1e-6 && tapped.round === 'Sun' && tapped.paused && tapped.placing && tapped.jd === p0.jd,
+      `tapped at ${spot ? `${spot.x.toFixed(0)}, ${spot.y.toFixed(0)}` : 'nowhere clear'}; it is at ${tapped.at ? `${tapped.at.x.toFixed(0)}, ${tapped.at.y.toFixed(0)}` : 'nowhere'} (${missed.toFixed(1)} px off), e ${tapped.e.toExponential(1)}, round ${tapped.round}`);
     await press(page, '#hud .card .place-done');
     await frames(page, 2);
     const p3 = await watching(page);

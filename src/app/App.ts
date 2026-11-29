@@ -1063,7 +1063,10 @@ export class App {
     this.input.onTap = (x, y, touch) => {
       if (!touch && this.walk.onClick()) return; // walking: the click grabs the mouse
       if (touch && this.photoMode) { this.act('photo'); return; } // a tap brings the controls back
-      this.select(this.pickAt(x, y, touch));
+      const hit = this.pickAt(x, y, touch);
+      // (a world being put in place: a tap in the open puts it there, Mover.tapTo; a tap on a world still chooses it)
+      if (!hit && this.mover.placing && this.mover.tapTo(x, y)) { this.updateHud(); return; }
+      this.select(hit);
     };
     this.input.onDoubleTap = (x, y, touch) => {
       const hit = this.pickAt(x, y, touch);
