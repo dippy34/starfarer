@@ -543,7 +543,8 @@ console.log(errors.length ? `console errors:\n${errors.slice(0, 10).join('\n')}`
 // the shadow into a tilted oval. Measured on the phone's screen as drawn (the subject lifted above the card): from the hole's
 // middle out to where the shadow ends, up, down, left and right.
 if (!only.length || only.includes('hole-round')) {
-  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+  // (one pixel to the CSS pixel: a frame beside a hole is slow on a runner, and the shadow is measured in CSS pixels)
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true });
   collectErrors(page, errors);
   await page.goto(`${base}?menu=0&time=2026-10-01T20:00:00Z`, { waitUntil: 'load', timeout: 180000 });
   await page.waitForFunction(() => window.app && window.app.frameCount > 30 && !document.getElementById('boot'), null, { timeout: 600000 });
@@ -569,9 +570,11 @@ if (!only.length || only.includes('hole-round')) {
       // leaves it short; its width from its longer side: the disk's side coming towards the eye, brightened and blued by its
       // speed, glares over that edge of the shadow now and then, M87*'s most, and cuts that side short. From 10 degrees over
       // the disk, as before: 0.64 and 0.61 as tall as wide; from Go there now, 1.02 and 1.05)
-      return { ...r, wide: 2 * Math.max(r.left, r.right), tall: r.up + r.down, middle: lum(x0, y0), above: Math.asin(Math.abs(up.dot(h.diskNormal))) * 57.29578 };
+      return { ...r, wide: 2 * Math.max(r.left, r.right), tall: r.up + r.down, middle: lum(x0, y0), above: Math.asin(Math.abs(up.dot(h.diskNormal))) * 57.29578, png: img.src };
     }, name);
-    await page.screenshot({ path: path.join(dir, `${name.replace(/[^a-z0-9]/gi, '')}.png`) });
+    // (the frame measured, as the app drew it: a page screenshot waits for the next frame, which beside a hole outlasted its
+    // 30 s on a runner, 46203173626)
+    fs.writeFileSync(path.join(dir, `${name.replace(/[^a-z0-9]/gi, '')}.png`), Buffer.from(m.png.slice(m.png.indexOf(',') + 1), 'base64'));
     check(`Go there to ${name}: its shadow is round (as tall as it is wide, to a tenth), seen 30-45 degrees over its disk`,
       m.middle < 40 && m.wide > 60 && m.tall / m.wide > 0.9 && m.tall / m.wide < 1.1 && m.above > 29.9 && m.above < 45.1,
       `${m.wide.toFixed(0)} px wide, ${m.tall.toFixed(0)} tall (x${(m.tall / m.wide).toFixed(3)}; left ${m.left.toFixed(0)}, right ${m.right.toFixed(0)}, up ${m.up.toFixed(0)}, down ${m.down.toFixed(0)}), ${m.above.toFixed(1)}° over the disk`);
