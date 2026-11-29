@@ -1725,6 +1725,37 @@ airless world's night rocks were lit as by day, the relief's clearance being wor
 Tests: tests/walk.test.ts (the glide, the steps, the stick, the spring), walk.mjs t0/t0b (Land on the card at the Moon: one
 glide, only down, at most 8 s, the view level for the last 50 m, standing) and t2b (the stick to a side turns, no sidestep).
 
+## Anything, anywhere, and walking cleaned up (29 Nov 2026)
+
+The owner: "Landing and walking around still sucks and it's horrible. Also, everything is so annoying, the create button,
+because half the time when I click it, it forces me to some place. When I was selected on a solar system before, it won't let me
+place a black hole wherever I want, or it's still very restrictive. It doesn't let me do whatever I want, whenever I want, wherever
+I want."
+*Create, freed:* anything can be made by anything with a mass (`WhatIf.canAdd`: a world, a star or a black hole by a planet, a
+moon or a black hole too; a moon by all but a star; it was a moon by a planet and the rest round a star only). Create (`App.create`)
+uses what is chosen, else what the camera is at, else what holds sway where the camera is (`LivePhysics.swayAt`), else the Sun.
+Nothing moves the camera: `App.add` keeps the plan's place where it is in the clear part of the view, else puts what is made where
+the eye looks (`spawnSpot`: beside what it is given to, at its distance, if that is in sight; else in front of the eye where it
+spans 18 px), on a circle round what holds sway there; a black hole starts no nearer what it is given to than 1.2 times the
+Roche limit there. (It was `frameOn`: the camera eased out to frame a world made out of sight: the forced trip.) Nothing is
+swallowed while time stands still or a world is being made (`LivePhysics.frozen`, set by the app each frame): what is carried
+past a world is put where it is wanted first; and `settle` puts the bodies before swallowing, so that a hole that swallows the
+world the camera rides with hands it on from where it really is (a 10-Sun hole made by the Earth swallowed it at once and the
+camera jumped 1 AU, from the new hole's unset place). Decision recorded: round other stars, Create still makes things in the
+Sun's live physics, where the camera is looking (they are not pulled by that star or its planets): making them part of another
+star's own simulation needs made worlds drawn in its light (`PlanetarySim.add`, Bodies' lighting): the next step.
+*Walking (`Walk.ts`, `render/Quality.ts`, `shaders/body.ts`):* on foot (and coming down) a phone keeps 50 frames a second
+(`MOVING_FPS`; elsewhere 30), giving up sharpness sooner: a view that turns under a finger judders at 30. No box of words over
+the view on a touch screen (the chip at the top says where; on arriving a toast: "On the Moon, a sixth of the Earth's gravity.
+The stick walks and turns, a finger looks around", `gravityWords`). The relief's shadows are soft-edged over a few pixels (the
+clearance runs straight across each triangle: on a coarse tile a hard edge was a black sawtooth across a crater) and, on worlds
+with no air, lit by the sunlit ground round them (6 % of the open ground's light: the Apollo photographs' shadows are dark, not
+black). The glide down takes at most 6 s (`descentSeconds`).
+Tests: unit (whatif, makeanynumber, hole, powersFor: anything by anything; walk: the glide's length, gravity in words; quality:
+the on-foot rate), live `create` (Create a black hole by the Earth and at Sirius: in sight, nothing swallowed, the camera not
+moved), live `hole` (a world put inside the Roche limit waits while time stands still, and is swallowed once time runs),
+whatif (the new moon in sight by the Earth, the camera not moved; a moon of a moon), walk t1 (no box over the view on a phone).
+
 ## Next
 
 0. (29 Nov 2026; the owner's fix list is the order) Waiting on the owner: the "release" (the owner's
