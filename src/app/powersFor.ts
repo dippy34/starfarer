@@ -41,7 +41,7 @@ const NO_MASS = 'No measured mass for this world in our data';
 const STAR_MASS = 'No measured mass for this star in our data';
 const STAR_SIZE = "A star's size is not changed separately here";
 const SIZE_DATA = 'Size needs a measured mass and size in our data';
-const ADD_KIND = 'Add works on planets, dwarf planets and stars only';
+const ADD_KIND = 'Add needs something with a mass to make things by';
 const ADD_FULL = `The limit of ${MADE_MOST} made worlds has been reached`;
 const INVALID = 'Its position is not known at this date';
 const SMALL = 'Belt asteroids stay on their recorded paths, so far';
@@ -52,7 +52,6 @@ const PLACE = 'A place is a viewpoint, not an object that can be changed';
 const DEEP_MASS = 'No measured mass for galaxies and nebulae in our data';
 const UNKNOWN = 'This kind cannot join the live simulation yet';
 const HOLE_SIZE = 'Its size is its event horizon: set by its mass';
-const HOLE_ADD = 'Nothing is added to a black hole';
 const HOLE_SET = "A black hole's size is set by its mass";
 
 /**
@@ -79,10 +78,10 @@ export function powersFor(obj: SpaceObject, made = 0, where: PowerPlace = {}): P
     if (where.live && where.live !== 'solar') return none(where.undo ? UNDO_ELSEWHERE : ONE_AT_A_TIME);
     if (!obj.valid) return none(INVALID);
     const weighed = obj.gm > 0;
-    // (a black hole of your own: pulled and pulling like any world; its size is set by its mass, and nothing is added to it)
-    if ((obj.meta.madeAs as { kind?: string } | undefined)?.kind === 'hole') return table(WORKS, no(HOLE_SIZE), WORKS, no(HOLE_ADD), WORKS);
-    const size = obj.kind !== 'star' && weighed && obj.radius > 0 && !obj.radiusEstimated;
     const addReason = made >= MADE_MOST ? ADD_FULL : !weighed ? NO_MASS : ADD_KIND;
+    // (a black hole of your own: pulled and pulling like any world; its size is set by its mass; things can be made by it too)
+    if ((obj.meta.madeAs as { kind?: string } | undefined)?.kind === 'hole') return table(WORKS, no(HOLE_SIZE), WORKS, canAdd(obj, made).length ? WORKS : no(addReason), WORKS);
+    const size = obj.kind !== 'star' && weighed && obj.radius > 0 && !obj.radiusEstimated;
     return table(
       weighed ? WORKS : no(NO_MASS),
       size ? WORKS : no(obj.kind === 'star' ? STAR_SIZE : SIZE_DATA),

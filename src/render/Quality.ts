@@ -41,9 +41,16 @@ export const CPU_BOUND_SHARE = 0.8;
  */
 export const PHONE_FPS = 30;
 
-/** The budget the governor is given (a frame is late past 1.3 of it): the display's or the headset's (`displayMs`), and on a phone the slower of that and PHONE_FPS's. */
-export function governorBudget(displayMs: number, phone: boolean): number {
-  return phone ? Math.max(displayMs, 1000 / PHONE_FPS / 1.3) : displayMs;
+/**
+ * On foot, and coming down to it, a phone keeps this rate, giving up sharpness sooner: a view that turns under a finger and
+ * moves with the walker's steps judders at 30 frames a second where a view of a world from space does not (the owner, 29 Nov
+ * 2026: "Landing and walking around still sucks and it's horrible").
+ */
+export const MOVING_FPS = 50;
+
+/** The budget the governor is given (a frame is late past 1.3 of it): the display's or the headset's (`displayMs`), and on a phone the slower of that and `phoneFps`'s (PHONE_FPS, or MOVING_FPS on foot). */
+export function governorBudget(displayMs: number, phone: boolean, phoneFps = PHONE_FPS): number {
+  return phone ? Math.max(displayMs, 1000 / phoneFps / 1.3) : displayMs;
 }
 
 /** a step up: misses were at most this share of the last UP_WINDOW frames ... */

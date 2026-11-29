@@ -53,10 +53,10 @@ const ECLIPTIC_NORTH = new Vector3(0, -Math.sin(OBLIQUITY_J2000), Math.cos(OBLIQ
 describe('what can be added to a world', () => {
   it('a moon to a planet or a dwarf planet; a planet or another sun to a star; nothing to a moon, and nothing where there is no room', async () => {
     const { named } = await setup();
-    expect(canAdd(named('Earth'), 0)).toEqual(['moon']);
-    expect(canAdd(named('Pluto'), 0)).toEqual(['moon']);
+    expect(canAdd(named('Earth'), 0)).toEqual(['moon', 'planet', 'star', 'hole']);
+    expect(canAdd(named('Pluto'), 0)).toEqual(['moon', 'planet', 'star', 'hole']);
     expect(canAdd(named('Sun'), 0)).toEqual(['planet', 'star', 'hole']);
-    expect(canAdd(named('Moon'), 0)).toEqual([]);   // a moon of a moon: not yet
+    expect(canAdd(named('Moon'), 0)).toEqual(['moon', 'planet', 'star', 'hole']);   // a moon of a moon too, now
     expect(canAdd(named('Earth'), MADE_MOST)).toEqual([]);
     expect(canAdd(named('Sun'), MADE_MOST)).toEqual([]);
   });
@@ -190,7 +190,7 @@ describe('a planet or a sun made for a star', () => {
     expect(twin.info()[0]).toEqual(['Type', 'Planet (made by you)']);
     expect(physics.simulated(twin)).toBe(true);
     expect(twin.parent).toBe(sun);
-    expect(canAdd(twin, 1)).toEqual(['moon']);
+    expect(canAdd(twin, 1)).toEqual(['moon', 'planet', 'star', 'hole']);
     const d0 = from(twin, sun).normalize();
     // half its period later it is on the other side of the Sun, at the distance it was put at
     run(plan.periodDays / 2, plan.periodDays / 200);
@@ -468,7 +468,7 @@ describe('worlds of a generated look', () => {
   it('can be added to a star, and to nothing else but a planet or dwarf planet to a moon', async () => {
     const { named } = await setup();
     expect(canAdd(named('Sun'), 0)).toEqual(['planet', 'star', 'hole']);
-    expect(canAdd(named('Earth'), 0)).toEqual(['moon']);
+    expect(canAdd(named('Earth'), 0)).toEqual(['moon', 'planet', 'star', 'hole']);
   });
 
   it('are made for a star as a planet of their kind, named "New" and with their mass and seed', async () => {

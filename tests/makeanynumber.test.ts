@@ -34,15 +34,15 @@ describe('make anything, with any numbers: the ranges and the slider', () => {
     expect(madeSlider('terran', M_EARTH)).toBeCloseTo(0.6, 12);
   });
 
-  it('Add offers four choices: a planet, a star, a black hole round a star, and a moon round a planet', async () => {
+  it('Add offers four choices: a planet, a star and a black hole by anything, and a moon by anything but a star', async () => {
     const sys = await SolarSystem.load('/data');
     await sys.ephemeris.request(JD);
     sys.update(JD);
     const named = (n: string) => sys.bodies.find((b) => b.name === n)!;
     expect(canAdd(named('Sun'), 0)).toEqual(['planet', 'star', 'hole']);
-    expect(canAdd(named('Earth'), 0)).toEqual(['moon']);
-    expect(canAdd(named('Pluto'), 0)).toEqual(['moon']);
-    expect(canAdd(named('Moon'), 0)).toEqual([]);
+    expect(canAdd(named('Earth'), 0)).toEqual(['moon', 'planet', 'star', 'hole']);
+    expect(canAdd(named('Pluto'), 0)).toEqual(['moon', 'planet', 'star', 'hole']);
+    expect(canAdd(named('Moon'), 0)).toEqual(['moon', 'planet', 'star', 'hole']);
   });
 });
 

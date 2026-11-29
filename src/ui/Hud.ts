@@ -376,7 +376,7 @@ const TEMPLATE = `
           <p class="power-ahead"></p>
         </div>
         <div class="power-panel" data-panel="add" hidden>
-          <button class="row" type="button" data-act="add-moon">${ICON.moon}<span class="row-text"><b>A moon</b><small>A new one, on a circle round it, between you and it</small></span></button>
+          <button class="row" type="button" data-act="add-moon">${ICON.moon}<span class="row-text"><b>A moon</b><small>A small world going round it, where you are looking</small></span></button>
           <button class="row" type="button" data-act="add-planet" hidden>${ICON.rocky}<span class="row-text"><b>A planet</b><small>Rocky, icy or gas: you give it any mass, from a speck to a giant</small></span></button>
           <button class="row" type="button" data-act="add-star" hidden>${ICON.sun}<span class="row-text"><b>A star</b><small>It shines by itself: 0.08 to 150 Suns</small></span></button>
           <button class="row" type="button" data-act="add-hole" hidden>${ICON.hole}<span class="row-text"><b>A black hole</b><small>Heavier than the Sun, and no light: 1 Sun to 10 billion</small></span></button>

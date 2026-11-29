@@ -29,12 +29,12 @@ async function setup() {
 }
 
 describe('a black hole of your own', () => {
-  it('can be added to a star with a mass, and not to a planet', async () => {
+  it('can be added by a star with a mass, and by a planet too', async () => {
     const { named } = await setup();
     expect(named('Sun').gm).toBeGreaterThan(0);
     expect(canAdd(named('Sun'), 0)).toContain('hole');
-    expect(canAdd(named('Earth'), 0)).not.toContain('hole');
-    expect(canAdd(named('Earth'), 0)).toEqual(['moon']);
+    expect(canAdd(named('Earth'), 0)).toContain('hole');   // a black hole by the Earth too, now
+    expect(canAdd(named('Earth'), 0)).toEqual(['moon', 'planet', 'star', 'hole']);
   });
 
   it('is made from one Sun to ten billion, begins at ten, and its slider finds ten again', () => {

@@ -331,8 +331,8 @@ if (which === 'all' || which === 'touch') {
     // the height it started from: where the glide's own clock started (its first frame came down one step already)
     const level = glide.filter((r) => r.c < 50);
     const st = await page.evaluate(() => window.app.walk.debug());
-    check('t0: Land on the card at the Moon glides down to standing in one go: only ever down, at most 8 s, standing at the end',
-      landed && glide.length > 5 && up === 0 && !log.some((r) => r.state === 'off') && first.T <= 8 && st.state === 'walk' && Math.abs(st.eyeH - 1.7) < 0.15,
+    check('t0: Land on the card at the Moon glides down to standing in one go: only ever down, at most 6 s, standing at the end',
+      landed && glide.length > 5 && up === 0 && !log.some((r) => r.state === 'off') && first.T <= 6 && st.state === 'walk' && Math.abs(st.eyeH - 1.7) < 0.15,
       JSON.stringify({ states, frames: glide.length, up, first, eyeH: st.eyeH }));
     check('t0b: ...the view tilts up from the Moon below to the horizon ahead, level (within 12 degrees) for the last 50 m, a little under it at the end',
       glide.length > 5 && glide[0].pitch < -45 && level.length > 0 && level.every((r) => r.pitch > -12 && r.pitch < 3) && Math.abs(log[log.length - 1].pitch + 5.7) < 1.5,
@@ -346,8 +346,10 @@ if (which === 'all' || which === 'touch') {
   await f.tap(await at('.walk-fab'));
   const walking = await page.waitForFunction(() => window.app.walk.state === 'walk', null, { timeout: 180000 }).then(() => true).catch(() => false);
   await f.frames(4);
-  let st = await page.evaluate(() => ({ pad: !document.querySelector('.walk-pad').hidden, tabs: getComputedStyle(document.querySelector('.hud-tabs')).display, hud: document.querySelector('.walk-hud').textContent }));
-  check('t1: over the ground a Walk button lands and walks; the stick, Jump and Fly come up', offered && walking && st.pad && st.tabs === 'none' && /stick walks/.test(st.hud), JSON.stringify({ offered, walking, ...st }));
+  let st = await page.evaluate(() => ({ pad: !document.querySelector('.walk-pad').hidden, tabs: getComputedStyle(document.querySelector('.hud-tabs')).display, box: getComputedStyle(document.querySelector('.walk-hud')).display, said: window.app.walk.said }));
+  // (no box of words over the view on a touch screen since 29 Nov 2026: the words on arriving say where, its gravity, and how)
+  check('t1: over the ground a Walk button lands and walks; the stick, Jump and Fly come up, no box of words over the view, and the words on arriving say how',
+    offered && walking && st.pad && st.tabs === 'none' && st.box === 'none' && /^On the Moon, a sixth of the Earth's gravity\. The stick walks and turns/.test(st.said), JSON.stringify({ offered, walking, ...st }));
   await page.screenshot({ timeout: 400000, path: path.join(outDir, 't1-touch-standing.png') });
   // the stick pushed forward (up), held: the walker walks
   const stick = await at('.walk-stick');

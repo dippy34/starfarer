@@ -92,11 +92,12 @@ for (const kind of ['phone', 'desk']) {
   await press(page, '#hud .card [data-power="add"]');
   await frames(page, 2);
   c = await card(page);
-  check(on('what can be added to a planet is a moon'), c.offers.join() === 'A moon', c.offers.join(', '));
-  // (where the eye is as Add is tapped: the new moon starts between it and the Earth; the camera may then ease out, to
-  // show the new moon clear of the card while it is put in place)
+  // (anything can be made by anything with a mass since 29 Nov 2026, the owner: "whatever I want, whenever I want, wherever I want")
+  check(on('what can be made by a planet is anything: a moon, a planet, a star, a black hole'), c.offers.join() === 'A moon,A planet,A star,A black hole', c.offers.join(', '));
+  // (where the eye is as Add is tapped: the new moon starts between it and the Earth, in sight: the camera does not move)
   const before = await page.evaluate(() => {
     const a = window.app, earth = a.findByName('Earth');
+    window.__camAt = a.rig.upos.clone();
     return { bodies: a.system.bodies.length, moons: earth.children.length, live: a.physics.on, eye: a.rig.upos.sub(earth.upos, new (a.rig.ray(0, 0).constructor)()).toArray() };
   });
   await press(page, '#hud .card [data-act="add-moon"]');
@@ -113,6 +114,8 @@ for (const kind of ['phone', 'desk']) {
       orbit: rel.length() / earth.radius, eye: eye.length() / earth.radius, towardsEye: rel.clone().normalize().dot(eye.normalize()),
       speed: m.vel.clone().sub(earth.vel).length(), circular: Math.sqrt((earth.gm + m.gm) / rel.length()),
       px: v?.pixelRadius ?? 0, resolved: !!v?.resolved, at: p, size: [innerWidth, innerHeight], radius: m.radius / earth.radius,
+      inside: (() => { const f = a.hud.freeArea(); return !!p && p.x > f.left && p.x < f.right && p.y > f.top && p.y < f.bottom; })(),
+      camMoved: a.rig.upos.sub(window.__camAt, new V()).length(),
     };
   }, before.eye);
   c = await card(page);
@@ -120,8 +123,11 @@ for (const kind of ['phone', 'desk']) {
     `${made.name}; ${made.bodies} bodies (${before.bodies} before); the card: ${c.title}`);
   check(on('making it is a change like any other: physics is live from then on, and the moon is simulated'), !before.live && made.live && made.simulated && /Live physics is on/.test(c.toast));
   check(on('it says what was made'), /new moon is new: [\d,.]+( million)? km up, once round in [\d.,]+ (hours|days)\./.test(c.toast), c.toast);
-  check(on('it is between the Earth and the eye, on a circular orbit'), Math.abs(made.orbit - 0.55 * made.eye) < 0.02 && made.towardsEye > 0.9 && Math.abs(made.speed / made.circular - 1) < 1e-3,
-    `${made.orbit.toFixed(2)} radii out (the eye at ${made.eye.toFixed(2)}), ${(Math.acos(Math.min(1, made.towardsEye)) * 57.3).toFixed(1)} deg from the eye's direction, ${(made.speed / 1000).toFixed(3)} km/s (circular: ${(made.circular / 1000).toFixed(3)})`);
+  // (between the Earth and the eye where that is in the clear part of the view; else beside the Earth, where the eye looks: the
+  // camera is not moved to show it, since 29 Nov 2026. Either way on a circle round the Earth, no nearer than its plan's 2 radii)
+  check(on('it is in sight, by the Earth, on a circular orbit round it, and the camera has not moved'),
+    made.at && made.inside && made.orbit >= 1.5 && made.orbit <= made.eye && Math.abs(made.speed / made.circular - 1) < 1e-3 && made.camMoved < 1e-3,
+    `${made.orbit.toFixed(2)} radii out (the eye at ${made.eye.toFixed(2)}), ${(Math.acos(Math.min(1, made.towardsEye)) * 57.3).toFixed(1)} deg from the eye's direction, ${(made.speed / 1000).toFixed(3)} km/s (circular: ${(made.circular / 1000).toFixed(3)}); on the screen at ${made.at ? `${made.at.x.toFixed(0)}, ${made.at.y.toFixed(0)}` : 'nowhere'}, the camera moved ${made.camMoved} m`);
   check(on('it is drawn, in the frame'), made.resolved && made.px > 4 && !!made.at && made.at.x > 0 && made.at.x < made.size[0] && made.at.y > 0 && made.at.y < made.size[1],
     `${made.px.toFixed(0)} px in radius at ${made.at ? `${made.at.x.toFixed(0)}, ${made.at.y.toFixed(0)}` : 'nowhere'}`);
   await page.evaluate(() => { window.app.hud.setHidden(true); });
@@ -148,7 +154,8 @@ for (const kind of ['phone', 'desk']) {
   c = await card(page);
   const round = c.worked.find((w) => w.label === 'Once round Earth');
   check(on('its details say it was made, and work out its orbit like any moon\'s'), c.type === 'Moon (made by you)' && !!round && c.worked.some((w) => w.label === 'Surface gravity'), `${c.type}; ${round?.label} ${round?.text}`);
-  check(on('it can be removed like any world, and is not offered a moon of its own'), c.remove && !c.add && c.addDimmed);
+  // (anything by anything with a mass, since 29 Nov 2026: a moon of the new moon too)
+  check(on('it can be removed like any world, and things can be made by it too'), c.remove && c.add);
   await page.screenshot({ path: path.join(outDir, `whatif-${kind}-details.png`) });
   await press(page, '#hud .card [data-act="remove"]');
   await frames(page, 6);
@@ -170,7 +177,7 @@ for (const kind of ['phone', 'desk']) {
   await frames(page, 3);
   await details(page);
   c = await card(page);
-  check(on("the Moon is not offered a moon of its own"), c.title === 'Moon' && !c.add && c.addDimmed && c.remove && c.worked.length >= 4, `${c.title}: ${c.worked.length} lines worked out`);
+  check(on("the Moon can have things made by it too (a moon of its own), and keeps its other powers"), c.title === 'Moon' && c.add && c.remove && c.worked.length >= 4, `${c.title}: ${c.worked.length} lines worked out`);
   await ctx.close();
 }
 

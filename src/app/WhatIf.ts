@@ -41,7 +41,7 @@ export const WORLD_KINDS = ['terran', 'ocean', 'desert', 'lava', 'ice', 'giant',
 export type WorldKind = (typeof WORLD_KINDS)[number];
 export const isWorldKind = (k: string): k is WorldKind => (WORLD_KINDS as readonly string[]).includes(k);
 
-/** what Add offers: a planet, a star, a black hole round a star; a moon round a planet or a dwarf planet (what a planet is, from its mass, is its look: `typeFor`) */
+/** what Add offers: a planet, a star, a black hole; a moon by anything but a star (what a planet is, from its mass, is its look: `typeFor`) */
 export type Choice = 'planet' | 'star' | 'hole' | 'moon';
 
 /** what can be made, as it is kept: a moon, a copy of the Earth, of Jupiter, of the Sun, a world of a generated look, or a black hole */
@@ -97,14 +97,15 @@ export interface Plan {
 }
 
 /**
- * What can be added to a world: a moon to a planet or a dwarf planet; to a star a planet like the
- * Earth, one like Jupiter, another sun, or a made world of a generated look. Nothing once `made` bodies have been made already and
- * there is room for no more.
+ * What can be added by a world (anything with a mass): a planet of any look, a star or a black hole by anything, and a moon by
+ * anything but a star. Nothing once `made` bodies have been made already and there is room for no more.
  */
 export function canAdd(b: Body, made: number): Choice[] {
   if (!b.valid || !(b.gm > 0) || made >= MADE_MOST) return [];
-  if (b.kind === 'star') return ['planet', 'star', 'hole'];
-  return b.kind === 'planet' || b.kind === 'dwarf' ? ['moon'] : [];
+  // (anything, by anything with a mass, the owner, 29 Nov 2026: "whatever I want, whenever I want, wherever I want": a world, a
+  // star or a black hole by a planet, a moon or a black hole too, and a moon by any of them but a star, whose moon is a planet.
+  // It was a moon for a planet or a dwarf planet, and the rest round a star only)
+  return b.kind === 'star' ? ['planet', 'star', 'hole'] : ['moon', 'planet', 'star', 'hole'];
 }
 
 /**

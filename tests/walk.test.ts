@@ -2,7 +2,7 @@ import { Matrix3, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import {
   EYE_STAND, FLOAT_EYE, G_NEWTON, GroundMarks, MAX_DIVE, STEP_UP, STICK_DEAD, STICK_TURN, SWIM_SPEED, TOUCHDOWN_SPEED, airDrag, JUMP_SPEED, SLOPE_LIMIT, WALK_SPEED, WalkBody,
-  cadence, cannotWalkReason, descentPlan, descentSeconds, escapeSpeed, gravityAt, jumpSpeed, runSpeed, spring, stickIntent,
+  cadence, cannotWalkReason, descentPlan, descentSeconds, escapeSpeed, gravityAt, gravityWords, jumpSpeed, runSpeed, spring, stickIntent,
   type GroundFn, type WalkIntent,
 } from '../src/app/Walk';
 
@@ -396,12 +396,13 @@ describe('coming down to walk (one glide, the owner: "way smoother ... as human 
     return { p, cs: Array.from({ length: n + 1 }, (_, i) => p.at((p.T * i) / n)) };
   };
 
-  it('takes a moment for each tenfold of height: ~2.6 s from 20 m, ~5.6 s from 20 km, never more than 8', () => {
-    expect(descentSeconds(20)).toBeGreaterThan(2.3);
-    expect(descentSeconds(20)).toBeLessThan(3);
-    expect(descentSeconds(20e3)).toBeGreaterThan(5);
-    expect(descentSeconds(20e3)).toBeLessThan(6.2);
-    expect(descentSeconds(3.5e6)).toBeLessThanOrEqual(8);
+  it('takes a moment for each tenfold of height: ~2.5 s from 20 m, ~5 s from 20 km, never more than 6', () => {
+    expect(descentSeconds(20)).toBeGreaterThan(2.2);
+    expect(descentSeconds(20)).toBeLessThan(2.8);
+    expect(descentSeconds(20e3)).toBeGreaterThan(4.6);
+    expect(descentSeconds(20e3)).toBeLessThan(5.4);
+    expect(descentSeconds(1.6e6)).toBe(6);
+    expect(descentSeconds(3.5e6)).toBe(6);
     expect(descentSeconds(0.5)).toBeGreaterThanOrEqual(1.6);
   });
 
@@ -439,10 +440,10 @@ describe('coming down to walk (one glide, the owner: "way smoother ... as human 
       const vEnd = p.at(p.T - 1e-4) / 1e-4;
       expect(vEnd / TOUCHDOWN_SPEED).toBeGreaterThan(0.9);
       expect(vEnd / TOUCHDOWN_SPEED).toBeLessThan(1.1);
-      // the last metre takes about half a second or more
+      // the last metre takes a third of a second or more (a step down's pace, not a drop)
       let t = p.T;
       while (t > 0 && p.at(t) < 1) t -= 1e-3;
-      expect(p.T - t).toBeGreaterThan(0.4);
+      expect(p.T - t).toBeGreaterThan(0.33);
     }
   });
 });
@@ -535,5 +536,15 @@ describe('the head over the ground', () => {
     expect(run(1 / 60, 0.2).x).toBeCloseTo(run(1 / 10, 0.2).x, 9);
     // stepping onto a 0.3 m rock, the eye has not jumped there in the first frame
     expect(run(1 / 60, 1 / 60).x).toBeLessThan(0.05);
+  });
+});
+
+describe('a world\'s gravity in plain words', () => {
+  it('the Moon a sixth of the Earth\'s, Mars about two fifths, the Earth the Earth\'s, a heavy world times it', () => {
+    expect(gravityWords(gravityAt(MOON.gm, MOON.r))).toBe("a sixth of the Earth's gravity");
+    expect(gravityWords(gravityAt(EARTH.gm, EARTH.r))).toBe("the Earth's gravity");
+    expect(gravityWords(gravityAt(MARS.gm, MARS.r))).toBe("38 % of the Earth's gravity");
+    expect(gravityWords(9.80665 * 2.5)).toBe("2.5 times the Earth's gravity");
+    expect(gravityWords(gravityAt(MIMAS.gm, MIMAS.r))).toMatch(/^0\.\d+ % of the Earth's gravity$/);
   });
 });

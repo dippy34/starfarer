@@ -802,14 +802,26 @@ export class LivePhysics {
     return live;
   }
 
-  /** After a change: who goes round whom now, told at once (also while time stands still), and the bodies put there. */
+  /**
+   * After a change: who goes round whom now, told at once (also while time stands still), and the bodies put there. What a black
+   * hole of the explorer's takes in is taken in only while time runs (`frozen`: the clock stands still, or a world is being made):
+   * a hole made, or carried, past a world while time waits is put where it is wanted first (the owner, 29 Nov 2026: "place a black
+   * hole wherever I want"; one made by the Earth swallowed it in the instant of its making). Its place is known before the camera
+   * may be handed to it (a hole that swallowed the world the camera rode with took it on from where it had not yet been put).
+   */
   private settle(live: Live): void {
     live.sim.advance(0);
     this.hear(live);
-    this.swallow(live);
     this.system.update(liveDate(live));
     this.place(liveDate(live));
+    if (!this.frozen && this.swallow(live)) {
+      this.system.update(liveDate(live));
+      this.place(liveDate(live));
+    }
   }
+
+  /** Time stands still (the app's clock is paused) or a world is being made: nothing is swallowed until it runs (settle). */
+  frozen = false;
 
   /** Remember a body's catalogued mass and size before the first change to them. */
   private keep(b: Body): void {
@@ -918,10 +930,11 @@ export class LivePhysics {
    * (the Schwarzschild radius). What rode on the world with it (small moons of its own, on rails) is gone with it; the log and the
    * news say so in plain words. The tearing apart itself is not drawn (said in what live physics leaves out).
    */
-  private swallow(live: Live): void {
+  private swallow(live: Live): boolean {
     const system = this.system, sim = live.sim;
     const holes = this.made.filter((b) => isHole(b) && !system.isGone(b) && sim.indexOf(b.id) >= 0);
-    if (!holes.length) return;
+    if (!holes.length) return false;
+    let any = false;
     sim.read();
     const jd = liveDate(live);
     for (const hole of holes) {
@@ -931,10 +944,12 @@ export class LivePhysics {
         const d = Math.hypot(sim.pos[3 * i] - sim.pos[3 * h], sim.pos[3 * i + 1] - sim.pos[3 * h + 1], sim.pos[3 * i + 2] - sim.pos[3 * h + 2]);
         if (d >= rocheLimit(sim.radius[i], sim.gm[i] / G, sim.gm[h] / G)) continue;
         this.swallowed(live, hole, b, jd);
+        any = true;
         // (the bodies of the simulation are numbered afresh: look again from the start)
         i = -1;
       }
     }
+    return any;
   }
 
   /** `b` is torn apart and swallowed by `hole`: gone, and the hole is heavier by its mass. */

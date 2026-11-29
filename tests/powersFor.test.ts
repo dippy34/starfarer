@@ -58,15 +58,21 @@ describe('the powers on a Solar System body', () => {
     expectPlainReason(table, 'size');
   });
 
-  it('a moon cannot be given a moon, but keeps its other powers', () => {
+  it('a moon has every power, Add too: anything can be made by it (a moon of a moon, a black hole beside it)', () => {
     // round fixture figures, not a catalogue entry
     const moon = new Body(301, 'Test moon', 'moon');
     moon.gm = G * 7.346e22; // the Moon's known mass
     moon.radius = 1.7e6;
     moon.radii = [1.7e6, 1.7e6, 1.7e6];
     const table = powersFor(moon);
-    expect(working(table)).toEqual(['mass', 'size', 'move', 'remove']);
-    expectPlainReason(table, 'add');
+    expect(working(table)).toEqual(['mass', 'size', 'move', 'add', 'remove']);
+  });
+
+  it('a body with no mass can have nothing made by it, and says why', () => {
+    const bare = new Body(302, 'Test speck', 'moon');
+    bare.radius = 1e3;
+    bare.radii = [1e3, 1e3, 1e3];
+    expectPlainReason(powersFor(bare), 'add');
   });
 
   it('a body whose position is not known has no powers, each with its reason', () => {

@@ -2160,14 +2160,51 @@ for (const kind of kinds) {
       return got;
     };
     const atMoon = await created('target=Moon&dist=8');
-    check(on('Create, in the tab bar between Explore and Time, each tab a thumb high and in sight: at the Moon it opens the Earth\'s card at Add, offering a moon'),
+    // (anything, by anything with a mass, since 29 Nov 2026: at the Moon, the Moon's own card, everything on it)
+    check(on('Create, in the tab bar between Explore and Time, each tab a thumb high and in sight: at the Moon it opens the Moon\'s card at Add, offering a moon, a planet, a star and a black hole'),
       atMoon.tabs.map((t) => t.tab).join() === 'search,explore,create,time,more' && atMoon.tabs.every((t) => t.w >= 44 && t.h >= 44 && t.in)
-        && atMoon.card === 'Earth' && atMoon.selected === 'Earth' && atMoon.add && atMoon.offers.includes('A moon'), JSON.stringify({ ...atMoon, tabs: atMoon.tabs.map((t) => `${t.tab} ${t.w.toFixed(0)}x${t.h.toFixed(0)}`) }));
+        && atMoon.card === 'Moon' && atMoon.selected === 'Moon' && atMoon.add && atMoon.offers.join() === 'A moon,A planet,A star,A black hole', JSON.stringify({ ...atMoon, tabs: atMoon.tabs.map((t) => `${t.tab} ${t.w.toFixed(0)}x${t.h.toFixed(0)}`) }));
     const atSun = await created('target=Sun&dist=473&el=40');
     check(on('at the Sun, Create opens its card at Add: a planet, a star and a black hole, of any mass'),
       atSun.card === 'Sun' && atSun.add && atSun.offers.join() === 'A planet,A star,A black hole', JSON.stringify(atSun));
     const far = await created('target=Sirius&dist=10');
     check(on('far from the Solar System (at Sirius), Create opens the Sun\'s card at Add'), far.card === 'Sun' && far.selected === 'Sun' && far.add && far.offers.includes('A planet'), JSON.stringify(far));
+    // a black hole made where the camera is, by the Earth or out at Sirius: in sight, in the clear part of the view, and the camera
+    // not moved at all (the owner, 29 Nov 2026: Create "forces me to some place", and "it won't let me place a black hole
+    // wherever I want"; before, a black hole could be made round a star only, and one made out of sight brought the camera out)
+    const madeHere = async (query) => {
+      const { ctx, page } = await open(kind, query);
+      // (arrived where the link puts the camera first: it flies there)
+      await until(page, () => !window.app.rig.autopilot && !!window.app.rig.target, null, 120);
+      await frames(page, 4);
+      await press(page, '#hud .hud-tabs [data-tab="create"]');
+      await page.waitForFunction(() => document.querySelector('#hud').dataset.sheet === 'card' && !document.querySelector('#hud .card [data-panel="add"]').hidden, null, { timeout: 60000 }).catch(() => undefined);
+      await frames(page, 2);
+      const before = await page.evaluate(() => { const r = window.app.rig; window.__camAt = r.upos.clone(); return { q: r.quat.toArray(), target: r.target?.name ?? null }; });
+      await page.locator('#hud .card [data-act="add-hole"]').scrollIntoViewIfNeeded();
+      await press(page, '#hud .card [data-act="add-hole"]');
+      await page.waitForFunction(() => window.app.selection?.name?.startsWith('Black hole'), null, { timeout: 30000 }).catch(() => undefined);
+      await frames(page, 8);
+      const got = await page.evaluate((b0) => {
+        const a = window.app, r = a.rig, m = a.selection, V = m.pos.constructor, free = a.hud.freeArea();
+        const p = a.project(m.upos.sub(r.upos, new V()));
+        const moved = r.upos.sub(window.__camAt, new V()).length(), turned = Math.abs(r.quat.toArray().reduce((s, x, i) => s + x * b0.q[i], 0));
+        const gone = a.system.bodies.filter((b) => a.system.isGone(b)).map((b) => b.name);
+        return {
+          name: m.name, simulated: a.physics.simulated(m), placing: a.mover.placing && a.mover.body === m, moved, turned, autopilot: a.rig.autopilot, gone, target: r.target?.name ?? null, was: b0.target,
+          at: p ? [Math.round(p.x), Math.round(p.y)] : null, inside: !!p && p.x > free.left && p.x < free.right && p.y > free.top && p.y < free.bottom,
+          dist: m.upos.sub(r.upos, new V()).length(),
+        };
+      }, before);
+      await page.screenshot({ path: path.join(outDir, `live-${kind}-create-here-${query.split('&')[0].replace(/[^a-z0-9]/gi, '')}.png`) });
+      await ctx.close();
+      return got;
+    };
+    for (const [where, query] of [['by the Earth', 'target=Earth&dist=4'], ['out at Sirius, light years from the Sun', 'target=Sirius&dist=10']]) {
+      const h = await madeHere(query);
+      check(on(`Create a black hole ${where}: made and simulated where the camera is looking, in the clear part of the view, nothing swallowed while it is put in place, and the camera has not moved or turned at all`),
+        h.name?.startsWith('Black hole') && h.simulated && h.placing && h.inside && !h.autopilot && h.moved < 1e-3 && h.turned > 1 - 1e-12 && h.gone.length === 0 && h.target === h.was, JSON.stringify(h));
+    }
   }
 
   // ------------------------------------------------------------------ a black hole of your own (src/app/WhatIf.ts newHole, src/app/LivePhysics.ts swallow)
@@ -2225,8 +2262,9 @@ for (const kind of kinds) {
       check(on('its mass slider runs from 1 Sun (2.95 km), half way along the logarithm 100,000 Suns (295,000 km; its top, 10 billion, would swallow the Earth: the unit tests hold it), and 10 Suns again a tenth of the way'),
         Math.abs(lo[0] - 1) < 1e-9 && Math.abs(hi[0] / 1e5 - 1) < 1e-9 && Math.abs(lo[1] - 2.953) < 0.01 && Math.abs(hi[1] / 2.953e5 - 1) < 0.001 && Math.abs(mid.suns - 10) < 1e-9, JSON.stringify({ lo, hi, mid: mid.suns }));
       const reasons = await page.evaluate(() => { const a = window.app, t = a.powersOf(a.selection); return Object.fromEntries(Object.entries(t).map(([k, v]) => [k, v.works ? true : v.reason])); });
-      check(on('Mass, Move and Remove work on it; Size and Add are off, each with a plain reason'),
-        reasons.mass === true && reasons.move === true && reasons.remove === true && typeof reasons.size === 'string' && reasons.size.length > 8 && typeof reasons.add === 'string' && reasons.add.length > 8, JSON.stringify(reasons));
+      // (Add too, since 29 Nov 2026: anything can be made by anything with a mass)
+      check(on('Mass, Move, Add and Remove work on it; Size is off, with a plain reason'),
+        reasons.mass === true && reasons.move === true && reasons.add === true && reasons.remove === true && typeof reasons.size === 'string' && reasons.size.length > 8, JSON.stringify(reasons));
     });
     await step('drawn', async () => {
       // (setup, not a power: the eye two thousand km from it, so that its shadow is a few dozen pixels across)
@@ -2269,14 +2307,21 @@ for (const kind of kinds) {
       }
       await put(0.5);
       await frames(page, 6);
+      // (while time stands still nothing is swallowed, since 29 Nov 2026: what is carried past a world is put where it is wanted
+      // first; then time runs, and it is)
+      const waiting = await holeNow();
+      await page.evaluate(() => { window.app.clock.rate = 60; window.app.clock.paused = false; });
+      await until(page, () => window.app.system.isGone(window.app.findByName('Earth')), null, 60);
+      await page.evaluate(() => { window.app.clock.paused = true; });
+      await frames(page, 3);
       const near = await holeNow();
       const said = await heard(page);
       const toastNow = await toast(page);
       if (kind === 'phone') await page.screenshot({ path: path.join(outDir, `live-${kind}-hole-swallowed.png`) });
-      check(on('the Earth put twice its Roche limit (1.2 million km) from the hole is left alone; put within it, it is torn apart and swallowed: gone, the hole gains its mass, and a toast and the log say so'),
-        Math.abs(roche / 1e9 - 1.2) < 0.1 && !away.earthGone && near.earthGone && near.suns > away.suns && near.horizonKm > away.horizonKm
+      check(on('the Earth put twice its Roche limit (1.2 million km) from the hole is left alone; put within it with time standing still, it waits; time run, it is torn apart and swallowed: gone, the hole gains its mass, and a toast and the log say so'),
+        Math.abs(roche / 1e9 - 1.2) < 0.1 && !away.earthGone && !waiting.earthGone && near.earthGone && near.suns > away.suns && near.horizonKm > away.horizonKm
           && said.concat(toastNow).some((t) => /Earth was torn apart and swallowed by the black hole/.test(t)) && near.layerKm === near.horizonKm,
-        JSON.stringify({ roche, away: away.earthGone, near: [near.earthGone, near.suns, near.horizonKm], said: said.slice(-3) }));
+        JSON.stringify({ roche, away: away.earthGone, waiting: waiting.earthGone, near: [near.earthGone, near.suns, near.horizonKm], said: said.slice(-3) }));
       const log = await page.evaluate(() => window.app.physics.log.map((e) => e.text).filter((t) => /swallowed/.test(t)));
       check(on('...and the log of live physics has it'), log.some((t) => /^Earth was torn apart and swallowed by the black hole\./.test(t)), JSON.stringify(log));
     });

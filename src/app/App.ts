@@ -70,12 +70,12 @@ import { orbitDrift, sunHeight, sunriseIn } from './Daylight';
 import { TrafficShip } from '../game/Traffic';
 import { Station } from '../game/Station';
 import { adapt, diskLimit, diskMiddle, diskSeen, hidden, meterFrame, middleLimit, released, seen, settleOn, TAU_STARS, type Frame } from './Exposure';
-import { amountWords, type Choice, canAdd, isCopyKind, isWorldKind, type Kind, MADE_FIRST_ID, MADE_MASS, madeAbsMag, madeAgain, type MadeLook, madeMassAt, madeSize, madeSlider, madeWords, massUnit, newHole, newMoon, newSeed, newTwin, newWorld, STAR_FROM, takeMass, takeRadius, TWIN_OF, typeFor, WORLD_BASE, WORLD_NAME, type WorldKind } from './WhatIf';
+import { amountWords, type Choice, canAdd, isCopyKind, rocheLimit, isWorldKind, type Kind, MADE_FIRST_ID, MADE_MASS, madeAbsMag, madeAgain, type MadeLook, madeMassAt, madeSize, madeSlider, madeWords, massUnit, newHole, newMoon, newSeed, newTwin, newWorld, STAR_FROM, takeMass, takeRadius, TWIN_OF, typeFor, WORLD_BASE, WORLD_NAME, type WorldKind } from './WhatIf';
 import { AHEAD_MOST, Foresight } from './Foresight';
 import { SlowMotion, ZONE } from './Impacts';
 import { type Hit, type LiveCheckpoint, LivePhysics, PLANETARY_LEFT_OUT, weighty } from './LivePhysics';
 import { type Aim, Mover } from './Mover';
-import { aheadWords, dayWords, farWords, listed, addedWords, FRAME_MARGIN, frameDistance, impactWords, massFactor, massOf, massSlider, massTheory, massWords, type Meeting, radiusWords, rateWords, clockChipWords, sinceWords, sameDensity, sizeFactor, sizeSlider, sizeTimesWords, soonestContact, spanWords, clockSpeedWords, starMassWords, the, timesWords, viewFrame, whenWords } from './Powers';
+import { aheadWords, circularVelocity, dayWords, farWords, listed, addedWords, frameDistance, impactWords, massFactor, massOf, massSlider, massTheory, massWords, type Meeting, radiusWords, rateWords, clockChipWords, sinceWords, sameDensity, sizeFactor, sizeSlider, sizeTimesWords, soonestContact, spanWords, clockSpeedWords, starMassWords, the, timesWords, viewFrame, whenWords } from './Powers';
 import { type PowerPlace, powersFor, type PowerTable } from './powersFor';
 import { Gesture, History } from './History';
 import { type ChangeKind, Glide, planChange, type RateState, sample, type Sampled, Watch, type WatchFrame } from './Watch';
@@ -89,7 +89,7 @@ import { type PlanetNow, type Sunlit, temperatureOf, type Worked, workedOut } fr
 import { count, LoadProgress } from './Loading';
 import { Input } from './Input';
 import { canvasRatio, leanDevice, touchFirst } from '../core/device';
-import { QUALITY } from '../render/Quality';
+import { MOVING_FPS, PHONE_FPS, QUALITY } from '../render/Quality';
 import { describe, distanceText, distanceTo, HOLES, moonWords, objectsOf, pictureOf, starTint, type Category, type Destination, type Picture } from './destinations';
 import { Systems, wellStudied } from './Systems';
 import { VRSupport } from './VR';
@@ -1688,11 +1688,39 @@ export class App {
       : isWorldKind(kind)
         ? newWorld(kind, to, eye, this.made.filter((m) => (m.meta.madeAs as BodyJson['madeAs'])?.kind === kind).length, id, seed, this.lookOf(kind, seed))
         : newMoon(to, eye, sun ? to.pos.distanceTo(sun.pos) : Infinity, this.made.filter((m) => this.system.homeOf(m) === to).length, id);
-    const where = to.kind === 'star' ? `${farWords(plan.orbit)} from ${the(to.name)}` : `${plainDistance(plan.orbit - to.radius)} up`;
+    // (where the explorer is looking, the camera staying where it is: the plan's place, between what it is given to and the eye,
+    // if that is in sight; else beside what it was given to if that is, else in front of the eye, on a circle round whatever holds
+    // sway there. The owner, 29 Nov 2026, of Create: "half the time when I click it, it forces me to some place": the camera
+    // came out to frame a world made out of sight)
+    const free = this.hud.freeArea();
+    const seen = (rel: Vector3) => { const p = this.project(rel); return !!p && p.x >= free.left && p.x <= free.right && p.y >= free.top && p.y <= free.bottom; };
+    const planAt = to.upos.sub(this.rig.upos, new Vector3()).add(new Vector3(...plan.pos));
+    let { pos, vel } = plan, about: Body = to, orbit = plan.orbit, periodDays = plan.periodDays;
+    if (!seen(planAt) && !(this.game.flight.on || this.walk.active || this.vr.active)) {
+      const gm = (plan.json.gm ?? 0) * 1e9;
+      // (a black hole no nearer what it is given to than a fifth beyond where it would tear it apart: placing it there is the
+      // explorer's to do, with time running)
+      const clear = kind === 'hole' && to.gm > 0 ? 1.2 * rocheLimit(to.radius, to.gm / G, gm / G) : 0;
+      const spot = this.spawnSpot(to, (plan.json.radii?.[0] ?? 1) * 1e3, free, seen, clear);
+      const sway = this.physics.swayAt(spot.toArray(), placeholder(gm)) ?? to;
+      const r = spot.clone().sub(sway.pos), d = r.length(), mu = sway.gm + gm;
+      // (the plan's own way round: its plane, turning the same way)
+      const turn = new Vector3(...plan.pos).cross(new Vector3(...plan.vel));
+      const normal = turn.lengthSq() > 0 ? turn.normalize() : new Vector3(0, 0, 1);
+      const v = new Vector3(...circularVelocity(r.toArray(), mu, normal.toArray())).add(sway.vel);
+      pos = spot.clone().sub(to.pos).toArray() as typeof pos;
+      vel = v.sub(to.vel).toArray() as typeof vel;
+      about = sway;
+      orbit = d;
+      periodDays = mu > 0 ? (2 * Math.PI * Math.sqrt(d ** 3 / mu)) / DAY : Infinity;
+    }
+    const where = about.kind === 'star' ? `${farWords(orbit)} from ${the(about.name)}` : `${plainDistance(Math.max(0, orbit - about.radius))} up${about === to ? '' : ` from ${the(about.name)}`}`;
     this.beginChange('add', to, true, `making ${plan.json.name}`);
     const wasOn = this.physics.on;
-    const made = this.physics.make(plan.json, to, plan.pos, plan.vel, this.clock.jdTdb,
-      addedWords(plan.json.name, where, plan.periodDays * DAY));
+    // (while it is put in place nothing is swallowed: time waits, LivePhysics.settle)
+    this.physics.frozen = !(this.game.flight.on || this.walk.active || this.vr.active) || this.clock.paused;
+    const made = this.physics.make(plan.json, to, pos, vel, this.clock.jdTdb,
+      addedWords(plan.json.name, where, periodDays * DAY));
     this.bodies.changed();
     this.select(made);
     this.tellNews(wasOn);
@@ -1700,12 +1728,30 @@ export class App {
     this.placement = { paused: this.clock.paused, base: plan.json.madeAs?.kg ?? made.gm / G, origin: choice, picked: false, turned: false, byHand: null, look: null };
     this.clock.paused = true;
     this.mover.place(made);
-    // (where a finger can find it: unless it is in sight already, the camera eases out until what it was given to and
-    // its orbit are clear of the card)
     this.updateHud();
-    const at = this.project(made.upos.sub(this.rig.upos, new Vector3())), free = this.hud.freeArea();
-    if (!at || at.x < free.left || at.x > free.right || at.y < free.top || at.y > free.bottom) this.frameOn(to, FRAME_MARGIN * plan.orbit);
     return made;
+  }
+
+  /**
+   * Where something just made goes when its plan's place is out of sight (m from the live system's centre): where the eye is
+   * looking. Beside what it is given to, at its distance, if that is in sight (a quarter of the clear part's width to the side
+   * the room is); else in front of the eye, a little to the side of the middle, where its radius (m) spans 18 CSS pixels.
+   */
+  private spawnSpot(to: Body, radius: number, free: { left: number; top: number; right: number; bottom: number }, seen: (rel: Vector3) => boolean, clear = 0): Vector3 {
+    const toRel = to.upos.sub(this.rig.upos, new Vector3()), fwd = this.rig.forward(new Vector3());
+    const cx = (free.left + free.right) / 2, cy = (free.top + free.bottom) / 2, width = free.right - free.left;
+    const p = seen(toRel) ? this.project(toRel) : null;
+    const x = p ? p.x + (p.x <= cx ? 1 : -1) * 0.25 * width : cx + 0.15 * width, y = p ? p.y : cy;
+    const ray = this.rig.ray(x, y);
+    const depth = p ? Math.max(toRel.dot(fwd), 2 * to.radius) : Math.max(radius, 1) / (18 * this.rig.pixelAngle);
+    let t = depth / Math.max(0.2, ray.dot(fwd));
+    // (no nearer what it is given to than `clear` (m): further out along the same line of sight)
+    const least = Math.max(clear, to.radius * 1.5);
+    const along = ray.dot(toRel), side2 = toRel.lengthSq() - along * along;
+    if (toRel.clone().sub(ray.clone().multiplyScalar(t)).length() < least && least * least > side2) t = Math.max(t, along + Math.sqrt(least * least - side2));
+    const off = ray.multiplyScalar(t);
+    const origin = this.physics.system.origin;
+    return (origin ? this.rig.upos.sub(origin, new Vector3()) : this.rig.upos.toVector3()).add(off);
   }
 
   /**
@@ -1734,9 +1780,12 @@ export class App {
    * and a second sun); anywhere else the Sun. The card opens at Add (or says why nothing can be added now).
    */
   create(): void {
-    let at: SpaceObject | null = this.rig.target;
-    while (at instanceof Body && !this.powersOf(at).add.works && at.parent) at = at.parent;
-    const to = at instanceof Body && this.powersOf(at).add.works ? at : this.system.sun;
+    // (what is chosen, else what the camera is at, else what holds sway where the camera is, else the Sun; nothing moves: what is
+    // made goes where the explorer is looking, App.add)
+    const can = (o: SpaceObject | null): o is Body => o instanceof Body && this.powersOf(o).add.works;
+    const origin = this.physics.system.origin, eye = origin ? this.rig.upos.sub(origin, new Vector3()) : this.rig.upos.toVector3();
+    const here = this.physics.swayAt(eye.toArray(), placeholder(0));
+    const to = can(this.selection) ? this.selection : can(this.rig.target) ? this.rig.target : can(here) ? here : this.system.sun;
     if (this.selection !== to) this.select(to);
     this.hud.openAdd(to.key);
   }
@@ -4151,7 +4200,11 @@ export class App {
     this.rig.braking = this.input.keys.has('KeyX');
     // free flight by touch (src/app/FreeFly.ts): the stick's push, or its end where the ship or walking has the controls
     this.free.update(dt);
-    // walking (src/app/Walk.ts) owns the camera while on foot; otherwise free flight
+    // walking (src/app/Walk.ts) owns the camera while on foot; otherwise free flight. (On foot and coming down to it, a phone keeps
+    // more frames a second, giving up sharpness sooner: render/Quality.ts MOVING_FPS)
+    this.renderer.phoneFps = this.walk.active ? MOVING_FPS : PHONE_FPS;
+    // (nothing a black hole of the explorer's would take in is taken while time stands still or a world is being made: LivePhysics.settle)
+    this.physics.frozen = this.clock.paused || !!this.placement;
     if (this.walk.update(dt)) { this.glide = null; /* on foot */ }
     else if (flight.on) {
       // the docking computer flies the rig; physics resumes after it
@@ -4644,4 +4697,11 @@ function madeHole(b: Body): boolean {
 /** A sun the explorer made: a star of the main sequence of its mass, its size, colour and light following it (src/app/WhatIf.ts: madeSize). */
 function madeSun(b: Body): boolean {
   return (b.meta.madeAs as BodyJson['madeAs'])?.kind === 'sun';
+}
+
+/** A body of `gm` (m³/s²) that is nowhere yet, for asking what would hold sway over it at a place (LivePhysics.swayAt). */
+function placeholder(gm: number): Body {
+  const b = new Body(-1, '', 'planet');
+  b.gm = gm;
+  return b;
 }

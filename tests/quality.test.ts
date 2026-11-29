@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Governor, governorBudget, LOWEST_RATIO, PHONE_FPS, QUALITY, RENDER_SCALE, renderScale } from '../src/render/Quality';
+import { Governor, governorBudget, LOWEST_RATIO, MOVING_FPS, PHONE_FPS, QUALITY, RENDER_SCALE, renderScale } from '../src/render/Quality';
 
 /** run `n` frames of `dt` ms from time `t`; returns the end time */
 const run = (g: Governor, t: number, n: number, dt: number, budget = 1000 / 60): number => {
@@ -63,6 +63,18 @@ describe('quality governor', () => {
     expect(QUALITY.level).toBe(1);
     v = run(k, v, 2, 35);                  // (a late pair right after does not step back down)
     expect(QUALITY.level).toBe(1);
+    QUALITY.level = 0;
+  });
+
+  it('on foot, a phone keeps 50 frames a second (on a 60 Hz screen, its own budget): 40 there gives some sharpness up, where it would keep it looking at a world', () => {
+    const budget = governorBudget(1000 / 60, true, MOVING_FPS);
+    expect(budget).toBe(1000 / 60);
+    expect(governorBudget(1000 / 90, true, MOVING_FPS) * 1.3).toBeCloseTo(1000 / MOVING_FPS, 9);
+    expect(governorBudget(1000 / 60, false, MOVING_FPS)).toBe(1000 / 60);
+    QUALITY.level = 0;
+    const g = new Governor(true);
+    run(g, 0, 120, 25, budget);             // 40 fps on foot: late, one level down
+    expect(QUALITY.level).toBeGreaterThan(0);
     QUALITY.level = 0;
   });
 

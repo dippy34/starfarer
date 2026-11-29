@@ -7,7 +7,7 @@ import { BLOOM, BLOOM_LEVELS } from './shaders/bloom';
 import { installToneMapping, TONE_GLSL } from './shaders/tone';
 import { HITCH } from '../core/hitch';
 import { PERF } from '../perf/Perf';
-import { Governor, governorBudget, QUALITY, renderScale, XR_VOLUME_FACTOR } from './Quality';
+import { Governor, governorBudget, PHONE_FPS, QUALITY, renderScale, XR_VOLUME_FACTOR } from './Quality';
 import { OUTPUT_FRAGMENT } from './shaders/xr';
 import { touchFirst } from '../core/device';
 
@@ -161,6 +161,8 @@ ${OUTPUT_FRAGMENT}
   readonly governor = new Governor(Governor.wanted());
   /** a phone or a tablet: its governor gives up sharpness only below PHONE_FPS (Quality.ts) */
   private readonly phone = touchFirst();
+  /** the frame rate a phone keeps before giving up sharpness (Quality.ts: PHONE_FPS; MOVING_FPS on foot, App sets it) */
+  phoneFps = PHONE_FPS;
 
   /** dolly carrying the camera (and VR controllers); its orientation is the explorer's orientation */
   readonly rig = new Group();
@@ -521,7 +523,7 @@ ${OUTPUT_FRAGMENT}
     // adaptive quality: budget 60 Hz on a desktop, the session's rate in a headset; a phone gives up sharpness only below PHONE_FPS
     const display = this.presenting ? 1000 / ((gl.xr.getSession() as (XRSession & { frameRate?: number }) | null)?.frameRate || 72) : 1000 / 60;
     HITCH.budgetMs = display;
-    if (this.governor.update(performance.now(), governorBudget(display, this.phone && !this.presenting), PERF.cpuMs[PERF.head], PERF.gpuMs[PERF.head])) this.applyQuality();
+    if (this.governor.update(performance.now(), governorBudget(display, this.phone && !this.presenting, this.phoneFps), PERF.cpuMs[PERF.head], PERF.gpuMs[PERF.head])) this.applyQuality();
     // (the headset's frame has no bloom pass)
     BLOOM.uBloom.value = this.presenting || !this.bloomTargets.length ? 0 : this.bloomStrength;
     if (this.presenting) {

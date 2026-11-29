@@ -555,9 +555,10 @@ void main() {
     light = max(mix(mu0, muC, cloud), 0.0);
   }
   light *= dayside * cloudShadow * grainShadow;
-  // shadows of the relief: sharp where the mesh is fine, softened where the shadow's edge would
-  // otherwise step from one coarse triangle to the next (far hills)
-  if (uTerrain > 0.5) light *= mix(1.0, clamp(0.5 + vSun / max(1.0, 1.5 * sunW), 0.0, 1.0), uHScale);
+  // shadows of the relief: soft at the edge, over a few pixels where the clearance changes quickly from one of them to the next.
+  // (The clearance is worked out at the vertices and runs straight across each triangle, so on a tile coarse for its distance a
+  // hard edge zigzagged from one triangle to the next, a black sawtooth across a crater's floor: the owner, 29 Nov 2026, walking)
+  if (uTerrain > 0.5) light *= mix(1.0, smoothstep(0.0, 1.0, 0.5 + vSun / max(1.0, 4.0 * sunW)), uHScale);
   // shadows of the rocks, and the darker ground around their bases (render/Rocks.ts)
   float rockAO = 0.0;
 #ifdef TERRAIN
@@ -610,6 +611,10 @@ void main() {
     radiance += albedo * uSunColor * (uSunIrr / 3.14159265) * sky * (0.55 + 0.45 * dot(nP, nW)) * (1.0 - 0.6 * rockAO);
   }
   radiance *= 1.0 - 0.4 * rockAO;
+  // light thrown back up by the sunlit ground round it, on a world with no air the one light in a shadow: some 6 % of what
+  // the open ground takes (an albedo of about 0.12, half the sky's worth of ground seen). The shadows of the Apollo photographs
+  // are dark, not black: their stones and footprints there to see. (It was black: a crater's shadow a hole in the picture)
+  if (uTerrain > 0.5 && uAtmo < 0.5) radiance += albedo * sunL * (0.06 * max(mu0g, 0.0) * dayside * uHScale) * (1.0 - 0.6 * rockAO);
   // in a planet's shadow, sunlight refracted through its atmosphere (the Moon turns copper in an eclipse)
   if (eclRed > 0.0) radiance += albedo * sunL * eclRed * 0.004 * vec3(1.0, 0.32, 0.1) * max(mu0g, 0.0);
 

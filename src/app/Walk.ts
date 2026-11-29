@@ -67,9 +67,9 @@ export const DESCENT_END_PITCH = -0.1;
 /** the knees' give at the touchdown (m/s, into the dip spring) */
 const TOUCHDOWN_DIP = 1.6;
 
-/** Seconds the glide down takes from `clearance` metres over standing height: ~2.6 s from 20 m, ~5.6 s from 20 km, at most 8. */
+/** Seconds the glide down takes from `clearance` metres over standing height: ~2.5 s from 20 m, ~5 s from 20 km, at most 6. */
 export function descentSeconds(clearance: number): number {
-  return Math.min(8, Math.max(1.6, 1.4 + 0.42 * Math.log1p(Math.max(0, clearance) / DESCENT_SCALE)));
+  return Math.min(6, Math.max(1.6, 1.4 + 0.36 * Math.log1p(Math.max(0, clearance) / DESCENT_SCALE)));
 }
 
 /** Cubic Hermite from (0, a) to (1, b) with slopes ma and mb (per unit of t), at t in [0, 1]. */
@@ -1055,7 +1055,9 @@ export class Walk {
       } catch { /* drag to look instead */ }
     }
     const g = this.body.gravity;
-    this.say(`Walking on ${this.worldName()} · gravity ${g.toFixed(2)} m/s² (${(g / 9.80665).toFixed(2)} g)`);
+    // (said once, as a toast that goes: on a touch screen with how, there being no box of it over the view)
+    const how = this.app.input.touch ? '. The stick walks and turns, a finger looks around' : '';
+    if (!wet) this.say(`On ${this.worldName()}, ${gravityWords(g)}${how}`);
     this.place(0);
   }
 
@@ -1497,7 +1499,9 @@ export class Walk {
     this.status = `${doing} · gravity ${g.toFixed(2)} m/s² · ${motion}`;
     if (!this.hudEl) return;
     const vr = this.app.vr.active;
-    this.hudEl.style.display = this.state === 'walk' && !vr && !this.app.photoMode ? 'block' : 'none';
+    // (on a touch screen no box over the view: the chip at the top says where, the pad is the controls, and the words on arriving
+    // say how. The owner, 29 Nov 2026, of walking: "it's horrible"; the box was two lines of figures over the sky the whole time)
+    this.hudEl.style.display = this.state === 'walk' && !vr && !this.app.photoMode && !this.app.input.touch ? 'block' : 'none';
     if (this.padEl) {
       this.padEl.hidden = !(this.state === 'walk' && !vr && !this.app.photoMode);
       // (swimming: Dive and Up; on land: Jump)
@@ -1733,4 +1737,14 @@ export class GroundMarks {
     this.prints.instanceMatrix.needsUpdate = true;
     this.printA.needsUpdate = true;
   }
+}
+
+/** A world's gravity in plain words, from its pull at the surface (m/s²): "a sixth of the Earth's gravity", "the Earth's gravity", "2.5 times the Earth's". */
+export function gravityWords(g: number): string {
+  const k = g / 9.80665;
+  if (k > 0.93 && k < 1.07) return "the Earth's gravity";
+  if (k >= 1.07) return `${k.toFixed(1)} times the Earth's gravity`;
+  const parts: [number, string][] = [[1 / 2, 'half'], [1 / 3, 'a third'], [1 / 4, 'a quarter'], [1 / 5, 'a fifth'], [1 / 6, 'a sixth'], [1 / 8, 'an eighth'], [1 / 10, 'a tenth'], [1 / 20, 'a twentieth'], [1 / 50, 'a fiftieth'], [1 / 100, 'a hundredth']];
+  for (const [f, w] of parts) if (Math.abs(k / f - 1) < 0.12) return `${w} of the Earth's gravity`;
+  return k >= 0.1 ? `${Math.round(k * 100)} % of the Earth's gravity` : `${(k * 100).toPrecision(2)} % of the Earth's gravity`;
 }
