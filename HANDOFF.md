@@ -1782,7 +1782,11 @@ its system), made (on a phone, where the plan's place is out of sight, the world
 
 0. (29 Nov 2026; the owner's fix list is the order) Waiting on the owner: the "release" (the owner's
    word for: copy the developers' site to the testers'), and what they make of the big round and of the evening's
-   three ("The big round" and "Round, unsquashed, and landing like a person" above; the way back is there). To confirm
+   three ("The big round" and "Round, unsquashed, and landing like a person" above; the way back is there), and of
+   "Anything, anywhere, and walking cleaned up" (Create anywhere, round other stars too; landing and walking). Small,
+   seen in the walking checks: a crater wall facing away from a low Sun ends in a hard, stepped edge (the airless ground's
+   light, Lommel-Seeliger, drops to nothing at the relief's terminator within a pixel at a grazing look: soften it over the
+   Sun's half-degree disc or a pixel, whichever is more, `shaders/body.ts`; then the terrain and walk suites). To confirm
    on the owner's iPhone: the ship's first boarding no longer stands still
    (`Renderer.primeDraw`, `docs/notes/phone-speed.md`), and the keyboard of search no longer squashes the view. Then: the sandbox's next steps (size set by hand,
    an empty universe: `docs/notes/ideas.md`); a sea floor where the sea is shallow (the landing terrain draws
