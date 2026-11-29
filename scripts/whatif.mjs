@@ -97,7 +97,8 @@ for (const kind of ['phone', 'desk']) {
   // (where the eye is as Add is tapped: the new moon starts between it and the Earth, in sight: the camera does not move)
   const before = await page.evaluate(() => {
     const a = window.app, earth = a.findByName('Earth');
-    window.__camAt = a.rig.upos.clone();
+    // (from the Earth: the camera rides with it, and time may run)
+    window.__camRel = a.rig.upos.sub(earth.upos, new (a.rig.ray(0, 0).constructor)());
     return { bodies: a.system.bodies.length, moons: earth.children.length, live: a.physics.on, eye: a.rig.upos.sub(earth.upos, new (a.rig.ray(0, 0).constructor)()).toArray() };
   });
   await press(page, '#hud .card [data-act="add-moon"]');
@@ -115,7 +116,7 @@ for (const kind of ['phone', 'desk']) {
       speed: m.vel.clone().sub(earth.vel).length(), circular: Math.sqrt((earth.gm + m.gm) / rel.length()),
       px: v?.pixelRadius ?? 0, resolved: !!v?.resolved, at: p, size: [innerWidth, innerHeight], radius: m.radius / earth.radius,
       inside: (() => { const f = a.hud.freeArea(); return !!p && p.x > f.left && p.x < f.right && p.y > f.top && p.y < f.bottom; })(),
-      camMoved: a.rig.upos.sub(window.__camAt, new V()).length(),
+      camMoved: a.rig.upos.sub(earth.upos, new V()).sub(window.__camRel).length(),
     };
   }, before.eye);
   c = await card(page);
@@ -125,7 +126,7 @@ for (const kind of ['phone', 'desk']) {
   check(on('it says what was made'), /new moon is new: [\d,.]+( million)? km up, once round in [\d.,]+ (hours|days)\./.test(c.toast), c.toast);
   // (between the Earth and the eye where that is in the clear part of the view; else beside the Earth, where the eye looks: the
   // camera is not moved to show it, since 29 Nov 2026. Either way on a circle round the Earth, no nearer than its plan's 2 radii)
-  check(on('it is in sight, by the Earth, on a circular orbit round it, and the camera has not moved'),
+  check(on('it is in sight, by the Earth, on a circular orbit round it, and the camera has not moved from where it was by the Earth'),
     made.at && made.inside && made.orbit >= 1.5 && made.orbit <= made.eye && Math.abs(made.speed / made.circular - 1) < 1e-3 && made.camMoved < 1e-3,
     `${made.orbit.toFixed(2)} radii out (the eye at ${made.eye.toFixed(2)}), ${(Math.acos(Math.min(1, made.towardsEye)) * 57.3).toFixed(1)} deg from the eye's direction, ${(made.speed / 1000).toFixed(3)} km/s (circular: ${(made.circular / 1000).toFixed(3)}); on the screen at ${made.at ? `${made.at.x.toFixed(0)}, ${made.at.y.toFixed(0)}` : 'nowhere'}, the camera moved ${made.camMoved} m`);
   check(on('it is drawn, in the frame'), made.resolved && made.px > 4 && !!made.at && made.at.x > 0 && made.at.x < made.size[0] && made.at.y > 0 && made.at.y < made.size[1],
