@@ -1765,6 +1765,13 @@ home is nothing (`NOTHING`, 0, NAIF's barycentre, no body; a moon from nothing i
 plane a drag would move it in, on a circle round what holds sway there (a tap on a world still chooses that world); the help
 says "Tap or drag it where you want it". A drag or a tap leaves it going round something at least as heavy as itself
 (`Mover.put`, `swayAt`'s `heavy`).
+*Seeing what you make (`Hud.makingArea`, styles.css `.card.making`):* while a world is put in place the card's panel scrolls,
+Done, how to put it and its mass slider first (the rest had been cut off at the card's foot, the help among it). On a phone
+held upright the card keeps to the lower 42% of the view and the five powers step aside (it is being moved; its mass is in
+the panel), so the sky over it is clear to see it in and to tap: the card had taken the lower 60%, the strip over it was too
+small to count (`freeArea` gives the whole view then), and what was made was made behind the card (the owner's iPhone in
+Safari, 390 x 664 points). `Hud.makingArea` measures the clear part with the card laid out for making, before anything is
+made; `App.add` and `App.addFromNothing` put what is made there.
 *Walking (`Walk.ts`, `render/Quality.ts`, `shaders/body.ts`):* on foot (and coming down) a phone keeps 50 frames a second
 (`MOVING_FPS`; elsewhere 30), giving up sharpness sooner: a view that turns under a finger judders at 30. No box of words over
 the view on a touch screen (the chip at the top says where; on arriving a toast: "On the Moon, a sixth of the Earth's gravity.

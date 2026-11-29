@@ -1718,7 +1718,9 @@ export class App {
     // if that is in sight; else beside what it was given to if that is, else in front of the eye, on a circle round whatever holds
     // sway there. The owner, 29 Nov 2026, of Create: "half the time when I click it, it forces me to some place": the camera
     // came out to frame a world made out of sight)
-    const free = this.hud.freeArea();
+    // (the clear part as it will be while it is put in place: on a phone the card for making it keeps to the lower part of the
+    // view, and what is made goes over it, Hud.makingArea; in the ship, on foot or in the headset it is not put in place)
+    const free = this.game.flight.on || this.walk.active || this.vr.active ? this.hud.freeArea() : this.hud.makingArea();
     const seen = (rel: Vector3) => { const p = this.project(rel); return !!p && p.x >= free.left && p.x <= free.right && p.y >= free.top && p.y <= free.bottom; };
     const planAt = body.upos.sub(this.rig.upos, new Vector3()).add(new Vector3(...plan.pos));
     let { pos, vel } = plan, about: Body = body, orbit = plan.orbit, periodDays = plan.periodDays;
@@ -1898,7 +1900,8 @@ export class App {
       : like ? newTwin(like, this.bodies.textureKey(like), nothing, eye, this.made.filter((m) => m.twinOf === like).length, id)
         : newWorld(kind as WorldKind, nothing, eye, this.made.filter((m) => (m.meta.madeAs as BodyJson['madeAs'])?.kind === kind).length, id, seed, this.lookOf(kind as WorldKind, seed));
     const json: BodyJson = { ...plan.json, parent: null };
-    const free = this.hud.freeArea(), ray = this.rig.ray((free.left + free.right) / 2 + 0.15 * (free.right - free.left), (free.top + free.bottom) / 2);
+    // (in the clear part as it will be while it is put in place: over the card for making it, Hud.makingArea)
+    const free = this.hud.makingArea(), ray = this.rig.ray((free.left + free.right) / 2 + 0.15 * (free.right - free.left), (free.top + free.bottom) / 2);
     const radius = (json.radii?.[0] ?? 1) * 1e3, t = Math.max(radius, 1) / (18 * this.rig.pixelAngle) / Math.max(0.2, ray.dot(this.rig.forward(new Vector3())));
     const spot = this.rig.upos.toVector3().add(ray.multiplyScalar(t));
     this.madeWhere = 'view';

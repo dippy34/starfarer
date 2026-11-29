@@ -949,6 +949,9 @@ for (const kind of kinds) {
         && Math.abs(made.speed - 1) < 1e-6 && made.e < 1e-6 && said,
       `${made.where}: ${made.au.toFixed(3)} AU out (${made.far.toFixed(6)} of the eye's distance), ${(Math.asin(made.tilt) * 57.3).toFixed(2)} deg from the Earth's plane, ${made.speed.toFixed(6)} of the circular speed, ${made.seen ? 'in sight' : 'out of sight'}; "${first.toast.split('\n').pop()}"`);
     check(on('it can be changed like any world: its card has Mass, Size, Move, Add and Remove'), made.powers === 'Mass,Size,Move,Add,Remove', made.powers);
+    // (on a phone the five step aside while a world is put in place, so that the sky over the card is clear: Done first there.
+    // Since 29 Nov 2026, styles.css .card.making)
+    if (kind === 'phone') await press(page, '#hud .card .place-done');
     await press(page, '#hud .card [data-power="mass"]');
     await frames(page, 2);
     const mass = await text(page, '#hud [data-panel="mass"] .power-read b');
@@ -1863,14 +1866,24 @@ for (const kind of kinds) {
         read: panel.querySelector('b').textContent, what: panel.querySelector('small').textContent, panel: !panel.hidden && !panel.closest('[hidden]'), done: done.height, slider: panel.querySelector('.slider').getBoundingClientRect().height,
         hint: document.querySelector('#hud .hint-place').textContent, seg: !document.querySelector('#hud .card .seg').hidden, ratio: m.radius / 6.371e6, earths: m.gm / 6.6743e-11 / 5.9722e24,
         e: a.physics.orbit(m)?.e ?? -1, d: m.pos.distanceTo(sun.pos), jd: a.clock.jdTdb, history: !document.querySelector('#hud .live-undo').hidden,
+        // (the card, and whether Done, how to put it and the mass slider are in sight on it, not scrolled out of it or cut off)
+        card: (() => { const r = document.querySelector('#hud .card').getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; })(),
+        shown: ['.place-done', '.hint-place', '.placing > .slider'].map((s) => {
+          const r = document.querySelector(`#hud .card ${s}`).getBoundingClientRect(), c = document.querySelector('#hud .card').getBoundingClientRect();
+          return r.height > 0 && r.top >= c.top - 0.5 && r.bottom <= c.bottom + 0.5 && r.bottom <= innerHeight;
+        }),
       };
     });
     const p0 = await placing();
     const inRect = (p, r) => !!p && p.x > r.left && p.x < r.right && p.y > r.top && p.y < r.bottom;
-    check(on('a planet is made and waits to be put in place: time waits; the card has its mass, Done and a slider, and says how; the new world is in sight, clear of the card'),
-      p0.name === 'New rocky world' && p0.placing && p0.paused && inRect(p0.at, p0.free) && p0.panel && p0.read === '1 Earth' && p0.what === "A rocky world, the Earth's size" && p0.done >= 44 && p0.slider >= 44 && !p0.seg
+    // (clear of the card: the clear part of the view is beside or over it, not the whole view: on a phone the card for making a
+    // world took the lower 60% and the clear strip over it was too small to count, so the world was made behind the card; since
+    // 29 Nov 2026 the card keeps to the lower 42%, the world is made over it, styles.css .card.making)
+    const apart = (f, c) => f.bottom <= c.top + 0.5 || f.top >= c.bottom - 0.5 || f.right <= c.left + 0.5 || f.left >= c.right - 0.5;
+    check(on('a planet is made and waits to be put in place: time waits; the card has its mass, Done and a slider, and says how, all in sight on it; the new world is in sight, clear of the card'),
+      p0.name === 'New rocky world' && p0.placing && p0.paused && inRect(p0.at, p0.free) && apart(p0.free, p0.card) && p0.shown.every(Boolean) && p0.panel && p0.read === '1 Earth' && p0.what === "A rocky world, the Earth's size" && p0.done >= 44 && p0.slider >= 44 && !p0.seg
         && p0.hint === 'Tap or drag it where you want it, or flick it to throw it. Time waits until Done.',
-      `at (${p0.at?.x.toFixed(0)}, ${p0.at?.y.toFixed(0)}) in ${p0.free.left.toFixed(0)}-${p0.free.right.toFixed(0)} x ${p0.free.top.toFixed(0)}-${p0.free.bottom.toFixed(0)}; "${p0.read}", "${p0.what}"`);
+      `at (${p0.at?.x.toFixed(0)}, ${p0.at?.y.toFixed(0)}) in ${p0.free.left.toFixed(0)}-${p0.free.right.toFixed(0)} x ${p0.free.top.toFixed(0)}-${p0.free.bottom.toFixed(0)}, the card ${p0.card.left.toFixed(0)}-${p0.card.right.toFixed(0)} x ${p0.card.top.toFixed(0)}-${p0.card.bottom.toFixed(0)}; Done, how, slider in sight: ${p0.shown.join()}; "${p0.read}", "${p0.what}"`);
     await page.screenshot({ path: path.join(outDir, `live-${kind}-placing.png`) });
     // its mass: the knob to 5 Earths (the slider runs from a millionth of an Earth to 10,000, ten powers of ten: a pixel
     // of it is some 7 %), then typed exactly, 5
@@ -2444,6 +2457,9 @@ for (const kind of kinds) {
   if (want('empty')) {
     const step = async (name, fn) => { try { await fn(); } catch (e) { check(on(name), false, String(e).split('\n')[0]); } };
     const { ctx, page } = await open(kind, 'target=Earth&dist=6');
+    // (on a phone, as an iPhone 13 shows a page in Safari, its bars taking 180 of its 844 points: the least room the card for
+    // making a world has, where it hid the star being made, 29 Nov 2026)
+    if (kind === 'phone') { await page.setViewportSize({ width: 390, height: 664 }); await frames(page, 6); }
     await quiet(page);
     const emptyNow = () => page.evaluate(() => {
       const a = window.app, card = document.querySelector('#hud .card'), panel = card.querySelector('[data-panel="add"]');
@@ -2465,17 +2481,21 @@ for (const kind of kinds) {
         JSON.stringify(e));
     });
     // a star made from nothing, where the eye looks, at rest: the one sun there is
-    await step('A star made from nothing: in sight, at rest, the one sun, put in place as anything made is', async () => {
+    await step('A star made from nothing: in sight, clear of the card, at rest, the one sun, put in place as anything made is; Done, how and its mass slider in sight on the card', async () => {
       await press(page, '#hud .card [data-act="add-star"]');
       await page.waitForFunction(() => window.app.mover.placing, null, { timeout: 30000 });
       await frames(page, 4);
       const st = await page.evaluate(() => {
         const a = window.app, m = a.selection, V = m.pos.constructor, f = a.hud.freeArea(), p = a.project(m.upos.sub(a.rig.upos, new V()));
+        const c = document.querySelector('#hud .card').getBoundingClientRect();
         return { name: m.name, kind: m.kind, home: a.system.homeOf(m)?.name ?? null, suns: a.system.suns.map((s) => s.name), speed: m.vel.length(), simulated: a.physics.simulated(m),
-          inside: !!p && p.x > f.left && p.x < f.right && p.y > f.top && p.y < f.bottom, placing: a.mover.placing && a.mover.body === m, toast: document.querySelector('#hud .hud-toast').textContent };
+          inside: !!p && p.x > f.left && p.x < f.right && p.y > f.top && p.y < f.bottom, placing: a.mover.placing && a.mover.body === m, toast: document.querySelector('#hud .hud-toast').textContent,
+          // (the clear part it is in is clear of the card, not the whole view; Done, how to put it and its mass slider are in sight on the card)
+          apart: f.bottom <= c.top + 0.5 || f.top >= c.bottom - 0.5 || f.right <= c.left + 0.5 || f.left >= c.right - 0.5,
+          shown: ['.place-done', '.hint-place', '.placing > .slider'].every((s) => { const r = document.querySelector(`#hud .card ${s}`).getBoundingClientRect(); return r.height > 0 && r.top >= c.top - 0.5 && r.bottom <= c.bottom + 0.5 && r.bottom <= innerHeight; }) };
       });
-      check(on('A star made from nothing: in sight, at rest, the one sun, put in place as anything made is'),
-        st.kind === 'star' && st.home === null && st.suns.join() === st.name && st.speed < 1e-6 && st.simulated && st.inside && st.placing && /is new: made from nothing, at rest\./.test(st.toast), JSON.stringify(st));
+      check(on('A star made from nothing: in sight, clear of the card, at rest, the one sun, put in place as anything made is; Done, how and its mass slider in sight on the card'),
+        st.kind === 'star' && st.home === null && st.suns.join() === st.name && st.speed < 1e-6 && st.simulated && st.inside && st.apart && st.shown && st.placing && /is new: made from nothing, at rest\./.test(st.toast), JSON.stringify(st));
       await press(page, '#hud .card .place-done');
       await frames(page, 2);
     });

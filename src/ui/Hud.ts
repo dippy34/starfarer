@@ -896,6 +896,29 @@ export class Hud {
     return free.right - free.left > 120 && free.bottom - free.top > 120 ? free : { left: 0, top: 0, right: W, bottom: H };
   }
 
+  /**
+   * The clear part of the view as it will be while a world is made (freeArea, the card laid out for making one: on a phone held
+   * upright it keeps to the lower part of the view, styles.css .card.making), for where to put what is about to be made, before
+   * it is made. The card is laid out so for the measure and put back as it was at once; nothing is drawn in between. (Another
+   * sheet open beside it is left as it is: the part measured is then no larger than it will be.)
+   */
+  makingArea(): { left: number; top: number; right: number; bottom: number } {
+    const card = this.$('.sheet.card'), add = card.querySelector<HTMLElement>('[data-panel="add"]')!, move = card.querySelector<HTMLElement>('[data-panel="move"]')!;
+    const place = move.querySelector<HTMLElement>('.placing')!, classes = card.className, hidden = [add.hidden, move.hidden, place.hidden];
+    // (a card not on the screen yet is measured without its coming in: its animation would move it while it plays)
+    const shown = card.classList.contains('on');
+    if (!shown) card.style.animation = 'none';
+    card.classList.add('on', 'open', 'making');
+    add.hidden = true;
+    move.hidden = false;
+    place.hidden = false;
+    const area = this.freeArea();
+    card.className = classes;
+    [add.hidden, move.hidden, place.hidden] = hidden;
+    if (!shown) card.style.animation = '';
+    return area;
+  }
+
   /** The part of the view the interface leaves clear as it stands now, however little it is (freeArea, but never the whole view instead). */
   private freeBox(): { left: number; top: number; right: number; bottom: number } {
     const W = window.innerWidth, H = window.innerHeight, MARGIN = 8;
