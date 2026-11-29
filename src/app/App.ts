@@ -70,7 +70,7 @@ import { orbitDrift, sunHeight, sunriseIn } from './Daylight';
 import { TrafficShip } from '../game/Traffic';
 import { Station } from '../game/Station';
 import { adapt, diskLimit, diskMiddle, diskSeen, hidden, meterFrame, middleLimit, released, seen, settleOn, TAU_STARS, type Frame } from './Exposure';
-import { amountWords, type Choice, canAdd, isCopyKind, rocheLimit, isWorldKind, type Kind, MADE_FIRST_ID, MADE_MASS, madeAbsMag, madeAgain, type MadeLook, madeMassAt, madeSize, madeSlider, madeWords, massUnit, newHole, newMoon, newSeed, newTwin, newWorld, STAR_FROM, SUN_ZONES, takeMass, takeRadius, TWIN_OF, typeFor, WORLD_BASE, WORLD_NAME, type WorldKind, zonesOf } from './WhatIf';
+import { amountWords, type Choice, canAdd, isCopyKind, rocheLimit, isWorldKind, type Kind, MADE_FIRST_ID, MADE_MASS, madeAbsMag, madeAgain, type MadeLook, madeMassAt, madeSize, madeSlider, madeWords, massUnit, moonNearest, newHole, newMoon, newSeed, newTwin, newWorld, STAR_FROM, SUN_ZONES, takeMass, takeRadius, TWIN_OF, typeFor, WORLD_BASE, WORLD_NAME, type WorldKind, zonesOf } from './WhatIf';
 import { AHEAD_MOST, Foresight } from './Foresight';
 import { SlowMotion, ZONE } from './Impacts';
 import { type Hit, type LiveCheckpoint, LivePhysics, PLANETARY_LEFT_OUT, weighty } from './LivePhysics';
@@ -1720,9 +1720,11 @@ export class App {
       const gm = (plan.json.gm ?? 0) * 1e9;
       // (a black hole no nearer what it is given to than a fifth beyond where it would tear it apart: placing it there is the
       // explorer's to do, with time running. Round a star, nothing nearer than its plan would put it: a world the nearest
-      // planet's distance, a sun or a black hole the nearest sun's, src/app/WhatIf.ts zones; a second sun went 0.06 AU from it)
+      // planet's distance, a sun or a black hole the nearest sun's, src/app/WhatIf.ts zones; a second sun went 0.06 AU from it.
+      // A moon no nearer than its plan's (moonNearest): one went 1.5 of the Earth's radii out)
       const roche = kind === 'hole' && body.gm > 0 ? 1.2 * rocheLimit(body.radius, body.gm / G, gm / G) : 0;
-      const zone = body.kind === 'star' ? (kind === 'hole' || plan.json.type === 'star' ? zones.nearestSun : zones.nearestPlanet) : 0;
+      const zone = kind === 'moon' ? moonNearest(body, !!plan.json.madeAs?.icy)
+        : body.kind === 'star' ? (kind === 'hole' || plan.json.type === 'star' ? zones.nearestSun : zones.nearestPlanet) : 0;
       const clear = Math.max(roche, zone);
       // (the plan's own way round: its plane, turning the same way)
       const turn = new Vector3(...plan.pos).cross(new Vector3(...plan.vel));

@@ -116,15 +116,19 @@ export function canAdd(b: Body, made: number): Choice[] {
  * inside the Roche limit where it would be pulled apart; and the period that Kepler's third law
  * gives it there. `count`: how many moons have been made for this planet before; `id`: its number.
  */
+/** The nearest a moon is made to `parent` (m): three of its radii, and a tenth beyond the Roche limit of a moon of ice or of rock there. */
+export function moonNearest(parent: Body, icy: boolean): number {
+  const R = parent.radius, parentRho = parent.gm / G / ((4 / 3) * Math.PI * R ** 3);
+  return Math.max(3 * R, 1.1 * 2.44 * R * Math.cbrt(parentRho / (icy ? ICE : ROCK)));
+}
+
 export function newMoon(parent: Body, eye: ArrayLike<number>, sunDistance: number, count: number, id: number, zones: Zones = SUN_ZONES): Plan {
   const R = parent.radius;
   const radius = Math.min(1.8e6, Math.max(60e3, 0.12 * R));
   const icy = sunDistance > zones.frost;
   const rho = icy ? ICE : ROCK;
   const gm = G * rho * (4 / 3) * Math.PI * radius ** 3;
-  const parentRho = parent.gm / G / ((4 / 3) * Math.PI * R ** 3);
-  const roche = 2.44 * R * Math.cbrt(parentRho / rho);
-  const orbit = Math.min(60 * R, Math.max(3 * R, 1.1 * roche, TOWARDS_EYE * Math.hypot(eye[0], eye[1], eye[2])));
+  const orbit = Math.min(60 * R, Math.max(moonNearest(parent, icy), TOWARDS_EYE * Math.hypot(eye[0], eye[1], eye[2])));
   // (the way it turns: the pole of its rotation model is the northern one, whichever way it spins about it)
   const o = parent.orientation.elements, spin = parent.rotation && parent.rotation.pm[1] < 0 ? -1 : 1;
   return {
