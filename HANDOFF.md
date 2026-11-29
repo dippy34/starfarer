@@ -1735,8 +1735,10 @@ I want."
 moon or a black hole too; a moon by all but a star; it was a moon by a planet and the rest round a star only). Create (`App.create`)
 uses what is chosen, else what the camera is at, else what holds sway where the camera is (`LivePhysics.swayAt`), else the Sun.
 Nothing moves the camera: `App.add` keeps the plan's place where it is in the clear part of the view, else puts what is made where
-the eye looks (`spawnSpot`: beside what it is given to, at its distance, if that is in sight; else in front of the eye where it
-spans 18 px), on a circle round what holds sway there; a black hole starts no nearer what it is given to than 1.2 times the
+the eye looks (`spawnSpot`: beside what it is given to, at its distance, if that is in sight; else where the line of sight meets
+the plane its plan goes round in, or else passes nearest what it is given to, within three times the plan's distance of it; else
+in front of the eye where it spans 18 px: there the plane it is dragged in, through what it goes round, holds the eye, edge on),
+on a circle round what holds sway there; a black hole starts no nearer what it is given to than 1.2 times the
 Roche limit there. (It was `frameOn`: the camera eased out to frame a world made out of sight: the forced trip.) Nothing is
 swallowed while time stands still or a world is being made (`LivePhysics.frozen`, set by the app each frame): what is carried
 past a world is put where it is wanted first; and `settle` puts the bodies before swallowing, so that a hole that swallows the

@@ -1719,8 +1719,11 @@ export class App {
       this.madeWhere = 'view';
       const gm = (plan.json.gm ?? 0) * 1e9;
       // (a black hole no nearer what it is given to than a fifth beyond where it would tear it apart: placing it there is the
-      // explorer's to do, with time running)
-      const clear = kind === 'hole' && body.gm > 0 ? 1.2 * rocheLimit(body.radius, body.gm / G, gm / G) : 0;
+      // explorer's to do, with time running. Round a star, nothing nearer than its plan would put it: a world the nearest
+      // planet's distance, a sun or a black hole the nearest sun's, src/app/WhatIf.ts zones; a second sun went 0.06 AU from it)
+      const roche = kind === 'hole' && body.gm > 0 ? 1.2 * rocheLimit(body.radius, body.gm / G, gm / G) : 0;
+      const zone = body.kind === 'star' ? (kind === 'hole' || plan.json.type === 'star' ? zones.nearestSun : zones.nearestPlanet) : 0;
+      const clear = Math.max(roche, zone);
       // (the plan's own way round: its plane, turning the same way)
       const turn = new Vector3(...plan.pos).cross(new Vector3(...plan.vel));
       const normal = turn.lengthSq() > 0 ? turn.normalize() : new Vector3(0, 0, 1);
@@ -1759,8 +1762,8 @@ export class App {
    * Where something just made goes when its plan's place is out of sight (m from the live system's centre): where the eye is
    * looking. Beside what it is given to, at its distance, if that is in sight (a quarter of the clear part's width to the side
    * the room is); else, a little to the side of the middle of the clear part, where the line of sight meets the plane the plan
-   * goes round in (`plane`: its normal, through what it is given to), if that is within `plane.far` of it; else in front of the
-   * eye, where its radius (m) spans 18 CSS pixels. (In front of the eye, the plane it is then moved in, through what it goes
+   * goes round in (`plane`: its normal, through what it is given to), if that is within `plane.far` of it, or else where the line
+   * of sight passes nearest it, if that is; else in front of the eye, where its radius (m) spans 18 CSS pixels. (In front of the eye, the plane it is then moved in, through what it goes
    * round, holds the eye: seen edge on, a finger could not move it in it. The owner, 29 Nov 2026: "place it wherever I want")
    */
   private spawnSpot(to: Body, radius: number, free: { left: number; top: number; right: number; bottom: number }, seen: (rel: Vector3) => boolean, clear = 0, plane?: { normal: Vector3; far: number }): Vector3 {
@@ -1778,7 +1781,11 @@ export class App {
       // slant, and neither too near what it is given to nor too far from it)
       const slant = ray.dot(plane.normal), s = slant !== 0 ? toRel.dot(plane.normal) / slant : -1;
       const d = s > 0 ? ray.clone().multiplyScalar(s).sub(toRel).length() : -1;
+      const near = ray.dot(toRel), side = Math.sqrt(Math.max(0, toRel.lengthSq() - near * near));
       if (Math.abs(slant) > 0.05 && s > 0 && d >= least && d <= plane.far) t = s;
+      // (else the place on the line of sight nearest what it is given to, if that is near enough: beside it, at its distance,
+      // as when it is in sight. On a phone, the card open, the clear part is a strip over it, and the plane far off)
+      else if (near > 0 && side <= plane.far) t = near;
     }
     const along = ray.dot(toRel), side2 = toRel.lengthSq() - along * along;
     if (toRel.clone().sub(ray.clone().multiplyScalar(t)).length() < least && least * least > side2) t = Math.max(t, along + Math.sqrt(least * least - side2));

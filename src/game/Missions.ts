@@ -144,6 +144,8 @@ export class Missions {
     if (app.selection instanceof Galaxy && near(app.selection, 4)) here.push(app.selection);
     let changed = false;
     for (const o of here) {
+      // (what the explorer made is not discovered: they know it already)
+      if (o instanceof Body && o.meta.made) continue;
       if (!this.saved.log.some((e) => e.name === o.name)) {
         this.saved.log.unshift({ name: o.name, kind: o.kind, t: Date.now() });
         if (this.saved.log.length > 300) this.saved.log.pop();
