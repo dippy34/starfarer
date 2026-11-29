@@ -404,13 +404,13 @@ body { position: fixed; inset: 0; -webkit-tap-highlight-color: transparent; }
   #hud .card.making .card-powers { display: none; }
   .sheet.card.making { max-height: min(calc(var(--visible-height, 100vh) * 0.42), 400px); }
 }
-/* (a world being made: its panel scrolls in the card, Done, how to put it and its mass slider first; the rest was cut off at the
-   card's foot, how to put it among it) */
+/* (a world being made: its panel scrolls in the card, Done, how to put it, its mass slider and its look (with the picture of
+   it) first, its name and the numbers typed after; the rest was cut off at the card's foot, how to put it among it) */
 #hud .card.making [data-panel="move"]:not([hidden]) { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 #hud .card.making .placing:not([hidden]) { display: contents; }
 #hud .card.making .placing > .power-read { order: -3; }
 #hud .card.making [data-panel="move"] > .power-hint { order: -2; margin: 6px 0 2px; }
-#hud .card.making .placing > .slider { order: -1; flex: none; }
+#hud .card.making .placing > :is(.slider, .look-box) { order: -1; flex: none; }
 .facts { -webkit-mask-image: linear-gradient(#000 calc(100% - 22px), transparent); mask-image: linear-gradient(#000 calc(100% - 22px), transparent); padding-bottom: 18px; }
 /* More: the saved scenes, each a row with its delete beside it ("Delete?" once tapped) */
 .saves .save-row { display: flex; align-items: center; }
