@@ -330,10 +330,16 @@ if (which === 'all' || which === 'touch') {
     if (glide.length) first = { c0: glide[0].c, t: glide[0].t, T: glide[0].T };
     // the height it started from: where the glide's own clock started (its first frame came down one step already)
     const level = glide.filter((r) => r.c < 50);
-    const st = await page.evaluate(() => window.app.walk.debug());
-    check('t0: Land on the card at the Moon glides down to standing in one go: only ever down, at most 6 s, standing at the end',
-      landed && glide.length > 5 && up === 0 && !log.some((r) => r.state === 'off') && first.T <= 6 && st.state === 'walk' && Math.abs(st.eyeH - 1.7) < 0.15,
-      JSON.stringify({ states, frames: glide.length, up, first, eyeH: st.eyeH }));
+    const st = await page.evaluate(() => {
+      const a = window.app, w = a.walk, d = w.debug(), u = a.terrain.current?.material.uniforms;
+      const up = w.body.pos.clone().normalize().applyMatrix3(w.R).normalize();
+      return { ...d, sunEl: u?.uSunDir ? (Math.asin(Math.max(-1, Math.min(1, u.uSunDir.value.dot(up)))) * 180) / Math.PI : null };
+    });
+    // (and where a person would step down: the Sun up, the ground level, since 29 Nov 2026: Walk.landingSpot)
+    check('t0: Land on the card at the Moon glides down to standing in one go: only ever down, at most 6 s, standing at the end, in the sunlight on level ground',
+      landed && glide.length > 5 && up === 0 && !log.some((r) => r.state === 'off') && first.T <= 6 && st.state === 'walk' && Math.abs(st.eyeH - 1.7) < 0.15
+        && st.sunEl > 5 && st.slope < 15,
+      JSON.stringify({ states, frames: glide.length, up, first, eyeH: st.eyeH, sunEl: st.sunEl, slope: st.slope }));
     check('t0b: ...the view tilts up from the Moon below to the horizon ahead, level (within 12 degrees) for the last 50 m, a little under it at the end',
       glide.length > 5 && glide[0].pitch < -45 && level.length > 0 && level.every((r) => r.pitch > -12 && r.pitch < 3) && Math.abs(log[log.length - 1].pitch + 5.7) < 1.5,
       JSON.stringify({ start: glide[0]?.pitch, at50: level[0]?.pitch, end: log[log.length - 1].pitch }));
@@ -341,6 +347,26 @@ if (which === 'all' || which === 'touch') {
   await page.screenshot({ timeout: 400000, path: path.join(outDir, 't0-landed.png') });
   await page.evaluate(() => window.app.walk.exit(true));
   await f.frames(2);
+  // Land from over the night side, 1,000 km up: the glide goes round the Moon into the sunlight, and comes down there
+  {
+    await page.evaluate(() => { const a = window.app, m = a.findByName('Moon'); a.select(m); a.placeNear(m, m.radius * 1.6, 180, 10); });
+    await page.waitForFunction(() => window.app.terrain.owner?.name === 'Moon', null, { timeout: 180000 }).catch(() => undefined);
+    await f.frames(6);
+    const night = await page.evaluate(() => { const a = window.app, m = a.findByName('Moon'), sun = a.system.sun.upos.sub(m.upos).normalize(), up = a.rig.upos.sub(m.upos).normalize(); return (Math.asin(sun.dot(up)) * 180) / Math.PI; });
+    await page.evaluate(() => window.app.act('go'));
+    const down = await page.waitForFunction(() => window.app.walk.state === 'walk', null, { timeout: 900000 }).then(() => true).catch(() => false);
+    await f.frames(4);
+    const st2 = await page.evaluate(() => {
+      const a = window.app, w = a.walk, d = w.debug(), u = a.terrain.current?.material.uniforms;
+      const up = w.body.pos.clone().normalize().applyMatrix3(w.R).normalize();
+      return { ...d, sunEl: u?.uSunDir ? (Math.asin(Math.max(-1, Math.min(1, u.uSunDir.value.dot(up)))) * 180) / Math.PI : null };
+    });
+    check('t0c: Land from over the night side glides round the Moon into the sunlight and comes down there, on level ground',
+      night < -30 && down && st2.state === 'walk' && st2.sunEl > 5 && st2.slope < 15, JSON.stringify({ night, down, sunEl: st2.sunEl, slope: st2.slope }));
+    await page.screenshot({ timeout: 400000, path: path.join(outDir, 't0c-landed-from-night.png') });
+    await page.evaluate(() => window.app.walk.exit(true));
+    await f.frames(2);
+  }
   await goToSite(page, 'Apollo 17 landing site', 25);
   const offered = await page.waitForFunction(() => { const b = document.querySelector('.walk-fab'); return b && !b.hidden && b.getBoundingClientRect().width > 0; }, null, { timeout: 180000 }).then(() => true).catch(() => false);
   await f.tap(await at('.walk-fab'));

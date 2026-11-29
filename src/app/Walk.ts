@@ -766,6 +766,9 @@ export class Walk {
   };
   /** body-fixed direction of the place being landed at (walking at a landmark), or null: straight down */
   private descendTo: Vector3 | null = null;
+  /** the place being landed at was chosen here (landingSpot), not asked for (a landmark): looked at again, nearer, from low down */
+  private spotChosen = false;
+  private spotRefined = false;
   /** VR controller inputs for the next update */
   private vr = { x: 0, y: 0, run: false, turn: 0 };
   private hudEl: HTMLDivElement | null = null;
@@ -1087,6 +1090,63 @@ export class Walk {
     d.ground = this.ground(n);
     // what the view had that the glide's own does not (a roll, the aim on an upright phone's screen): eased out early on
     d.offset.copy(this.descentView(n, head, pitch0).invert().multiply(app.rig.quat)).normalize();
+    // where to come down: as a person would step down, on lit, level ground near here (a landmark asked for overrides it: update)
+    const spot = this.landingSpot(n, Math.min(30e3, Math.max(10, 0.5 * h)), h);
+    this.descendTo = spot;
+    this.spotChosen = !!spot;
+    this.spotRefined = false;
+  }
+
+  /**
+   * Where to come down near body-fixed unit direction `n`, as a person would step down: where the Sun is up, on level, dry
+   * ground. From the night side, first towards where the Sun stands some 25 degrees up (from `height` metres up no farther over
+   * the ground than four times that, and at most 120 degrees of arc: from high up the glide goes round the world into the
+   * sunlight, from a few metres up nowhere); then, of the ground within `reach` metres of that, the most level spot the
+   * Sun lights, not in water (unless there is nothing but water), the nearest of equals. Null: straight down will do. (The owner,
+   * 29 Nov 2026, of landing: "it's horrible"; it came down wherever was under the eye: a crater's wall to slide down, the dark.)
+   */
+  private landingSpot(n: Vector3, reach: number, height = 0): Vector3 | null {
+    const t = this.app.terrain as { isSea?: (n: Vector3) => boolean; sunClearance?: (n: Vector3) => number };
+    const u = this.app.terrain.current?.material.uniforms;
+    const sunW = u?.uSunDir?.value as Vector3 | undefined, irr = (u?.uSunIrr?.value as number | undefined) ?? 0;
+    if (!sunW || !(irr > 0)) return null;
+    const sun = sunW.clone().applyMatrix3(this.R.clone().transpose()).normalize();
+    const deg = Math.PI / 180;
+    const at = n.clone().normalize();
+    const el = Math.asin(Math.max(-1, Math.min(1, at.dot(sun))));
+    const R0 = Math.max(this.ground(at), 1);
+    if (el < 8 * deg) {
+      const axis = at.clone().cross(sun);
+      const most = Math.min(120 * deg, (4 * height) / R0);
+      if (axis.lengthSq() > 1e-12 && most > 0) at.applyAxisAngle(axis.normalize(), Math.min(25 * deg - el, most)).normalize();
+    }
+    const t1 = new Vector3(), t2 = new Vector3();
+    tangents(at, t1, t2);
+    const off = (p: Vector3, a: Vector3, m: number) => p.clone().multiplyScalar(R0).addScaledVector(a, m).normalize();
+    const step = Math.max(5, reach / 40);
+    const slopeAt = (p: Vector3) => {
+      const q1 = new Vector3(), q2 = new Vector3();
+      tangents(p, q1, q2);
+      const r0 = this.ground(p), a = this.ground(off(p, q1, step)) - r0, b = this.ground(off(p, q2, step)) - r0;
+      return Math.atan(Math.hypot(a, b) / step);
+    };
+    const wet = (p: Vector3) => !!t.isSea && t.isSea(p);
+    const lit = (p: Vector3) => p.dot(sun) > Math.sin(5 * deg) && (!t.sunClearance || t.sunClearance(p) > 0);
+    let best: Vector3 | null = null, bestScore = Infinity, anyDry = false;
+    const cands: Vector3[] = [at.clone()];
+    for (const k of [0.25, 0.5, 0.75, 1]) for (let i = 0; i < 8; i++) {
+      const ang = (i / 8) * 2 * Math.PI + k;
+      cands.push(off(at, t1.clone().multiplyScalar(Math.cos(ang)).addScaledVector(t2, Math.sin(ang)), k * reach));
+    }
+    const scored = cands.map((p) => ({ p, dry: !wet(p) }));
+    anyDry = scored.some((c) => c.dry);
+    for (const { p, dry } of scored) {
+      if (anyDry && !dry) continue;
+      const sl = slopeAt(p) / deg;
+      const score = Math.max(0, sl - 4) / 3 + (lit(p) ? 0 : 6) + (p.angleTo(at) * R0) / Math.max(reach, 1) * 0.5;
+      if (score < bestScore) { bestScore = score; best = p; }
+    }
+    return best && best.angleTo(n) * R0 > 1 ? best : null;
   }
 
   /** The glide's view (world axes) over body-fixed `n`, looking along body-fixed heading `head` pitched by `pitch` (rad, up +). */
@@ -1198,7 +1258,7 @@ export class Walk {
         const to = target instanceof Landmark && target.world === owner ? target.up().applyMatrix3(this.R.clone().transpose()).normalize() : below.dir;
         // (over the sea the descent ends floating in it: beginWalk)
         this.beginDescend(below.dist - below.ground);
-        if (target instanceof Landmark && target.world === owner) this.descendTo = to;
+        if (target instanceof Landmark && target.world === owner) { this.descendTo = to; this.spotChosen = false; }
         return false;
       }
       // the ground is still being built (or loaded): wait a little
@@ -1233,6 +1293,11 @@ export class Walk {
     const tau = d.t / d.plan.T;
     const c = d.plan.at(d.t);
     let n = this.camBF();
+    // (the place chosen from high up, looked at again from low down, where the ground is drawn finely: within 400 m of it)
+    if (this.spotChosen && !this.spotRefined && this.descendTo && d.c < 3000) {
+      this.spotRefined = true;
+      this.descendTo = this.landingSpot(this.descendTo, 400) ?? this.descendTo;
+    }
     if (this.descendTo) {
       // glide over to the place at the same pace as the height comes down
       const ang = n.angleTo(this.descendTo);
