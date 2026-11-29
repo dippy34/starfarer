@@ -503,6 +503,8 @@ export class Hud {
   private selectionKey: string | null = null;
   /** the selection whose facts were last shown */
   private factsKey: string | null = null;
+  /** the world being made whose panel is open (a new one opens it at its top: App.add) */
+  private placeKey: string | null = null;
   /** the card is opened (its powers, and Look at, Share and Info); its facts are under Info (`info`) */
   private details = false;
   /** the card's facts in plain words are unfolded (the Info button) */
@@ -1303,6 +1305,10 @@ export class Hud {
       for (const h of ['keep', 'circle', 'throw'] as const) movePanel.querySelector(`[data-act="move-${h}"]`)!.setAttribute('aria-pressed', String(how === h));
       const place = movePanel.querySelector<HTMLElement>('.placing')!;
       place.hidden = !sel.place;
+      // (a world just made opens the panel at its top, Done, how to put it and its mass first, wherever the panel was scrolled to
+      // for the last one: its mass slider was out of sight, scrolled past)
+      const placeKey = sel.place ? sel.key : null;
+      if (placeKey !== this.placeKey) { this.placeKey = placeKey; if (placeKey) movePanel.scrollTop = 0; }
       if (!sel.place) { this.sayName(''); this.sayMass(''); this.sayLine('.size-says', ''); this.sizeOpen = false; }
       if (sel.place) {
         // (the name it has, unless the field is being typed in or the line under it is saying why the last was refused)
