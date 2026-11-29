@@ -56,6 +56,7 @@ import { blackHoleMass, plainDistance, plainFacts, plainLine, plainSpeedWords } 
 import { GALAXY, glowColumn } from '../universe/Galaxy';
 import { MilkyWay } from '../universe/MilkyWay';
 import { ExoPlanet, type PlanetarySystem } from '../universe/Planets';
+import { EmptySpace } from '../universe/EmptySpace';
 import { GuestBody, PlanetarySim, SimBody } from '../universe/PlanetarySim';
 import { type BodyJson, SolarSystem } from '../universe/SolarSystem';
 import { StarCatalog } from '../universe/StarCatalog';
@@ -70,10 +71,10 @@ import { orbitDrift, sunHeight, sunriseIn } from './Daylight';
 import { TrafficShip } from '../game/Traffic';
 import { Station } from '../game/Station';
 import { adapt, diskLimit, diskMiddle, diskSeen, hidden, meterFrame, middleLimit, released, seen, settleOn, TAU_STARS, type Frame } from './Exposure';
-import { amountWords, type Choice, canAdd, isCopyKind, rocheLimit, isWorldKind, type Kind, MADE_FIRST_ID, MADE_MASS, madeAbsMag, madeAgain, type MadeLook, madeMassAt, madeSize, madeSlider, madeWords, massUnit, moonNearest, newHole, newMoon, newSeed, newTwin, newWorld, STAR_FROM, SUN_ZONES, takeMass, takeRadius, TWIN_OF, typeFor, WORLD_BASE, WORLD_NAME, type WorldKind, zonesOf } from './WhatIf';
+import { amountWords, type Choice, canAdd, isCopyKind, rocheLimit, isWorldKind, type Kind, MADE_FIRST_ID, MADE_MASS, madeAbsMag, madeAgain, type MadeLook, MADE_MOST, madeMassAt, madeSize, madeSlider, madeWords, massUnit, moonNearest, newHole, newMoon, newSeed, newTwin, newWorld, STAR_FROM, SUN_ZONES, takeMass, takeRadius, TWIN_OF, typeFor, WORLD_BASE, WORLD_NAME, type WorldKind, zonesOf } from './WhatIf';
 import { AHEAD_MOST, Foresight } from './Foresight';
 import { SlowMotion, ZONE } from './Impacts';
-import { type Hit, type LiveCheckpoint, LivePhysics, PLANETARY_LEFT_OUT, weighty } from './LivePhysics';
+import { type Hit, type LiveCheckpoint, LivePhysics, NOTHING, PLANETARY_LEFT_OUT, weighty } from './LivePhysics';
 import { type Aim, Mover } from './Mover';
 import { aheadWords, circularVelocity, dayWords, farWords, listed, addedWords, frameDistance, impactWords, massFactor, massOf, massSlider, massTheory, massWords, type Meeting, radiusWords, rateWords, clockChipWords, sinceWords, sameDensity, sizeFactor, sizeSlider, sizeTimesWords, soonestContact, spanWords, clockSpeedWords, starMassWords, the, timesWords, viewFrame, whenWords } from './Powers';
 import { type PowerPlace, powersFor, type PowerTable } from './powersFor';
@@ -1014,8 +1015,9 @@ export class App {
   /** A made world described again from a link or a save (src/app/WhatIf.ts: madeAgain): its look from what it is a copy of. */
   private madeJson(m: MadeRecord): BodyJson {
     const like = isCopyKind(m.kind) ? this.system.byId.get(TWIN_OF[m.kind]) ?? null : null;
-    // (its home in the system live physics makes it in: the Sun's, or another star's)
-    return madeAgain(m, this.physics.system.byId.get(m.home)!, like, like ? this.bodies.textureKey(like) : null, isWorldKind(m.kind) ? this.lookOf(m.kind, m.seed ?? 0, m.hue ?? 0) : null);
+    // (its home in the system live physics makes it in: the Sun's, or another star's; or nothing, made in an empty universe)
+    const home = m.home === NOTHING ? null : this.physics.system.byId.get(m.home)!;
+    return madeAgain(m, home, like, like ? this.bodies.textureKey(like) : null, isWorldKind(m.kind) ? this.lookOf(m.kind, m.seed ?? 0, m.hue ?? 0) : null);
   }
 
   /**
@@ -1174,6 +1176,7 @@ export class App {
       case 'walk': this.walk.start(); break;
       case 'free': case 'stay': this.toggleStay(); break;
       case 'menu': if (this.openMenu) { this.hud.closeSheet(); this.openMenu(); } break;
+      case 'empty': this.hud.closeSheet(); this.emptyUniverse(); break;
       case 'labels': this.labels.enabled = !this.labels.enabled; this.hud.toast(`Names ${this.labels.enabled ? 'on' : 'off'}`); break;
       case 'orbits': this.orbits.enabled = !this.orbits.enabled; this.hud.toast(`Orbits ${this.orbits.enabled ? 'on' : 'off'}`); break;
       case 'minor': this.orbits.showMinor = !this.orbits.showMinor; this.hud.toast(`Orbits of asteroids and comets ${this.orbits.showMinor ? 'on' : 'off'}`); break;
@@ -1689,6 +1692,8 @@ export class App {
    * starts). Null if that cannot be added there.
    */
   add(choice: Choice, to: SpaceObject | null = this.selection): Body | null {
+    // (in an empty universe, from nothing: where the eye looks, at rest)
+    if (to instanceof EmptySpace) return this.addFromNothing(choice);
     // (round another star, the body that stands for its star or its planet in that star's system, src/universe/PlanetarySim.ts:
     // what is made there is simulated there)
     const body = to instanceof Body ? to : to instanceof ExoPlanet || to instanceof CatalogStar ? this.powerBody(to) : null;
@@ -1828,6 +1833,12 @@ export class App {
     // (what is chosen, else what the camera is at, else what holds sway where the camera is, round the Sun or round another star
     // nearer than the Sun, else the Sun; nothing moves: what is made goes where the explorer is looking, App.add)
     const can = (o: SpaceObject | null): o is SpaceObject => (o instanceof Body || o instanceof ExoPlanet || o instanceof CatalogStar) && this.powersOf(o).add.works;
+    // (nothing with a mass anywhere, an empty universe: the place the eye looks at, where things are made from nothing)
+    if (this.isEmpty()) {
+      this.select(this.emptySpace);
+      this.hud.openAdd(this.emptySpace.key);
+      return;
+    }
     const there = this.nearSystem();
     // (its system's live physics: that of the body standing for its star, if it can have one now)
     if (there) this.powerBody(there.host, false);
@@ -1836,6 +1847,73 @@ export class App {
     const to = can(this.selection) ? this.selection : can(this.rig.target) ? this.rig.target : can(here) ? here : this.system.sun;
     if (this.selection !== to) this.select(to);
     this.hud.openAdd(to.key);
+  }
+
+  /** The place the eye looks at in an empty universe: what is made from nothing is made there (src/universe/EmptySpace.ts). */
+  readonly emptySpace = new EmptySpace();
+
+  /** Is nothing with a mass left round the Sun (every body taken away, the empty universe), and no other star's system changed? */
+  isEmpty(): boolean {
+    if (this.exoSim && this.holds(this.exoSim.physics)) return false;
+    return this.system.bodies.every((b) => !b.valid || this.system.isGone(b) || !(b.gm > 0));
+  }
+
+  /**
+   * The empty universe (the title screen's choice, and More): every body of the Solar System taken away at once, one change of
+   * live physics (the stars and galaxies far off stay); the card opens on empty space, where Create makes a star, a planet or a
+   * black hole from nothing. Undo and Back to reality bring it all back. (The owner's sandbox, its third step: docs/notes/ideas.md)
+   */
+  emptyUniverse(): void {
+    if (this.isEmpty()) { this.create(); return; }
+    if (this.game.active) this.game.setMode('off');
+    if (this.walk.active) this.walk.exit(true);
+    // (another star's changed system is let go first: live physics runs in one system at a time)
+    if (this.exoSim && this.holds(this.exoSim.physics)) this.leaveChanges();
+    this.useLive(this.solar);
+    this.mover.stop();
+    this.beginChange('remove', this.system.sun, false, 'taking everything away');
+    const wasOn = this.physics.on;
+    this.solar.clearAll(this.clock.jdTdb);
+    this.tellNews(wasOn);
+    // (no watch: there is nothing to watch)
+    this.endChange(false);
+    this.rig.cancelGoto();
+    this.rig.target = null;
+    this.rig.setAnchor(null);
+    this.bodies.changed();
+    this.create();
+  }
+
+  /**
+   * Something made from nothing in an empty universe: where the eye looks, a little to the side of the middle of the clear part,
+   * where its radius spans 18 CSS pixels (App.spawnSpot's last rule), at rest; then put in place as anything made is.
+   */
+  private addFromNothing(choice: Choice): Body | null {
+    if (choice === 'moon' || this.made.length >= MADE_MOST) return null;
+    const kind: Kind = choice === 'planet' ? 'terran' : choice === 'star' ? 'sun' : choice;
+    const id = MADE_FIRST_ID + this.madeEver++, seed = newSeed(Math.random);
+    const nothing = placeholder(0), eye: [number, number, number] = [1, 0, 0];
+    const like = isCopyKind(kind) ? this.system.byId.get(TWIN_OF[kind])! : null;
+    const plan = kind === 'hole' ? newHole(nothing, eye, this.made.filter((m) => madeHole(m)).length, id)
+      : like ? newTwin(like, this.bodies.textureKey(like), nothing, eye, this.made.filter((m) => m.twinOf === like).length, id)
+        : newWorld(kind as WorldKind, nothing, eye, this.made.filter((m) => (m.meta.madeAs as BodyJson['madeAs'])?.kind === kind).length, id, seed, this.lookOf(kind as WorldKind, seed));
+    const json: BodyJson = { ...plan.json, parent: null };
+    const free = this.hud.freeArea(), ray = this.rig.ray((free.left + free.right) / 2 + 0.15 * (free.right - free.left), (free.top + free.bottom) / 2);
+    const radius = (json.radii?.[0] ?? 1) * 1e3, t = Math.max(radius, 1) / (18 * this.rig.pixelAngle) / Math.max(0.2, ray.dot(this.rig.forward(new Vector3())));
+    const spot = this.rig.upos.toVector3().add(ray.multiplyScalar(t));
+    this.madeWhere = 'view';
+    this.beginChange('add', this.system.sun, true, `making ${json.name}`);
+    const wasOn = this.physics.on;
+    this.physics.frozen = true;
+    const made = this.physics.make(json, nothing, spot.toArray(), [0, 0, 0], this.clock.jdTdb, `${json.name} is new: made from nothing, at rest.`);
+    this.bodies.changed();
+    this.select(made);
+    this.tellNews(wasOn);
+    this.placement = { paused: this.clock.paused, base: json.madeAs?.kg ?? made.gm / G, origin: choice, picked: false, turned: false, byHand: null, look: null };
+    this.clock.paused = true;
+    this.mover.place(made);
+    this.updateHud();
+    return made;
   }
 
   /** Another star's planetary system the camera is in: of those drawn round it, the one whose star is nearest, if nearer than the Sun. */
@@ -4560,8 +4638,10 @@ export class App {
       // (the body the powers act on: a world of the Solar System itself, or the one standing for another star or its planet)
       const pb = this.powerBody(sel, false);
       selection = {
-        key: sel.key, name: sel.name, detail: plainLine(this, sel), plain: plainFacts(this, sel), rows, worked, warmth: warmth?.line ?? '', picture: pictureOf(sel), here: sel === rig.target && !rig.autopilot, land: this.landsHere(sel) ? 'Land' : this.floatsHere(sel) ? 'Float' : null,
-        powers: available, mass: null, size: null, removable: false, move: null, place: null, add: (sel instanceof Body ? sel : pb) && available.add.works ? canAdd(sel instanceof Body ? sel : pb!, this.made.length) : [],
+        key: sel.key, name: sel.name, detail: plainLine(this, sel), plain: plainFacts(this, sel), rows, worked, warmth: warmth?.line ?? '', picture: pictureOf(sel), here: sel === rig.target && !rig.autopilot, land: this.landsHere(sel) ? 'Land' : this.floatsHere(sel) ? 'Float' : null, nowhere: sel instanceof EmptySpace,
+        powers: available, mass: null, size: null, removable: false, move: null, place: null,
+        // (empty space: a star, a planet or a black hole, made from nothing)
+        add: !available.add.works ? [] : sel instanceof EmptySpace ? ['star', 'planet', 'hole'] : (sel instanceof Body ? sel : pb) ? canAdd(sel instanceof Body ? sel : pb!, this.made.length) : [],
       };
       // a real black hole: its mass, from a tenth of the measured one to ten times it (no live physics: nothing round it is simulated)
       if (sel instanceof BlackHole && available.mass.works) {

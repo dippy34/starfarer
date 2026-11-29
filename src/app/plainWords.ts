@@ -5,6 +5,7 @@
  * Earth, the Sun, their own weight, the speed of light. Nothing is rounded into something else;
  * where the science says a value is estimated or uncertain, the plain line says so too.
  */
+import { EmptySpace } from '../universe/EmptySpace';
 import { C_LIGHT, LY, SUN_ABS_MAG, SUN_RADIUS } from '../core/units';
 import { BlackHole } from '../universe/BlackHoles';
 import { Body, type SpaceObject } from '../universe/Body';
@@ -63,6 +64,8 @@ export function celsiusWords(k: number): string {
 
 /** The line under the name on the card's bar: what it is, and how far, in plain words. */
 export function plainLine(app: App, o: SpaceObject): string {
+  // (empty space, in an empty universe: no distance to it, it is where you look)
+  if (o instanceof EmptySpace) return 'Nothing here has a mass: make something';
   const away = `${plainDistance(distanceTo(app, o))} away`;
   if (o instanceof CatalogStar) return `${starColour(o.teff)} star · ${away}${o.distanceUncertain ? ' (distance uncertain)' : ''}`;
   // (real or made up, said first: the owner could not tell a real planet of another star from the app's own)

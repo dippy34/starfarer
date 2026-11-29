@@ -1,7 +1,7 @@
 import { OBLIQUITY_J2000 } from '../core/frames';
 import { AU, SUN_ABS_MAG } from '../core/units';
 import { C, G, M_EARTH, M_JUPITER, M_SUN, mainSequence, num, R_EARTH, R_JUPITER, R_SUN, radiusFromDensity } from '../sim/physics';
-import type { Body } from '../universe/Body';
+import { Body } from '../universe/Body';
 import type { BodyJson } from '../universe/SolarSystem';
 import type { MadeRecord } from './SceneWorld';
 import { circularVelocity, massWords, starMassWords } from './Powers';
@@ -537,12 +537,14 @@ export function madeWorking(kind: Kind, kg: number, icy: boolean): { label: stri
  * brightness of a world of a generated look (null for the others). Its mass and size
  * as it was made are set by whoever makes it (LivePhysics.adoptWorld): this is its look and name.
  */
-export function madeAgain(m: MadeRecord, home: Body, like: Body | null, texture: string | null, look: MadeLook | null = null): BodyJson {
-  if (m.kind === 'hole') return { ...newHole(home, [1, 0, 0], 0, m.id).json, name: m.name, madeAs: { kind: 'hole', kg: m.kg, icy: false } };
+export function madeAgain(m: MadeRecord, home: Body | null, like: Body | null, texture: string | null, look: MadeLook | null = null): BodyJson {
+  // (made from nothing, in an empty universe: described as if by a body of no mass, and made by none)
+  const by = home ?? new Body(-1, '', 'planet'), parent = { parent: home ? home.id : null };
+  if (m.kind === 'hole') return { ...newHole(by, [1, 0, 0], 0, m.id).json, ...parent, name: m.name, madeAs: { kind: 'hole', kg: m.kg, icy: false } };
   if (isWorldKind(m.kind) && look) {
-    const plan = newWorld(m.kind, home, [1, 0, 0], 0, m.id, m.seed ?? 0, look);
-    return { ...plan.json, name: m.name, madeAs: { kind: m.kind, kg: m.kg, icy: false, seed: m.seed ?? 0, ...(m.rings ? { rings: true } : {}), ...(m.hue ? { hue: m.hue } : {}) } };
+    const plan = newWorld(m.kind, by, [1, 0, 0], 0, m.id, m.seed ?? 0, look);
+    return { ...plan.json, ...parent, name: m.name, madeAs: { kind: m.kind, kg: m.kg, icy: false, seed: m.seed ?? 0, ...(m.rings ? { rings: true } : {}), ...(m.hue ? { hue: m.hue } : {}) } };
   }
-  const plan = m.kind === 'moon' || !like ? newMoon(home, [1, 0, 0], m.icy ? Infinity : 0, 0, m.id) : newTwin(like, texture, home, [1, 0, 0], 0, m.id);
-  return { ...plan.json, name: m.name, madeAs: { kind: m.kind, kg: m.kg, icy: m.icy } };
+  const plan = m.kind === 'moon' || !like ? newMoon(by, [1, 0, 0], m.icy ? Infinity : 0, 0, m.id) : newTwin(like, texture, by, [1, 0, 0], 0, m.id);
+  return { ...plan.json, ...parent, name: m.name, madeAs: { kind: m.kind, kg: m.kg, icy: m.icy } };
 }

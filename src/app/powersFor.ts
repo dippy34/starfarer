@@ -2,6 +2,7 @@ import { Comet } from '../render/SmallBodies';
 import { BlackHole } from '../universe/BlackHoles';
 import { Body, type SpaceObject } from '../universe/Body';
 import { DeepSkyObject } from '../universe/DeepSky';
+import { EmptySpace } from '../universe/EmptySpace';
 import { Galaxy } from '../universe/Galaxies';
 import { Landmark } from '../universe/Landmarks';
 import { MilkyWay } from '../universe/MilkyWay';
@@ -52,6 +53,7 @@ const DEEP_MASS = 'No measured mass for galaxies and nebulae in our data';
 const UNKNOWN = 'This kind cannot join the live simulation yet';
 const HOLE_SIZE = 'Its size is its event horizon: set by its mass';
 const HOLE_SET = "A black hole's size is set by its mass";
+const NOTHING_HERE = 'There is nothing here to change';
 
 /**
  * Where an object is, as far as its powers go: for a star, its planetary system (null: it has
@@ -102,6 +104,8 @@ export function powersFor(obj: SpaceObject, made = 0, where: PowerPlace = {}): P
   if (obj instanceof Galaxy || obj instanceof MilkyWay || obj instanceof DeepSkyObject) {
     return table(no(DEEP_MASS), no(DEEP), no(DEEP), no(DEEP), no(DEEP));
   }
+  // (empty space, in an empty universe: a star, a planet or a black hole is made from nothing there, App.add; nothing else to change)
+  if (obj instanceof EmptySpace) return table(no(NOTHING_HERE), no(NOTHING_HERE), no(NOTHING_HERE), made >= MADE_MOST ? no(ADD_FULL) : WORKS, no(NOTHING_HERE));
   if (obj instanceof Spacecraft || obj.kind === 'spacecraft' || obj.kind === 'ship' || obj.kind === 'station') return none(CRAFT);
   if (obj instanceof Landmark || obj instanceof RingSpot || obj.kind === 'place') return none(PLACE);
   return none(UNKNOWN);

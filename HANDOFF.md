@@ -1754,6 +1754,13 @@ System's paths, families and live physics never see one), lit by the brightest s
 nothing chosen, uses the star whose system the camera is in, if it is nearer than the Sun (`App.nearSystem`). Undo, Back to
 reality, saves and links keep it (the world record held made worlds round another star already). Left out: the archive's
 planets are lit by their own star alone, never by a sun made there; made worlds there cast no eclipse shadows.
+*The empty universe (`App.emptyUniverse`, `LivePhysics.clearAll`, `src/universe/EmptySpace.ts`):* "Empty universe" on the title
+screen (after Story mode) and in More takes every body of the Solar System away in one change of live physics (the Sun with
+them, so the belt and the comets go too: `sunAsWas`); the stars and galaxies far off stay. The card opens on "Empty space"
+(a place, no body: only Add works there) offering a planet, a star and a black hole, made from nothing where the eye looks
+(18 px across, at rest: `App.addFromNothing`); after that Create works as everywhere (the new star's card). Undo and Back to
+reality bring it all back. A world record keeps it: the taken-away bodies' list (771, within its 1,024), and made worlds whose
+home is nothing (`NOTHING`, 0, NAIF's barycentre, no body; a moon from nothing is refused); `WhatIf.madeAgain` takes no home.
 *Tap to place (`Mover.tapTo`):* while what was made is put in place, a tap (or click) in the open view puts it there, in the
 plane a drag would move it in, on a circle round what holds sway there (a tap on a world still chooses that world); the help
 says "Tap or drag it where you want it". A drag or a tap leaves it going round something at least as heavy as itself

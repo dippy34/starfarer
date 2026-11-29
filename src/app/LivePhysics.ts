@@ -66,6 +66,8 @@ export const PLANETARY_LEFT_OUT: readonly string[] = [
   'What you make here (a world, a moon, a second sun, a black hole) is simulated with this star and its planets, pulled by them and pulling them. A world you make is lit by the star brightest in its sky, in the colour of the Sun\'s light; the archive\'s planets are lit by their own star alone, never by a sun you make.',
   'Run backwards, time undoes what gravity did, but two bodies that have become one stay one.',
 ];
+/** what a world made from nothing (in an empty universe) was made by, in a world record: no body (NAIF's 0, the Solar System's barycentre, is none) */
+export const NOTHING = 0;
 /** an unbound body this far from what it left has left for good */
 const EDGE = 2000 * AU;
 /** the stepping may take this share of a frame, and between these many milliseconds */
@@ -368,6 +370,23 @@ export class LivePhysics {
   }
 
   /**
+   * Everything taken away at once (the empty universe, App.emptyUniverse): every body of the system, the Sun with them, and so
+   * the belt and the comets, which go round it (`sunAsWas`). One change: Undo and Back to reality bring it all back. The scene
+   * is told of none of them one by one (the app chooses what it looks at next itself).
+   */
+  clearAll(jd: number): void {
+    const live = this.start(jd);
+    this.changes++;
+    for (const b of this.system.bodies) {
+      if (this.system.isGone(b)) continue;
+      if (live.sim.indexOf(b.id) >= 0) live.sim.remove(b.id);
+      this.system.setGone(b, true);
+    }
+    this.tell(liveDate(live), 'Everything is gone: empty space, the stars far off.');
+    this.settle(live);
+  }
+
+  /**
    * Take a comet away (or any small thing drawn on its own recorded path): live physics starts
    * from here as for any change, and it is hidden until Undo or the return to reality. It has no
    * mass, so nothing else is pulled differently.
@@ -589,7 +608,7 @@ export class LivePhysics {
     const made: MadeRecord[] = this.made.map((b) => {
       const as = b.meta.madeAs as { kind: Kind; kg: number; icy: boolean }, r = this.real.get(b);
       return {
-        id: b.id, kind: as.kind, name: b.name, home: system.homeOf(b)!.id, icy: !!as.icy, kg: as.kg, gm: r?.gm ?? b.gm, radius: r?.radius ?? b.radius,
+        id: b.id, kind: as.kind, name: b.name, home: system.homeOf(b)?.id ?? NOTHING, icy: !!as.icy, kg: as.kg, gm: r?.gm ?? b.gm, radius: r?.radius ?? b.radius,
         teff: as.kind === 'sun' ? b.teff : 0, absMag: as.kind === 'sun' ? b.absMag : 0,
       };
     });
@@ -647,7 +666,8 @@ export class LivePhysics {
       // (made by what it could be made by, as src/app/WhatIf.ts canAdd has it: anything with a mass, and a moon by anything but a
       // star. It was a moon for a planet or a dwarf planet and the rest for a star, until 29 Nov 2026: a link with a black hole
       // made by the Earth was refused)
-      const fits = home !== null && (made.has(m.home) || (cat(m.home)?.gm ?? 0) > 0) && !(m.kind === 'moon' && home === 'star');
+      // (made from nothing, in an empty universe: anything but a moon, which goes round something)
+      const fits = m.home === NOTHING ? m.kind !== 'moon' : home !== null && (made.has(m.home) || (cat(m.home)?.gm ?? 0) > 0) && !(m.kind === 'moon' && home === 'star');
       if (!fits) bad('a world made in it was made for something it cannot be made for');
       made.set(m.id, m);
     }

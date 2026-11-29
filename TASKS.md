@@ -868,7 +868,9 @@ need the OpenCode workspace's region set to Global.
 ### `task/empty-universe`: start in empty space and build from nothing
 
 - **Status:** planned by Claude, 29 Nov 2026 (the owner asked "whats next?"; the sandbox plan's step 3,
-  docs/notes/ideas.md). Claude builds it.
+  docs/notes/ideas.md). Steps 1 and 2 built and checked the same night (live.mjs `empty`, phone and desk; unit tests in
+  tests/sceneworld.test.ts); step 3 works in the world record (a link round trip, bit for bit, in the unit tests), its
+  browser check of a save opened again still to write. Names for saved universes ("My universes") still to do.
 - **The problem:** everything the explorer makes is made by something with a mass. There is no way to start from
   nothing: take everything away and the Create tab falls back to the Sun, gone, and nothing can be made.
 - **What to do,** step by step, each tested before the next:

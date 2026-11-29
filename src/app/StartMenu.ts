@@ -18,7 +18,7 @@ import '../ui/start.css';
 /** URL parameters that place the explorer somewhere: the title screen would only be in the way. */
 const DEEP_LINK = ['target', 'time', 'campc', 'look', 'ship', 'paused', 'rate', 'dist', 'fov', 'lm'];
 
-type Item = { id: 'sim' | 'story' | 'vr' | 'credits'; label: string; sub: string; disabled?: boolean; badge?: string };
+type Item = { id: 'sim' | 'empty' | 'story' | 'vr' | 'credits'; label: string; sub: string; disabled?: boolean; badge?: string };
 
 export class StartMenu {
   /** whether the title screen should be shown for this URL (`fragment`: what follows its '#', a link to a scene: src/app/SceneLink.ts) */
@@ -100,6 +100,8 @@ export class StartMenu {
     return [
       { id: 'sim', label: 'Simulator', sub: 'Fly anywhere: planets, stars, galaxies, black holes. Land and walk.' },
       { id: 'story', label: 'Story mode', sub: 'A journey across the galaxy', disabled: true, badge: 'Coming soon' },
+      // (the sandbox's empty universe: everything taken away, to make your own from nothing; App.emptyUniverse)
+      { id: 'empty', label: 'Empty universe', sub: 'Start in empty space and make your own stars and worlds' },
       ...(vr ? [{ id: 'vr' as const, label: 'Enter VR', sub: 'Put the headset on and choose there' }] : []),
       // (the benchmark is not on the title screen for players: ?bench=1 runs it, src/perf/Bench.ts)
       { id: 'credits', label: 'Credits', sub: 'Where the data comes from' },
@@ -139,6 +141,7 @@ export class StartMenu {
 
   private choose(id: Item['id']): void {
     if (id === 'sim') this.start();
+    else if (id === 'empty') { this.start(); this.app.emptyUniverse(); }
     else if (id === 'vr') void this.app.vr.enter();
     else if (id === 'credits') this.showCredits(true);
   }

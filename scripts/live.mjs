@@ -351,7 +351,7 @@ async function quiet(page) {
   await frames(page, 2);
 }
 
-/** some blocks only, by name (LIVE_ONLY=watch,jupiter: watch, jupiter, sun, moon, made, throw, open, warm, size, hit, side, place, exo, comet, create, hole, holemass); the rest are left out */
+/** some blocks only, by name (LIVE_ONLY=watch,jupiter: watch, jupiter, sun, moon, made, throw, open, warm, size, hit, side, place, exo, comet, create, hole, holemass, empty); the rest are left out */
 const only = process.env.LIVE_ONLY ?? '';
 const want = (name) => !only || only.split(',').includes(name);
 /** on a phone and at a desk, or one of them (LIVE_KINDS=desk) */
@@ -2440,6 +2440,73 @@ for (const kind of kinds) {
   }
 
   // ------------------------------------------------------------------ Mass on the real black holes (src/universe/BlackHoles.ts setFactor, src/app/App.ts setHoleMass)
+  // ------------------------------------------------------------------ the empty universe (App.emptyUniverse; src/universe/EmptySpace.ts)
+  if (want('empty')) {
+    const step = async (name, fn) => { try { await fn(); } catch (e) { check(on(name), false, String(e).split('\n')[0]); } };
+    const { ctx, page } = await open(kind, 'target=Earth&dist=6');
+    await quiet(page);
+    const emptyNow = () => page.evaluate(() => {
+      const a = window.app, card = document.querySelector('#hud .card'), panel = card.querySelector('[data-panel="add"]');
+      return {
+        on: a.physics.on, left: a.system.bodies.filter((b) => b.valid && !a.system.isGone(b)).length, suns: a.system.suns.map((s) => s.name), sel: a.selection?.name ?? null,
+        card: card.querySelector('h2').textContent, add: !panel.hidden, offers: [...panel.querySelectorAll('.row')].filter((r) => !r.hidden && r.getBoundingClientRect().height >= 44).map((r) => r.querySelector('b').textContent),
+        belt: a.small.group.visible,
+      };
+    });
+    // More: Empty universe. Every body taken away at once; the card opens on empty space at Add
+    await step('More, Empty universe: every body of the Solar System taken away in one change, the belt with them; the card opens on empty space, offering a star, a planet and a black hole', async () => {
+      await press(page, '#hud .hud-tabs [data-tab="more"]');
+      await press(page, '#hud .sheet.more [data-act="empty"]');
+      await frames(page, 4);
+      const e = await emptyNow();
+      await page.screenshot({ path: path.join(outDir, `live-${kind}-empty.png`) });
+      check(on('More, Empty universe: every body of the Solar System taken away in one change, the belt with them; the card opens on empty space, offering a star, a planet and a black hole'),
+        e.on && e.left === 0 && e.suns.length === 0 && !e.belt && e.sel === 'Empty space' && e.card === 'Empty space' && e.add && e.offers.join() === 'A planet,A star,A black hole',
+        JSON.stringify(e));
+    });
+    // a star made from nothing, where the eye looks, at rest: the one sun there is
+    await step('A star made from nothing: in sight, at rest, the one sun, put in place as anything made is', async () => {
+      await press(page, '#hud .card [data-act="add-star"]');
+      await page.waitForFunction(() => window.app.mover.placing, null, { timeout: 30000 });
+      await frames(page, 4);
+      const st = await page.evaluate(() => {
+        const a = window.app, m = a.selection, V = m.pos.constructor, f = a.hud.freeArea(), p = a.project(m.upos.sub(a.rig.upos, new V()));
+        return { name: m.name, kind: m.kind, home: a.system.homeOf(m)?.name ?? null, suns: a.system.suns.map((s) => s.name), speed: m.vel.length(), simulated: a.physics.simulated(m),
+          inside: !!p && p.x > f.left && p.x < f.right && p.y > f.top && p.y < f.bottom, placing: a.mover.placing && a.mover.body === m, toast: document.querySelector('#hud .hud-toast').textContent };
+      });
+      check(on('A star made from nothing: in sight, at rest, the one sun, put in place as anything made is'),
+        st.kind === 'star' && st.home === null && st.suns.join() === st.name && st.speed < 1e-6 && st.simulated && st.inside && st.placing && /is new: made from nothing, at rest\./.test(st.toast), JSON.stringify(st));
+      await press(page, '#hud .card .place-done');
+      await frames(page, 2);
+    });
+    // then a planet, made by that star as anywhere: it goes round it
+    await step('Create again: the new star\'s own card at Add; a planet made by it goes round it', async () => {
+      await press(page, '#hud .hud-tabs [data-tab="create"]');
+      await page.waitForFunction(() => document.querySelector('#hud').dataset.sheet === 'card' && !document.querySelector('#hud .card [data-panel="add"]').hidden, null, { timeout: 60000 }).catch(() => undefined);
+      const c = await emptyNow();
+      await page.locator('#hud .card [data-act="add-planet"]').scrollIntoViewIfNeeded();
+      await press(page, '#hud .card [data-act="add-planet"]');
+      await page.waitForFunction(() => window.app.mover.placing, null, { timeout: 30000 });
+      await frames(page, 4);
+      const pl = await page.evaluate(() => { const a = window.app, m = a.selection, o = a.physics.orbit(m); return { name: m.name, round: m.parent?.name ?? null, e: o?.e ?? -1, bound: !!o?.bound }; });
+      check(on('Create again: the new star\'s own card at Add; a planet made by it goes round it'),
+        c.card === c.suns[0] && c.offers.join() === 'A planet,A star,A black hole' && pl.round === c.suns[0] && pl.bound && pl.e < 1e-6, JSON.stringify({ card: c.card, offers: c.offers, ...pl }));
+      await press(page, '#hud .card .place-done');
+      await frames(page, 2);
+    });
+    // Back to reality: everything back, the empty universe and what was made in it gone
+    await step('Back to reality: the Solar System again, the belt with it; nothing made is left', async () => {
+      await listen(page);
+      await liveWay(page, 'back', (sel) => press(page, sel));
+      await frames(page, 4);
+      const e = await emptyNow();
+      const total = await page.evaluate(() => window.app.system.bodies.length);
+      check(on('Back to reality: the Solar System again, the belt with it; nothing made is left'),
+        !e.on && e.left === total && e.suns.join() === 'Sun' && e.belt, JSON.stringify({ ...e, total }));
+    });
+    await ctx.close();
+  }
+
   if (want('holemass')) {
     const step = async (name, fn) => { try { await fn(); } catch (e) { check(on(name), false, String(e).split('\n')[0]); } };
     /** a real hole as the app has it: its mass, factor on the measured one, horizon (m), disk's inner edge, the renderer's view of it, and the card's rows */

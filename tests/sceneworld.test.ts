@@ -4,7 +4,7 @@ import { deflateRawSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { Foresight } from '../src/app/Foresight';
-import { LivePhysics } from '../src/app/LivePhysics';
+import { LivePhysics, NOTHING } from '../src/app/LivePhysics';
 import { aheadWords, circularVelocity, whenWords } from '../src/app/Powers';
 import { decodeLink, encodeLink } from '../src/app/SceneLink';
 import { COMET_FIRST_ID } from '../src/app/CometBody';
@@ -16,6 +16,7 @@ import { SimClock } from '../src/core/time';
 import { Comet } from '../src/render/SmallBodies';
 import { NBody } from '../src/sim/NBody';
 import { liveDate } from '../src/sim/SystemSim';
+import { Body } from '../src/universe/Body';
 import { SolarSystem } from '../src/universe/SolarSystem';
 
 // The Solar System as the app has it: its catalogue and the JPL ephemeris, read from public/ as the browser fetches them.
@@ -496,3 +497,61 @@ function countDoubles(w: LiveWorld): number {
   n += 2 * w.changed.length + w.log.length;
   return n;
 }
+
+describe('an empty universe (App.emptyUniverse, LivePhysics.clearAll), and what is made in it from nothing', () => {
+  it('takes every body away in one change, the Sun too (and so the belt and the comets that go round it); Undo brings each back as it was', async () => {
+    const u = await universe();
+    const before = u.sys.bodies.map((b) => [b.id, b.valid, b.pos.x, b.pos.y, b.pos.z]);
+    const cp = u.physics.checkpoint(JD);
+    const changes = u.physics.changes;
+    u.physics.clearAll(JD);
+    expect(u.physics.on).toBe(true);
+    expect(u.physics.changes).toBe(changes + 1);
+    expect(u.sys.bodies.every((b) => u.sys.isGone(b) && !b.valid)).toBe(true);
+    expect(u.sys.suns).toEqual([]);
+    expect(u.physics.sunAsWas).toBe(false);
+    expect(u.physics.log.at(-1)!.text).toMatch(/^Everything is gone/);
+    // (time goes on in it: nothing there to move)
+    u.run(JD + 3);
+    u.physics.restore(cp);
+    u.sys.update(JD);
+    expect(u.sys.bodies.map((b) => [b.id, b.valid, b.pos.x, b.pos.y, b.pos.z])).toEqual(before);
+    expect(u.physics.on).toBe(false);
+  }, 240_000);
+
+  it('a star made from nothing there, at rest, is the one sun; kept in a link, it is made again from nothing on the other side, bit for bit', async () => {
+    const u = await universe();
+    u.physics.clearAll(JD);
+    const nothing = new Body(-1, '', 'planet');
+    const plan = newTwin(u.named('Sun'), null, nothing, [1, 0, 0], 0, MADE_FIRST_ID);
+    const star = u.physics.make({ ...plan.json, parent: null }, nothing, [1e12, 2e11, 0], [0, 0, 0], JD, 'made');
+    expect([star.valid, u.sys.homeOf(star), u.sys.suns]).toEqual([true, null, [star]]);
+    // a world made by it goes round it, as anywhere
+    const w = newWorld('terran', star, [3e11, 0, 0], 0, MADE_FIRST_ID + 1, 5, { albedo: 0.3, color: [0.5, 0.5, 0.5] });
+    const world = u.physics.make(w.json, star, w.pos, w.vel, JD, 'made');
+    expect(world.parent).toBe(star);
+    u.run(JD + 10);
+    const kept = u.physics.world()!;
+    for (const m of kept.made) m.seed = (u.sys.byId.get(m.id)!.meta.madeAs as { seed?: number }).seed;
+    expect(kept.made.map((m) => [m.home, m.kind])).toEqual([[NOTHING, 'sun'], [star.id, 'terran']]);
+    const back = decodeWorld(encodeWorld(kept));
+    u.physics.rebase(back);
+    const v = await universe(liveDate(u.physics.live!));
+    v.physics.adoptWorld(back, remake(v.sys));
+    expect(bits(v.physics.live!.sim)).toEqual(bits(u.physics.live!.sim));
+    expect(v.sys.bodies.filter((b) => b.valid).map((b) => b.id)).toEqual([star.id, world.id]);
+    expect(v.sys.homeOf(v.sys.byId.get(star.id)!)).toBe(null);
+  }, 240_000);
+
+  it('a moon from nothing is refused in a world record (a moon goes round something)', async () => {
+    const u = await universe();
+    u.physics.clearAll(JD);
+    const nothing = new Body(-1, '', 'planet');
+    const plan = newTwin(u.named('Sun'), null, nothing, [1, 0, 0], 0, MADE_FIRST_ID);
+    u.physics.make({ ...plan.json, parent: null }, nothing, [1e12, 0, 0], [0, 0, 0], JD, 'made');
+    const w = structuredClone(u.physics.world()!);
+    w.made[0].kind = 'moon';
+    const b = await universe();
+    expect(() => b.physics.checkWorld(w)).toThrow(WorldError);
+  }, 240_000);
+});

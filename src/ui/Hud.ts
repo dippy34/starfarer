@@ -35,8 +35,8 @@ export type HudAction =
   | 'labels' | 'orbits' | 'minor' | 'real-size' | 'look' | 'photo' | 'screenshot'
   // board the ship (src/game/Game.ts) or leave it; board it and fly to the selection in it; simple or pilot controls
   | 'ship' | 'ship-go' | 'pilot-controls'
-  // back to today's date; back to the title screen
-  | 'today' | 'menu'
+  // back to today's date; back to the title screen; everything taken away, to make things from nothing (App.emptyUniverse)
+  | 'today' | 'menu' | 'empty'
   // night at a place: on to its sunrise; land and walk here (src/app/Walk.ts); fly freely by touch, or stop (src/app/FreeFly.ts)
   | 'sunrise' | 'walk' | 'free'
   // what if (src/app/WhatIf.ts): give the selected world a moon; the selected star a planet like the Earth, one like Jupiter, another sun
@@ -106,6 +106,8 @@ export interface HudState {
     key: string; name: string; detail: string; rows: [string, string][]; picture: Picture; here: boolean;
     /** at it, and it has ground to stand on: the card's main button lands on it ('Land'); null: it recentres */
     land?: string | null;
+    /** there is nowhere to go (empty space, src/universe/EmptySpace.ts): the card has no Go there */
+    nowhere?: boolean;
     /** a few facts in plain words, as a first read (src/app/plainWords.ts); `rows` and `worked`, every fact as measured, are under More science */
     plain: [string, string][];
     /** what follows from those facts by the textbook, each with its working (src/app/Worked.ts) */
@@ -380,7 +382,7 @@ const TEMPLATE = `
           <button class="row" type="button" data-act="add-planet" hidden>${ICON.rocky}<span class="row-text"><b>A planet</b><small>Rocky, icy or gas: you give it any mass, from a speck to a giant</small></span></button>
           <button class="row" type="button" data-act="add-star" hidden>${ICON.sun}<span class="row-text"><b>A star</b><small>It shines by itself: 0.08 to 150 Suns</small></span></button>
           <button class="row" type="button" data-act="add-hole" hidden>${ICON.hole}<span class="row-text"><b>A black hole</b><small>Heavier than the Sun, and no light: 1 Sun to 10 billion</small></span></button>
-          <p class="power-hint">It starts between you and this world, with time waiting: put it where you want it, give it the mass you want, then Done. After that it is moved, made heavier and removed like any other.</p>
+          <p class="power-hint">It starts where you are looking, with time waiting: tap or drag it where you want it, give it the mass you want, then Done. After that it is moved, made heavier and removed like any other.</p>
         </div>
         <div class="card-actions">
           <span class="thumb"></span>
@@ -446,6 +448,7 @@ const TEMPLATE = `
           <button class="row" type="button" data-help>${ICON.help}<span class="row-text"><b>How to move</b><small class="touch-only">Every touch, in the ship too</small><small class="mouse-only">Every key and click</small></span>${ICON.chevron}</button>
           <button class="row" type="button" data-act="share">${ICON.share}<span class="row-text"><b>Share this view</b><small class="touch-only">A link that opens it as it is now</small><small class="mouse-only">Copies a link that opens it as it is now</small></span></button>
           <details class="missions"><summary>${ICON.flag}<span class="row-text"><b>Missions</b><small></small></span>${ICON.chevron}</summary><ul></ul></details>
+          <button class="row" type="button" data-act="empty">${ICON.add}<span class="row-text"><b>Empty universe</b><small>Everything taken away: make your own from nothing</small></span></button>
           <button class="row" type="button" data-act="menu">${ICON.menu}<span class="row-text"><b>Start menu</b><small>Back to the title screen</small></span>${ICON.chevron}</button>
           <h3>Show</h3>
           <button class="switch" type="button" role="switch" data-act="labels" aria-checked="true"><span><b>Names</b></span><i></i></button>
@@ -1230,6 +1233,7 @@ export class Hud {
     warmth.classList.toggle('live', !!s.live);
     warmth.hidden = this.warmthFolded;
     setText(card.querySelector('[data-act="go"] span')!, sel.here ? (sel.land ?? 'Recentre') : 'Go there');
+    card.querySelector<HTMLElement>('[data-act="go"]')!.hidden = !!sel.nowhere;
     // every power is present: one that cannot work is dimmed, and a tap explains why
     const powers = card.querySelector<HTMLElement>('.card-powers')!;
     powers.hidden = false;
