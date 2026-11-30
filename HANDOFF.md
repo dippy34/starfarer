@@ -2026,6 +2026,12 @@ above is validated against JPL Horizons and stays as it is unless something is w
      and Land puts you on the ground, 3 Create makes your own; then how fingers (or a mouse) move the view, in one line.
      Start exploring puts it away for good (`coached`); later visits at a desk get the line of keys. The loading screen
      was already short and is as it was.
+   - *Names for saved scenes* (30 Nov 2026, the owner's "go"): More's Save this scene opens a Name field holding the name it
+     would be given (`App.saveName`: "Jupiter, 1 Oct 2026, changed"), chosen to type over; Save (or Enter) keeps it under the
+     name typed, tidied to one line of at most 60 characters (none typed: the given one), Cancel (or Escape) saves nothing
+     (`Hud.openSaveForm`). While it is open More sits at the top of what the keyboard leaves visible (`.more.typing`, as the
+     search), and stays there until the form is put away: a tap on Save takes the keyboard away first, and More moving back
+     down under the finger then had the tap land on nothing.
    - *Star points* (`shaders/psf.ts`). They were Gaussians 0.6 CSS px wide and up, read at
      pixel centres, on a canvas of at most 2 pixels per CSS pixel: a phone of 3 stretches that
      canvas one and a half times, so every star was a soft blob and the dither showed as a faint

@@ -507,6 +507,11 @@ body { position: fixed; inset: 0; -webkit-tap-highlight-color: transparent; }
 .name-says { margin: var(--sf-s1) 0 0; font: var(--sf-t-small); color: var(--sf-caution); }
 .name-says[hidden] { display: none; }
 .name-row[hidden], .size-by[hidden] { display: none; }
+/* More: Save this scene, under a name typed (prefilled with the one it would be given) */
+#hud .save-form { display: grid; gap: var(--sf-s2); padding: 0 var(--sf-s3) var(--sf-s3); }
+#hud .save-form[hidden] { display: none; }
+#hud .save-acts { display: flex; gap: var(--sf-s2); }
+#hud .save-acts .btn { flex: 1; min-height: var(--sf-touch); }
 .mass-unit { flex: none; min-width: 3.4em; color: var(--sf-ink-2, var(--dim)); font-weight: 500; }
 /* (its type and Set size on one row, under its look; the size typed on a row of its own when asked for) */
 .type-row { display: flex; flex: 1; align-items: center; gap: var(--sf-s3); min-width: 0; }
@@ -593,11 +598,11 @@ body { position: fixed; inset: 0; -webkit-tap-highlight-color: transparent; }
 #hud .sheet .row > .icon:first-child { width: 24px; height: 24px; margin: 0 10px; color: var(--accent); }
 .empty { margin: 18px; text-align: center; color: var(--dim); }
 /* typing: the sheet moves to the top of what the keyboard leaves visible */
-.explore.typing {
+.explore.typing, .more.typing {
   position: fixed; z-index: 5; top: calc(var(--safe-t) + 8px); left: calc(var(--safe-l) + 8px); right: calc(var(--safe-r) + 8px);
   max-height: calc(var(--visible-height, 100vh) - var(--safe-t) - 16px);
 }
-.explore.typing .sheet-grab { height: 10px; }
+.explore.typing .sheet-grab, .more.typing .sheet-grab { height: 10px; }
 .explore.typing .sheet-grab::before { display: none; }
 
 /* time */
@@ -764,7 +769,7 @@ kbd { font: inherit; font-size: 12px; padding: 1px 6px; border-radius: 5px; back
   .hud-fabs { position: fixed; right: calc(var(--safe-r) + var(--edge)); bottom: calc(var(--safe-b) + var(--edge)); flex-direction: column; align-items: flex-end; width: auto; max-width: calc(100vw - var(--safe-l) - var(--safe-r) - 20px); }
   .live-mark { top: calc(var(--safe-t) + var(--edge) + 1px); left: 50%; transform: translateX(-50%); }
   #hud[data-live] .hud-toast { top: calc(var(--safe-t) + 68px); }
-  .explore.typing {
+  .explore.typing, .more.typing {
     top: calc(var(--safe-t) + 66px); left: calc(var(--safe-l) + var(--edge) + 78px); right: auto; width: min(380px, 46vw);
     max-height: calc(var(--visible-height, 100vh) - var(--safe-t) - 76px);
   }
@@ -775,7 +780,7 @@ kbd { font: inherit; font-size: 12px; padding: 1px 6px; border-radius: 5px; back
   #hud .hud-tabs button { min-height: 48px; }
   .time-clock { font-size: 28px; }
   .transport { padding-bottom: 8px; }
-  .explore.typing { top: calc(var(--safe-t) + 8px); max-height: calc(var(--visible-height, 100vh) - var(--safe-t) - 16px); }
+  .explore.typing, .more.typing { top: calc(var(--safe-t) + 8px); max-height: calc(var(--visible-height, 100vh) - var(--safe-t) - 16px); }
 }
 @media (prefers-reduced-motion: reduce) {
   .sheet.on, .hud-coach { animation: none; }

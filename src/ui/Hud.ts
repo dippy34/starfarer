@@ -90,6 +90,10 @@ export interface HudHost {
   /** a saved scene was chosen from More's list (src/app/Saves.ts), or its Delete tapped twice */
   openSave(id: string): void;
   deleteSave(id: string): void;
+  /** the name a save of the scene as it is now is given unless another is typed ("Moon, 2 Oct 2026") */
+  saveName(): string;
+  /** Save this scene, under the name typed (none typed: `saveName`'s) */
+  saveScene(name: string): void;
 }
 
 export interface HudState {
@@ -465,6 +469,10 @@ const TEMPLATE = `
           <button class="row" type="button" data-fullscreen hidden>${ICON.fullscreen}<span class="row-text"><b>Full screen</b><small>Without the browser around it</small></span></button>
           <h3>Saved scenes</h3>
           <button class="row" type="button" data-act="save">${ICON.save}<span class="row-text"><b>Save this scene</b><small>Kept on this device, to open again from here</small></span></button>
+          <div class="save-form" hidden>
+            <label class="name-row"><span>Name</span><input class="name-field save-name" type="text" maxlength="60" autocomplete="off" autocapitalize="sentences" spellcheck="false" enterkeyhint="done"/></label>
+            <div class="save-acts"><button class="btn" type="button" data-save-cancel>Cancel</button><button class="btn primary" type="button" data-save-name>Save</button></div>
+          </div>
           <div class="saves" aria-label="Saved scenes"></div>
           <h3 class="help-title">How to move</h3>
           <table class="help touch-only">${TOUCH_HELP.map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join('')}</table>
@@ -556,6 +564,9 @@ export class Hud {
   private readonly placeSlider: HTMLInputElement;
   private readonly hueSlider: HTMLInputElement;
   private readonly nameField: HTMLInputElement;
+  /** More's Save this scene: the name it is to be saved under, typed (prefilled with the one it would be given) */
+  private readonly saveForm: HTMLElement;
+  private readonly saveField: HTMLInputElement;
   private readonly massField: HTMLInputElement;
   private readonly sizeField: HTMLInputElement;
   private massing = false;
@@ -582,6 +593,8 @@ export class Hud {
     this.placeSlider = el.querySelector<HTMLInputElement>('.card .placing .slider')!;
     this.hueSlider = el.querySelector<HTMLInputElement>('.card .placing .hue-slider')!;
     this.nameField = el.querySelector<HTMLInputElement>('.card .placing .name-field')!;
+    this.saveForm = el.querySelector<HTMLElement>('.more .save-form')!;
+    this.saveField = el.querySelector<HTMLInputElement>('.more .save-name')!;
     this.massField = el.querySelector<HTMLInputElement>('.card .placing .mass-field')!;
     this.sizeField = el.querySelector<HTMLInputElement>('.card .placing .size-field')!;
     this.cats = this.$('.cats');
@@ -630,6 +643,16 @@ export class Hud {
     this.hueSlider.addEventListener('pointerdown', () => { this.hueSliding = true; });
     for (const done of ['pointerup', 'pointercancel', 'change', 'blur']) this.hueSlider.addEventListener(done, () => { this.hueSliding = false; });
     this.hueSlider.addEventListener('keydown', (e) => { if (SLIDER_KEYS.has(e.key)) e.stopPropagation(); });
+    // the name a scene is saved under: every key typed is the field's own; Enter saves, Escape puts it away. While it is
+    // typed in, More moves to the top of what the keyboard leaves visible, as the search does
+    this.saveField.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') { e.preventDefault(); this.submitSave(); }
+      else if (e.key === 'Escape') this.closeSaveForm();
+    });
+    // (it stays there until the form is put away, not only while the field has the keyboard: a tap on Save takes the keyboard
+    // away first, and More moving back down under the finger then would have the tap land on something else)
+    this.saveField.addEventListener('focus', () => { this.$('.more').classList.add('typing'); setTimeout(() => this.saveField.scrollIntoView({ block: 'nearest' }), 350); });
     // the name of a world being put in place: taken when the field is left or Enter is pressed (not at every key), and the
     // field is let go of; every key typed in it is its own (no shortcut sees it)
     this.nameField.addEventListener('focus', () => { this.naming = true; });
@@ -819,6 +842,7 @@ export class Hud {
   closeSheet(): void {
     if (!this.sheet) return;
     if (this.sheet === 'explore') this.leaveSearch();
+    if (this.sheet === 'more' && !this.saveForm.hidden) this.closeSaveForm();
     this.sheet = null;
     this.showSlot();
   }
@@ -1061,6 +1085,27 @@ export class Hud {
     this.renderWatch(s);
     this.renderCard(s);
     this.showSlot();
+  }
+
+  /** Save this scene: its name, to type over or keep (the one it would be given, chosen), Save and Cancel. */
+  private openSaveForm(): void {
+    this.saveField.value = this.host.saveName();
+    this.saveForm.hidden = false;
+    this.saveField.focus();
+    this.saveField.select();
+  }
+
+  private closeSaveForm(): void {
+    this.saveForm.hidden = true;
+    this.saveField.blur();
+    this.$('.more').classList.remove('typing');
+  }
+
+  /** Saved under the name typed: one line, spaces at either end and runs of them made one, at most 60 characters. */
+  private submitSave(): void {
+    const name = this.saveField.value.replace(/\s+/g, ' ').trim().slice(0, 60);
+    this.closeSaveForm();
+    this.host.saveScene(name);
   }
 
   /**
@@ -1544,6 +1589,8 @@ export class Hud {
     else if ('sizeReal' in d) { this.sizeSlider.value = '0'; this.host.sizeHeld(true); this.host.setSize(0); this.host.sizeHeld(false); }
     else if ('live' in d) { if (this.state?.live) { if (this.sheet === 'live') this.closeSheet(); else this.openSheet('live'); } }
     else if ('coach' in d) { this.coach.hidden = true; store('coached'); }
+    else if ('saveName' in d) this.submitSave();
+    else if ('saveCancel' in d) this.closeSaveForm();
     else if (d.saveOpen) this.host.openSave(d.saveOpen);
     else if (d.saveDelete) {
       // (asked once more: a second tap on it deletes)
@@ -1551,6 +1598,8 @@ export class Hud {
       else { b.classList.add('armed'); b.textContent = 'Delete?'; }
     }
     else if ('fullscreen' in d) void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => this.toast('Full screen is not available here'));
+    // (Save this scene asks for its name first)
+    else if (d.act === 'save') this.openSaveForm();
     else if (d.act) {
       if (d.act === 'move' || d.act === 'remove') this.powerReason = null;
       if (b.classList.contains('notice-act')) this.clearNotice();

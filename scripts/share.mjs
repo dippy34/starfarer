@@ -450,13 +450,30 @@ for (const kind of kinds) {
     await page.evaluate(() => { const a = window.app, j = a.findByName('Jupiter'); a.physics.setMass(j, 2 * j.gm, a.clock.jdTdb); a.select(j); });
     await press(page, '#hud .hud-tabs [data-tab="more"]');
     if (!(await page.locator('#hud .sheet.more [data-act="save"]').count())) { check(on('Save this scene is in More'), false, 'no such row'); await ctx.close(); break saves; }
+    // (Save this scene asks for a name first: the one it would be given, chosen in its field, to type over or keep. Since 30 Nov
+    // 2026, the owner's "go" to names for the universes saved; it saved at once under that name before)
     await press(page, '#hud .sheet.more [data-act="save"]');
+    await frames(page, 2);
+    const form = await page.evaluate(() => { const f = document.querySelector('#hud .more .save-form'), i = f.querySelector('input'); return { shown: !f.hidden && f.getBoundingClientRect().height > 0, value: i.value, focused: document.activeElement === i, chosen: i.selectionStart === 0 && i.selectionEnd === i.value.length, h: i.getBoundingClientRect().height, font: getComputedStyle(i).fontSize }; });
+    check(on('Save this scene asks for a name: its field a thumb high, in 16 px text, holding the name it would be given, chosen to type over'),
+      form.shown && /^Jupiter, \d+ Oct 2026, changed$/.test(form.value) && form.focused && form.chosen && form.h >= 44 && form.font === '16px', JSON.stringify(form));
+    // a name of the explorer's own, with spaces to spare, typed over it; Enter saves
+    await page.keyboard.type('  My  heavy Jupiter ');
+    await page.keyboard.press('Enter');
     await frames(page, 2);
     const toastSaved = await text(page, '#hud .hud-toast');
     const sent = await liveState(page);
     const rows = await page.evaluate(() => [...document.querySelectorAll('#hud .more .saves .save-row')].map((r) => ({ name: r.querySelector('b').textContent, detail: r.querySelector('small').textContent })));
-    check(on('Save this scene keeps it on this device, and More lists it with a name and a date'), /^Saved: Jupiter, \d+ Oct 2026, changed$/.test(toastSaved) && rows.length === 1 && /^Jupiter, \d+ Oct 2026, changed$/.test(rows[0].name) && /^Saved \d+ \w{3} \d{4}, \d\d:\d\d UTC · live physics$/.test(rows[0].detail), `"${toastSaved}" ${JSON.stringify(rows)}`);
+    const after = await page.evaluate(() => ({ form: document.querySelector('#hud .more .save-form').hidden, paused: window.app.clock.paused }));
+    check(on('saved under the name typed (one line, its spaces tidied): it keeps it on this device, and More lists it by that name, with a date; the field is put away, and no key typed reached the app'),
+      toastSaved === 'Saved: My heavy Jupiter' && rows.length === 1 && rows[0].name === 'My heavy Jupiter' && /^Saved \d+ \w{3} \d{4}, \d\d:\d\d UTC · live physics$/.test(rows[0].detail) && after.form && after.paused,
+      `"${toastSaved}" ${JSON.stringify(rows)} ${JSON.stringify(after)}`);
     await page.screenshot({ path: path.join(outDir, `share-${kind}-saves.png`) });
+    // Cancel: the field put away, nothing saved
+    await press(page, '#hud .sheet.more [data-act="save"]');
+    await press(page, '#hud .more .save-form [data-save-cancel]');
+    const cancelled = await page.evaluate(() => ({ form: document.querySelector('#hud .more .save-form').hidden, rows: document.querySelectorAll('#hud .more .saves .save-row').length, kept: JSON.parse(localStorage.getItem('starfarer-saves')).length }));
+    check(on('Cancel puts the name away and saves nothing'), cancelled.form && cancelled.rows === 1 && cancelled.kept === 1, JSON.stringify(cancelled));
     // the page opened again, the real universe: the save opened from the list
     await go(`${base}?menu=0&time=${START}&paused=1&target=Earth&dist=6`);
     await press(page, '#hud .hud-tabs [data-tab="more"]');
@@ -506,6 +523,7 @@ for (const kind of kinds) {
     // (filled to the last few characters: large pieces while they go in, then ever smaller ones)
     await page.evaluate(() => { let i = 0; for (let size = 1 << 18; size >= 1; size >>= 1) { try { for (;;) localStorage.setItem(`filler-${i++}`, 'x'.repeat(size)); } catch { /* full at this size */ } } });
     await press(page, '#hud .sheet.more [data-act="save"]');
+    await press(page, '#hud .more .save-form [data-save-name]');
     await frames(page, 2);
     const full = await text(page, '#hud .hud-toast');
     check(on('with the storage full it says so plainly'), /^Not saved: this browser's storage for the app is full/.test(full), `"${full}"`);
@@ -520,6 +538,7 @@ for (const kind of kinds) {
     await pp.waitForFunction(() => window.app && window.app.frameCount > 30 && !document.getElementById('boot'), null, { timeout: 600000 });
     await press(pp, '#hud .hud-tabs [data-tab="more"]');
     await press(pp, '#hud .sheet.more [data-act="save"]');
+    await press(pp, '#hud .more .save-form [data-save-name]');
     await frames(pp, 2);
     const none = await text(pp, '#hud .hud-toast');
     check(on('where the browser keeps nothing (private browsing) it says so, and the app goes on'), /^Not saved: this browser keeps nothing for the app/.test(none) && await pp.evaluate(() => !window.appError), `"${none}"`);

@@ -845,8 +845,14 @@ export class App {
   }
 
   /** More, Save this scene: kept on this device, in the list under it. */
-  saveScene(): void {
-    const name = `${this.sceneWords(true)}${this.physics.on || this.changedHoles().length ? ', changed' : ''}`;
+  /** The name a save of the scene as it is now is given, unless another is typed: "Moon, 2 Oct 2026", ", changed" for a changed universe. */
+  saveName(): string {
+    return `${this.sceneWords(true)}${this.physics.on || this.changedHoles().length ? ', changed' : ''}`;
+  }
+
+  /** Save this scene on this device, under `typed` (one line, at most 60 characters; none: `saveName`'s), and say so. */
+  saveScene(typed = ''): void {
+    const name = typed.replace(/\s+/g, ' ').trim().slice(0, 60) || this.saveName();
     const how = saveScene(name, encodeLink(this.sceneView()), this.physics.on);
     if (how === 'kept') this.hud.toast(`Saved: ${name}`);
     else if (how === 'too many') this.hud.toast(`${SAVES_MOST} scenes are saved already: delete one to save another`, 4);
