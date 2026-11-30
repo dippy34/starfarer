@@ -1,5 +1,6 @@
 import { BackSide, BufferAttribute, ClampToEdgeWrapping, CustomBlending, DataTexture, IcosahedronGeometry, InstancedMesh, LinearFilter, Matrix3, Matrix4, Mesh, OneFactor, OneMinusSrcAlphaFactor, Quaternion, RGBAFormat, ShaderMaterial, SphereGeometry, type Texture, Vector2, Vector3 } from 'three';
 import { FIX_LOGDEPTH, GLOBALS, LITE, OUTPUT_FRAGMENT, PROJECT_PARS } from './shaders/xr';
+import { HAZE } from './Renderer';
 
 /** Vertical structure of the ring layer: Gaussian density with this standard deviation (m). */
 const SIGMA = 4.5;
@@ -154,6 +155,25 @@ ${FIX_LOGDEPTH}
 }`;
 
 /**
+ * The ring layer as the renderer's haze pass drew it, at fewer pixels than the frame (Renderer HAZE): read where this mesh,
+ * the slab's own shape, passes the depth test, so the ice chunks in front still hide it to the pixel. A tent over the pass's
+ * 3 x 3 neighbours, as for the volume pass (each of its pixels takes its samples at a depth of its own).
+ */
+const SLAB_VIEW_FRAG = /* glsl */ `
+#include <common>
+#include <logdepthbuf_pars_fragment>
+uniform sampler2D tHaze;
+uniform vec2 uInvFb;
+uniform vec2 uTexel;
+void main() {
+  vec2 uv = gl_FragCoord.xy * uInvFb;
+  gl_FragColor = 0.25 * (texture2D(tHaze, uv + vec2(-0.5, -0.5) * uTexel) + texture2D(tHaze, uv + vec2(0.5, -0.5) * uTexel)
+                       + texture2D(tHaze, uv + vec2(-0.5, 0.5) * uTexel) + texture2D(tHaze, uv + vec2(0.5, 0.5) * uTexel));
+${OUTPUT_FRAGMENT}
+  #include <logdepthbuf_fragment>
+}`;
+
+/**
  * The ring layer itself around the explorer: particles too small or too far to draw one by one,
  * as a medium. Along each ray the light is integrated through the layer (Gaussian in height, its
  * optical depth from the measured profile at each point's radius), each bit lit by sunlight dimmed
@@ -279,6 +299,8 @@ export class RingParticles {
   readonly mesh: InstancedMesh;
   /** the layer as a medium around the explorer (drawn while within a few km of the plane) */
   readonly slab: Mesh;
+  /** the slab as the haze pass drew it, in the frame (Renderer HAZE; in a headset the slab itself is drawn) */
+  readonly slabView: Mesh;
   private mat: ShaderMaterial;
   private slabMat: ShaderMaterial;
   private profileTex: Texture | null = null;
@@ -331,6 +353,18 @@ export class RingParticles {
     this.slab.visible = false;
     this.slab.renderOrder = 3;
     this.slab.name = 'ring-slab';
+    this.slabView = new Mesh(this.slab.geometry, new ShaderMaterial({
+      name: 'ring-slab-view', vertexShader: SLAB_VERT, fragmentShader: SLAB_VIEW_FRAG,
+      uniforms: { tHaze: HAZE.texture, uInvFb: HAZE.invFb, uTexel: HAZE.texel, uPullIn: GLOBALS.uPullIn, uDepthK: GLOBALS.uDepthK },
+      transparent: true, depthWrite: false, side: BackSide,
+      blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor,
+    }));
+    this.slabView.matrixAutoUpdate = false;
+    this.slabView.frustumCulled = false;
+    this.slabView.visible = false;
+    this.slabView.renderOrder = 3;
+    this.slabView.name = 'ring-slab-view';
+    HAZE.pairs.add({ source: this.slab, view: this.slabView });
     this.loadProfile(texUrl);
   }
 
@@ -418,6 +452,8 @@ export class RingParticles {
     // triangles (a box the ring's size came out garbled)
     this.slab.matrix.makeScale(SLAB_PROXY, SLAB_PROXY, SLAB_PROXY);
     this.slab.matrixWorldNeedsUpdate = true;
+    this.slabView.matrix.copy(this.slab.matrix);
+    this.slabView.matrixWorldNeedsUpdate = true;
     const u = this.slabMat.uniforms;
     (u.uToRing.value as Matrix3).copy(toBody);
     (u.uCamR.value as Vector3).copy(cam);

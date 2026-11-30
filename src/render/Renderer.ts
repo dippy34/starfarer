@@ -1,6 +1,6 @@
 import {
   AdditiveBlending, CustomToneMapping, DataUtils, DepthTexture, FloatType, Group, HalfFloatType, LinearFilter, Mesh, NoBlending, NoToneMapping,
-  type Object3D, OrthographicCamera, PerspectiveCamera, PlaneGeometry, Quaternion, RGBAFormat, Scene, ShaderMaterial, Vector2,
+  type Object3D, OrthographicCamera, PerspectiveCamera, PlaneGeometry, Quaternion, RGBAFormat, Scene, ShaderMaterial, type Texture, Vector2,
   Vector3, WebGLCoordinateSystem, WebGLRenderer, WebGLRenderTarget,
 } from 'three';
 import { BLOOM, BLOOM_LEVELS } from './shaders/bloom';
@@ -65,6 +65,12 @@ export const VOLUMES = {
   meshes: new Set<Object3D>(),
   /** desktop: three quarters keeps a remnant's finest filaments (half resolution softens them) */
   scale: 0.75,
+  /**
+   * ...but never more of its pixels to a CSS pixel than this: the 0.75 of a desktop's 2 (`Renderer.volumeScale`). A phone of 3
+   * pixels to a CSS pixel drew 2.25, the same filaments with 2.25 times the work, and the volumes are what is slow there (the
+   * Milky Way from outside, 30 Nov 2026: seven tenths of the frame)
+   */
+  density: 1.5,
   /** headset: half (the cost there is two eyes of full-screen marching) */
   scaleXr: 0.5,
   /** uniform of every volume: radians per pixel of the pass it is being drawn in (its noise's level of detail) */
@@ -79,6 +85,33 @@ export const VOLUMES = {
   /** whether any volume is to be drawn at all */
   any(): boolean {
     for (const m of this.meshes) if (m.visible && m.parent?.visible !== false) return true;
+    return false;
+  },
+};
+
+/**
+ * Hazes: a medium round the eye whose picture is smooth across the screen (the layer of Saturn's rings seen from inside it,
+ * RingParticles' slab), drawn at fewer pixels than the frame into a target of its own before it, then put into the frame at
+ * its own place by a mesh of the same shape that reads that picture (`texture`, at `gl_FragCoord.xy * invFb`: uniforms to
+ * share). Its colour does not depend on what is in front of it, so the depth test of that mesh, at the frame's own
+ * resolution, alone decides where it shows: edges stay sharp. Each is a pair: `source` (its own material) and `view` (the
+ * mesh that reads the picture); the renderer puts the source on `layer` (which the main camera does not see) and shows the
+ * view, or, in a headset, draws the source in the frame itself and hides the view. From 30 Nov 2026: inside Saturn's rings
+ * the layer was six tenths of the frame, drawn at every pixel of a phone's three to a CSS pixel.
+ */
+export const HAZE = {
+  layer: 5,
+  pairs: new Set<{ source: Object3D; view: Object3D }>(),
+  /** pixels of the haze to a CSS pixel, at most (a phone of 3 draws a third of its width) */
+  density: 1,
+  /** and at most this share of the frame's width, as the volume pass (at half, the ring plane seen edge-on, a line a pixel or
+   * two thick, came out a pixel softer on a desktop of 1) */
+  scale: 0.75,
+  texture: { value: null as Texture | null },
+  invFb: { value: new Vector2(1, 1) },
+  texel: { value: new Vector2(1, 1) },
+  any(): boolean {
+    for (const { source } of this.pairs) if (source.visible && source.parent?.visible !== false) return true;
     return false;
   },
 };
@@ -444,6 +477,34 @@ ${OUTPUT_FRAGMENT}
     }
   }
 
+  /** The hazes (HAZE) at `scale` of the frame (`fbW` x `fbH` pixels) into their own target, for their meshes in the frame to read. */
+  private hazePass(fbW: number, fbH: number, scale: number): void {
+    if (!HAZE.any()) return;
+    const w = Math.max(1, Math.round(fbW * scale)), h = Math.max(1, Math.round(fbH * scale));
+    if (!this.hazeTarget) {
+      this.hazeTarget = new WebGLRenderTarget(w, h, { type: HalfFloatType, depthBuffer: false, minFilter: LinearFilter, magFilter: LinearFilter });
+    } else if (this.hazeTarget.width !== w || this.hazeTarget.height !== h) this.hazeTarget.setSize(w, h);
+    const gl = this.gl;
+    gl.setRenderTarget(this.hazeTarget);
+    gl.setClearColor(0x000000, 0);
+    gl.clear(true, false, false);
+    const mask = this.camera.layers.mask;
+    this.camera.layers.set(HAZE.layer);
+    try {
+      gl.render(this.scene, this.camera);
+    } finally {
+      this.camera.layers.mask = mask;
+    }
+    HAZE.texture.value = this.hazeTarget.texture;
+    HAZE.invFb.value.set(1 / fbW, 1 / fbH);
+    HAZE.texel.value.set(1 / w, 1 / h);
+  }
+
+  /** The volume pass's share of the frame's width (not in a headset): VOLUMES.scale, at most VOLUMES.density pixels to a CSS pixel. */
+  volumeScale(): number {
+    return Math.min(VOLUMES.scale, VOLUMES.density / (this.pixelRatio * this.renderScale));
+  }
+
   /**
    * The volume layer at `scale` of the frame (`fbW` x `fbH` pixels) into its own target, for adding
    * to the frame first (see VOLUMES). False when nothing is to be added: no volume visible, or
@@ -515,6 +576,7 @@ ${OUTPUT_FRAGMENT}
   }
 
   private warnedXrTarget = false;
+  private hazeTarget: WebGLRenderTarget | null = null;
   private _p = new Vector3();
   private _s = new Vector3();
 
@@ -526,6 +588,8 @@ ${OUTPUT_FRAGMENT}
     if (this.governor.update(performance.now(), governorBudget(display, this.phone && !this.presenting, this.phoneFps), PERF.cpuMs[PERF.head], PERF.gpuMs[PERF.head])) this.applyQuality();
     // (the headset's frame has no bloom pass)
     BLOOM.uBloom.value = this.presenting || !this.bloomTargets.length ? 0 : this.bloomStrength;
+    // (a haze's source on its own layer, read by its view; in a headset drawn in the frame itself)
+    for (const h of HAZE.pairs) { h.source.layers.set(this.presenting ? 0 : HAZE.layer); h.view.visible = !this.presenting && h.source.visible; }
     if (this.presenting) {
       // three binds the headset's framebuffer (an XR render target backed by the session's
       // projection layer) before every XR frame: draw into that, never into the page canvas.
@@ -545,7 +609,8 @@ ${OUTPUT_FRAGMENT}
       gl.render(this.scene, this.camera);
       return;
     }
-    this.volQuad.visible = this.volumePass(this.width, this.height, VOLUMES.scale);
+    this.volQuad.visible = this.volumePass(this.width, this.height, this.volumeScale());
+    this.hazePass(this.width, this.height, Math.min(HAZE.scale, HAZE.density / (this.pixelRatio * this.renderScale)));
     gl.setRenderTarget(this.hdr);
     gl.setClearColor(0x000000, 1);
     gl.clear(true, true, true);

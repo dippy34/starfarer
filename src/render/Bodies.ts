@@ -593,7 +593,7 @@ export class BodiesLayer {
     }
     if (this.glare) out.push(this.glare);
     if (this.sunCorona) out.push(this.sunCorona.mesh);
-    if (this.ringParticles) out.push(this.ringParticles.mesh, this.ringParticles.slab);
+    if (this.ringParticles) out.push(this.ringParticles.mesh, this.ringParticles.slab, this.ringParticles.slabView);
     if (this.clouds) out.push(this.clouds.mesh);
     return out;
   }
@@ -896,7 +896,7 @@ export class BodiesLayer {
     if (!this.ringParticles) {
       this.ringParticles = new RingParticles(`${this.texBase}/${ring.texture}`, ring.innerKm * 1e3, ring.outerKm * 1e3, [0.75, 0.68, 0.58], this.surfaceExposure);
       this.ringParticlesBody = b;
-      this.group.add(this.ringParticles.mesh, this.ringParticles.slab);
+      this.group.add(this.ringParticles.mesh, this.ringParticles.slab, this.ringParticles.slabView);
     }
   }
 

@@ -29,7 +29,7 @@ import { FlashLayer } from '../render/Flash';
 import { FuturesLayer } from '../render/Futures';
 import { TrailsLayer } from '../render/Trails';
 import { ProceduralStarLayer } from '../render/ProceduralStarLayer';
-import { Renderer, type ViewInfo, VOLUMES } from '../render/Renderer';
+import { HAZE, Renderer, type ViewInfo, VOLUMES } from '../render/Renderer';
 import { GLOBALS, LITE, depthK } from '../render/shaders/xr';
 import { SkyLayer } from '../render/Sky';
 import { CometBody } from './CometBody';
@@ -4462,7 +4462,7 @@ export class App {
     // the volume pass: its pixels are larger than the frame's (their noise's level of detail), and
     // inside a hole's lensing region it is not seen at all (the hole draws the surroundings itself)
     // (a phone in the lighter shaders keeps the screen's own volume pass: only a headset's is half resolution)
-    VOLUMES.pixelAngle.value = pixelAngle / Math.min(1, this.vr.active ? VOLUMES.scaleXr : VOLUMES.scale);
+    VOLUMES.pixelAngle.value = pixelAngle / Math.min(1, this.vr.active ? VOLUMES.scaleXr : this.renderer.volumeScale());
     VOLUMES.covered = this.holes.views.some((v) => v.inside);
     this.jets.update(this.rig.upos, pixelAngle, now / 1000);
     HITCH.lap('holes');
@@ -4545,7 +4545,8 @@ export class App {
     UPLOADS.pump();
     HITCH.lap('uploads');
     PERF.gpuBegin();
-    this.holes.capture(this.renderer.gl, this.renderer.scene, [this.renderer.rig, this.renderer.volQuad, this.jets.group, this.orbits.group, ...this.vr.sceneOverlays], psf);
+    // (as the volume pass, a haze's view is a picture of this camera's view only: Renderer HAZE)
+    this.holes.capture(this.renderer.gl, this.renderer.scene, [this.renderer.rig, this.renderer.volQuad, ...[...HAZE.pairs].map((h) => h.view), this.jets.group, this.orbits.group, ...this.vr.sceneOverlays], psf);
     this.holes.miniatures(this.renderer.gl);
     HITCH.lap('holeCapture');
     PERF.lap('capture');

@@ -88,3 +88,35 @@ the governor now gives up sharpness only below 30 frames a second (`PHONE_FPS`, 
 only at its lowest level, as a last resort (`PHONE_LITE_FROM` 3 in App.ts). The frame rate to aim for
 on a phone is "smooth enough to look around", not 60.
 
+
+## 30 Nov 2026: the two slowest views, cheaper with nothing seen to change (the owner's "go" to "smoother on iPhone")
+
+Measured here (headless Chromium's software renderer, a 390x844 view at one pixel to a CSS pixel, the governor off, the
+benchmark's own set-ups; a scratch script, not kept), each part switched off in turn: what is slow in the two views the
+owner's iPhone drew slowest is one effect each, drawn per pixel.
+
+| view | frame | without its heaviest part | that part |
+|---|---|---|---|
+| the Milky Way from outside | 437 ms | 127 ms without `MilkyWayVolume` | seven tenths |
+| inside Saturn's rings | 370 ms | 156 ms without the rings' slab (the layer as a medium) | six tenths |
+| inside Saturn's rings | 370 ms | 335 ms without the ice chunks (389k triangles on the phone) | a tenth |
+
+What was changed:
+- *The Milky Way's volume* (`MilkyWayVolume`, FRAG): its seven value noises per step shape only the young disc and the
+  dust (scale heights 90 and 110 pc); further than `Z_NOISE` (500 pc) from the plane each noise term is now its average
+  (`NOISE_MEAN`, from 60,000 samples of the shader's own noise). 26 % off the whole frame here at a 400-pc cut, 23 % at 600;
+  the pictures differ by at most 3 levels of 255 (500 chosen between them).
+- *The volume pass on a sharp screen* (`VOLUMES.density`, `Renderer.volumeScale`): at most 1.5 of its pixels to a CSS pixel,
+  a desktop's 0.75 of 2. A phone of 3 drew 2.25: now 0.5 of its frame at the governor's top level (2.25 times fewer pixels
+  in every volume: the Milky Way, the nebulae, the galaxies from inside, comet tails), the same at a desktop of 2 or less.
+  Not seen here (the software renderer is drawn at one pixel to a CSS pixel).
+- *The rings' slab* (`Renderer` HAZE, `RingParticles.slabView`): drawn at most one pixel to a CSS pixel and three quarters of
+  the frame's width (measured at half: the ring plane seen edge-on, a line a pixel or two thick, came out a pixel softer at one
+  pixel to a CSS pixel, so a desktop keeps three quarters) into a target of its own, then put into the frame by a sphere of its own shape that reads it, so the depth test at
+  full resolution still hides it behind the ice chunks to the pixel (its colour does not depend on what is in front). 36 %
+  off the frame here; on a phone of 3, a ninth of the pixels. The pictures differ by at most 2 levels of 255. A headset
+  draws the slab in its frame as before.
+
+Before and after here, the four heavy views (ms, the second run): Milky Way 492 → 394, rings 365 → 234, Orion 688 → 735
+and Andromeda 724 → 757 (those two not changed at one pixel to a CSS pixel: the run's own spread). Next: the owner's
+benchmark on the developers' site (https://dev.starfarer.pages.dev/?bench=1) to see what it gives on the phone.

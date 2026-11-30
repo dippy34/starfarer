@@ -316,13 +316,16 @@ updates are kept, as JPEGs at most 960 px wide, to keep the site under GitHub Pa
     resolution, backscattering phase function with opposition surge, penumbra, Saturnshine). Within
     3 km of the plane `RingParticles.slab` draws the whole ring as a medium (Gaussian layer, σ 4.5 m,
     measured optical depth, sunlight dimmed by the layer, self-gravity wakes) on a sphere around the
-    eye; the ice chunks are shaded and fogged by the same layer (`LAYER_GLSL`).
+    eye; the ice chunks are shaded and fogged by the same layer (`LAYER_GLSL`). Since 30 Nov 2026 the slab is drawn at
+    fewer pixels by the renderer's haze pass and put into the frame by `slabView` (`Renderer` HAZE; docs/notes/phone-speed.md).
   - Star surfaces: `shaders/star.ts` (arithmetic hash: `sin` of large arguments lined the pattern
     up on a grid); the corona glow fades close to a star (`StarCorona`). The face itself has been
     redrawn since (clean-up pass, part 5).
   - Milky Way from outside: `MilkyWayVolume` ray-marches the galaxy model per pixel (with H II knots,
     OB associations, dust lanes on the arms' inner edges, feathers) and takes over from the glow cube
-    a few kpc outside the disc.
+    a few kpc outside the disc. Further than 500 pc from the plane its noise terms are their averages (`Z_NOISE`,
+    `NOISE_MEAN`: no pixel tells them apart, a quarter of the frame saved); the volume pass draws at most 1.5 pixels to a
+    CSS pixel (`VOLUMES.density`: a phone of 3 drew 2.25).
   - Point sources fade in over the last ~1.3 mag above the cut-off (`psf.ts`).
   - Shot scripts for visual review: `scripts/shots/{comet,rings,solar}.mjs`.
   - Spacecraft models (`SpacecraftLayer.parts`): ISS (Sun-tracking arrays), Hubble, JWST, Voyager,

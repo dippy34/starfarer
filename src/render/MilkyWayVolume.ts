@@ -11,6 +11,15 @@ const f = (x: number) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
 /** Half extents of the galaxy's box (pc), as in Galaxy.galaxyBounds. */
 const EXT = new Vector3(22000, 22000, 4000);
 
+/** Further from the galaxy's plane than this (pc), the noise that shapes its young disc and dust is replaced by its average (FRAG). */
+const Z_NOISE = 500;
+/**
+ * The averages of the noise terms (FRAG): of 0.12 + 2.6 cl² (the dust's clumps), of smoothstep(0.55, 0.85, spur) (its
+ * feathers), of (0.25 + 1.5 big)(0.35 + assoc) (the young stars' clustering) and of the H II knots; 0.35 + big is 0.85 (the
+ * noise's own average is a half). From 60,000 samples of the shader's own value noise (gNoise, shaders/galaxy.ts), 30 Nov 2026.
+ */
+const NOISE_MEAN = { clumps: 0.8174, spurs: 0.1656, young: 1.0526, knots: 1.8781 };
+
 const VERT = /* glsl */ `
 #include <common>
 #include <logdepthbuf_pars_vertex>
@@ -77,23 +86,34 @@ void main() {
     vec3 p = uCam + d * (t + ds * (first > 0.5 ? jit : 0.5));
     first = 0.0;
     populations(p, pop, dust, arms);
-    // structure seen from outside (mostly in the plane: the patterns are stretched vertically so a
-    // face-on ray through the disc keeps their contrast)
-    vec3 pf = p / vec3(1.0, 1.0, 4.0);
-    float cl = gNoise(pf / 140.0) * 0.65 + gNoise(pf / 47.0) * 0.35;
-    float big = gNoise(pf / 700.0 + 5.0);
     // dust lanes: on the inner (leading) edge of each arm, as in other spirals, plus feathers
     // (spurs) crossing between the arms at a steep angle
     float c1 = cos(0.09), s1 = sin(0.09);
     float lane = armFactor(vec2(c1 * p.x - s1 * p.y, s1 * p.x + c1 * p.y));
-    vec2 rad = p.xy / max(length(p.xy), 1.0);
-    float spur = gNoise(vec3(dot(p.xy, rad) / 90.0, dot(p.xy, vec2(-rad.y, rad.x)) / 900.0, p.z / 200.0) + 31.0);
-    dust *= (0.12 + 2.6 * cl * cl) * (0.35 + 1.0 * big) * (0.5 + 1.6 * lane + 0.8 * smoothstep(0.55, 0.85, spur));
-    // young stars: clustered into OB associations and star clouds along the arms
-    float assoc = pow(gNoise(pf / 260.0 + 9.0), 3.0) * 4.0;
-    pop.y *= (0.25 + 1.5 * big) * (0.35 + assoc);
-    // H II regions: compact pink knots where the young disc is dense
-    float knots = pow(gNoise(pf / 55.0 + 17.0), 8.0) * 40.0 + pow(gNoise(pf / 140.0 + 3.0), 10.0) * 25.0;
+    float cl, knots;
+    // (the noise below shapes only the young disc and the dust, whose scale heights are 90 and 110 pc: further from the plane
+    // than Z_NOISE their light and dust are under a hundredth of the plane's, and there each noise term is its average, which
+    // no pixel tells apart: 0.3 of the volume's time was spent out there, on noise nobody saw)
+    if (abs(p.z) < ${f(Z_NOISE)}) {
+      // structure seen from outside (mostly in the plane: the patterns are stretched vertically so a
+      // face-on ray through the disc keeps their contrast)
+      vec3 pf = p / vec3(1.0, 1.0, 4.0);
+      cl = gNoise(pf / 140.0) * 0.65 + gNoise(pf / 47.0) * 0.35;
+      float big = gNoise(pf / 700.0 + 5.0);
+      vec2 rad = p.xy / max(length(p.xy), 1.0);
+      float spur = gNoise(vec3(dot(p.xy, rad) / 90.0, dot(p.xy, vec2(-rad.y, rad.x)) / 900.0, p.z / 200.0) + 31.0);
+      dust *= (0.12 + 2.6 * cl * cl) * (0.35 + 1.0 * big) * (0.5 + 1.6 * lane + 0.8 * smoothstep(0.55, 0.85, spur));
+      // young stars: clustered into OB associations and star clouds along the arms
+      float assoc = pow(gNoise(pf / 260.0 + 9.0), 3.0) * 4.0;
+      pop.y *= (0.25 + 1.5 * big) * (0.35 + assoc);
+      // H II regions: compact pink knots where the young disc is dense
+      knots = pow(gNoise(pf / 55.0 + 17.0), 8.0) * 40.0 + pow(gNoise(pf / 140.0 + 3.0), 10.0) * 25.0;
+    } else {
+      cl = 0.5;
+      dust *= ${f(NOISE_MEAN.clumps)} * 0.85 * (0.5 + 1.6 * lane + 0.8 * ${f(NOISE_MEAN.spurs)});
+      pop.y *= ${f(NOISE_MEAN.young)};
+      knots = ${f(NOISE_MEAN.knots)};
+    }
     vec3 j = ${f(LUM.thin)} * pop.x * (0.8 + 0.35 * arms) * C_OLD + ${f(LUM.young)} * pop.y * C_YOUNG * (0.6 + 0.8 * cl)
            + ${f(LUM.thick)} * pop.z * C_OLD + ${f(LUM.bulge)} * pop.w * C_BULGE
            + 0.02 * pop.y * knots * C_HII;
