@@ -90,7 +90,9 @@ const shown = (page, sel) => page.evaluate((sel) => {
 const press = async (page, sel) => {
   if (/\.card \[data-(power|act="(move|remove|share|centre)")/.test(sel)) await openCard(page);
   const b = page.locator(sel).first();
-  await b.scrollIntoViewIfNeeded();
+  // (as long as the tap may take: a runner's page can be busy for over 30 s just after a far place is chosen, Andromeda's flight
+  // under way in its software renderer, and the scroll waited only Playwright's 30 s: docs/notes/testing.md)
+  await b.scrollIntoViewIfNeeded({ timeout: 120000 });
   // An unavailable power is deliberately still a real tap target: it explains itself. Playwright
   // otherwise treats aria-disabled as a reason not to touch it at all.
   const force = (await b.getAttribute('aria-disabled')) === 'true';
