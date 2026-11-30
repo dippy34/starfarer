@@ -55,7 +55,7 @@ export class StartMenu {
         <header class="sm-head">
           <div class="sm-kicker">A real-scale universe</div>
           <h1 class="sm-title">${PRODUCT_NAME.toUpperCase()}</h1>
-          <div class="sm-sub">2.75 million real stars · every planet and moon · black holes · walk on other worlds</div>
+          <div class="sm-sub">Real stars, planets and black holes. Fly anywhere, land, and make your own.</div>
         </header>
         <nav class="sm-list" aria-label="Main menu"></nav>
         <div class="sm-credits" hidden>
@@ -68,7 +68,7 @@ export class StartMenu {
         </div>
       </main>
       <footer class="sm-foot">
-        <span class="sm-keys"><kbd>↑</kbd><kbd>↓</kbd> choose</span><span class="sm-keys"><kbd>Enter</kbd> start</span><span class="sm-keys">Gamepad <kbd>A</kbd></span><span class="sm-tap">Tap to choose</span>
+        <span class="sm-keys"><kbd>↑</kbd><kbd>↓</kbd> choose</span><span class="sm-keys"><kbd>Enter</kbd> start</span><span class="sm-keys">Gamepad <kbd>A</kbd></span>
       </footer>`;
     host.appendChild(root);
     this.root = root;
@@ -98,10 +98,11 @@ export class StartMenu {
   private items(): Item[] {
     const vr = this.app.vr.supported;
     return [
-      { id: 'sim', label: 'Simulator', sub: 'Fly anywhere: planets, stars, galaxies, black holes. Land and walk.' },
-      { id: 'story', label: 'Story mode', sub: 'A journey across the galaxy', disabled: true, badge: 'Coming soon' },
+      { id: 'sim', label: 'Simulator', sub: 'Fly to any planet, star or galaxy, and land' },
       // (the sandbox's empty universe: everything taken away, to make your own from nothing; App.emptyUniverse)
-      { id: 'empty', label: 'Empty universe', sub: 'Start in empty space and make your own stars and worlds' },
+      { id: 'empty', label: 'Empty universe', sub: 'Start from nothing and make your own' },
+      // (shown, so that it is known to be coming, but as small as Credits: the first screen keeps to what can be done now)
+      { id: 'story', label: 'Story mode', sub: 'A journey across the galaxy', disabled: true, badge: 'Coming soon' },
       ...(vr ? [{ id: 'vr' as const, label: 'Enter VR', sub: 'Put the headset on and choose there' }] : []),
       // (the benchmark is not on the title screen for players: ?bench=1 runs it, src/perf/Bench.ts)
       { id: 'credits', label: 'Credits', sub: 'Where the data comes from' },
@@ -114,7 +115,7 @@ export class StartMenu {
     for (const it of this.items()) {
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = `sm-item${it.id === 'credits' ? ' sm-small' : ''}`;
+      b.className = `sm-item${it.id === 'credits' || it.id === 'story' ? ' sm-small' : ''}`;
       b.dataset.id = it.id;
       b.disabled = !!it.disabled;
       if (it.disabled) b.setAttribute('aria-disabled', 'true');

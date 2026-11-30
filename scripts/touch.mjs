@@ -102,8 +102,20 @@ const centreOf = async (page, sel) => {
   const f = await fingers(page);
   await f.tap(await centreOf(page, '#start-menu [data-id="sim"]'));
   await page.waitForFunction(() => !document.getElementById('start-menu'), null, { timeout: 60000 });
-  const coach = await page.evaluate(() => !document.querySelector('.hud-coach').hidden);
-  check('first time on a phone: the gestures are explained', coach);
+  // (how to play: three steps, a tap, Go there and Create, then how fingers move the view, in a line; all in sight. Since
+  // 30 Nov 2026: the first card had said only how fingers move the view, not what there is to do)
+  const coach = await page.evaluate(() => {
+    const c = document.querySelector('.hud-coach'), card = c.querySelector('.coach-card'), r = card.getBoundingClientRect();
+    const seen = (el) => { const b = el.getBoundingClientRect(); return b.height > 0 && b.width > 0; };
+    return {
+      shown: !c.hidden, title: card.querySelector('h2').textContent,
+      steps: [...card.querySelectorAll('ol li')].map((li) => [...li.querySelectorAll('b')].map((b) => b.innerText.trim()).join('+')),
+      hands: [...card.querySelectorAll('.coach-hands')].filter(seen).map((p) => p.textContent),
+      inside: r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth,
+    };
+  });
+  check('first time on a phone: how to play in three steps (tap something, Go there, Create), and how fingers move the view in a line, all in sight',
+    coach.shown && coach.title === 'How to play' && coach.steps.join() === 'Tap,Go there+Land,Create' && coach.hands.length === 1 && /pinch to zoom/.test(coach.hands[0]) && coach.inside, JSON.stringify(coach));
   await page.screenshot({ path: path.join(outDir, 'touch-1-coach.png'), timeout: 300000 });
   await f.tap(await centreOf(page, '.hud-coach [data-coach]'));
   check('"Start exploring" puts the explanation away', await page.evaluate(() => document.querySelector('.hud-coach').hidden));

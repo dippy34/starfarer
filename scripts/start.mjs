@@ -165,6 +165,19 @@ if (which !== 'vr') {
   await page.waitForFunction(() => !document.getElementById('start-menu'), null, { timeout: 30000 });
   const after = await page.evaluate(() => ({ hud: getComputedStyle(document.querySelector('.hud-dock')).visibility, labels: window.app.labels.enabled, menu: !!window.startMenu?.isOpen }));
   check('Simulator starts the explorer (menu gone, HUD and labels back)', after.hud !== 'hidden' && after.labels && !after.menu, JSON.stringify(after));
+  // (the first time, how to play: three steps in the words of a mouse, and how it moves the view. Since 30 Nov 2026: at a desk
+  // there had been only a line of keys)
+  const coach = await page.evaluate(() => {
+    const c = document.querySelector('.hud-coach'), card = c.querySelector('.coach-card');
+    const seen = (el) => { const b = el.getBoundingClientRect(); return b.height > 0 && b.width > 0; };
+    return {
+      shown: !c.hidden, title: card.querySelector('h2').textContent,
+      steps: [...card.querySelectorAll('ol li')].map((li) => [...li.querySelectorAll('b')].map((b) => b.innerText.trim()).join('+')),
+      hands: [...card.querySelectorAll('.coach-hands')].filter(seen).map((p) => p.textContent),
+    };
+  });
+  check('the first time at a desk, how to play in three steps in the words of a mouse (click something, Go there, Create), and how it moves the view',
+    coach.shown && coach.title === 'How to play' && coach.steps.join() === 'Click,Go there+Land,Create' && coach.hands.length === 1 && /wheel to zoom/.test(coach.hands[0]), JSON.stringify(coach));
   await frames(3);
   await page.keyboard.press('KeyL');
   await frames(2);

@@ -2015,6 +2015,14 @@ above is validated against JPL Horizons and stays as it is unless something is w
      explorer cannot do without that fails names itself on the screen, with "Try again"; one it
      can do without says "not available". Put off until the explorer is on the screen: the
      ground materials (24 files, 7.4 MB, were fetched first thing) and the lists' thumbnails.
+   - *The first minutes* (30 Nov 2026, the owner's "go for it" to a clearer start for new play testers): the title
+     screen says what the app is in one line ("Real stars, planets and black holes. Fly anywhere, land, and make your
+     own."), Simulator and Empty universe each in a few words, Story mode a small dim row like Credits (still shown, still
+     disabled); a touch screen has no "Tap to choose". After Simulator, the first time on any device, the card "How to play"
+     (`Hud.welcome`, `.hud-coach`): 1 tap (a mouse: click) a planet or a star to see what it is, 2 Go there flies you to it
+     and Land puts you on the ground, 3 Create makes your own; then how fingers (or a mouse) move the view, in one line.
+     Start exploring puts it away for good (`coached`); later visits at a desk get the line of keys. The loading screen
+     was already short and is as it was.
    - *Star points* (`shaders/psf.ts`). They were Gaussians 0.6 CSS px wide and up, read at
      pixel centres, on a canvas of at most 2 pixels per CSS pixel: a phone of 3 stretches that
      canvas one and a half times, so every star was a soft blob and the dither showed as a faint

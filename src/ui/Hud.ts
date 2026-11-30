@@ -482,14 +482,15 @@ const TEMPLATE = `
     </nav>
   </div>
   <div class="hud-coach" hidden>
-    <div class="coach-card" role="dialog" aria-label="Getting around">
-      <h2>Getting around</h2>
-      <ul>
-        <li><b>Drag</b> to turn round the world in front of you</li>
-        <li><b>Pinch</b> to zoom, all the way down to the ground</li>
-        <li><b>Two fingers</b> to look around</li>
-        <li><b>Tap</b> anything to see what it is, <b>double-tap</b> to fly there</li>
-      </ul>
+    <div class="coach-card" role="dialog" aria-label="How to play">
+      <h2>How to play</h2>
+      <ol class="coach-steps">
+        <li><b><span class="touch-only">Tap</span><span class="mouse-only">Click</span></b> a planet or a star to see what it is</li>
+        <li><b>Go there</b> flies you to it, and <b>Land</b> puts you on the ground</li>
+        <li><b>Create</b> makes your own planet, star or black hole</li>
+      </ol>
+      <p class="coach-hands touch-only">Drag to turn round it · pinch to zoom · two fingers to look around</p>
+      <p class="coach-hands mouse-only">Right-drag to turn round it · wheel to zoom · drag to look around · H for every key</p>
       <button class="btn primary" type="button" data-coach>Start exploring</button>
     </div>
   </div>`;
@@ -1005,11 +1006,13 @@ export class Hud {
     this.toastTimer = window.setTimeout(() => this.toastEl.classList.remove('show'), seconds * 1000);
   }
 
-  /** After the title screen: how to get around, once, for fingers; a line of keys otherwise. */
+  /**
+   * After the title screen, the first time: how to play, in three steps (tap or click something, Go there, Create) and a line
+   * of how to move, in the words of fingers or of a mouse. After that, at a desk, a line of keys.
+   */
   welcome(touch = this.coarse): void {
-    if (!touch) { this.toast('H: help · T: tour · Enter: search', 4); return; }
-    if (stored('coached')) return;
-    this.coach.hidden = false;
+    if (!stored('coached')) { this.coach.hidden = false; return; }
+    if (!touch) this.toast('H: help · T: tour · Enter: search', 4);
   }
 
   // ------------------------------------------------------------------ state

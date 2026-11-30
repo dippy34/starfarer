@@ -703,9 +703,16 @@ kbd { font: inherit; font-size: 12px; padding: 1px 6px; border-radius: 5px; back
 }
 @keyframes fade-in { from { opacity: 0; } }
 .coach-card { width: min(100%, 420px); box-sizing: border-box; padding: 22px 20px 18px; border-radius: 24px; }
-.coach-card h2 { margin: 0 0 12px; font-size: 20px; font-weight: 650; }
-.coach-card ul { display: grid; gap: 10px; margin: 0 0 18px; padding: 0; list-style: none; color: var(--dim); }
+.coach-card h2 { margin: 0 0 14px; font-size: 20px; font-weight: 650; }
+/* (how to play: three numbered steps, then a line of how to move) */
+.coach-card ol { display: grid; gap: 12px; margin: 0 0 14px; padding: 0; list-style: none; counter-reset: step; color: var(--dim); line-height: 1.35; }
+.coach-card ol li { position: relative; padding-left: 38px; min-height: 26px; counter-increment: step; }
+.coach-card ol li::before {
+  content: counter(step); position: absolute; left: 0; top: -2px; width: 26px; height: 26px; border-radius: 50%;
+  display: grid; place-items: center; background: var(--accent); color: var(--accent-ink); font-weight: 700; font-size: 14px;
+}
 .coach-card li b { color: var(--fg); }
+.coach-card .coach-hands { margin: 0 0 16px; font-size: 13px; line-height: 1.4; color: var(--dim); }
 #hud .coach-card .btn { width: 100%; }
 
 /* what a device cannot do is not offered */
