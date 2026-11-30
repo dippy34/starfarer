@@ -1763,9 +1763,11 @@ planets are lit by their own star alone, never by a sun made there; made worlds 
 screen (after Story mode) and in More takes every body of the Solar System away in one change of live physics (the Sun with
 them, so the belt and the comets go too: `sunAsWas`); the stars and galaxies far off stay. The card opens on "Empty space"
 (a place, no body: only Add works there) offering a planet, a star and a black hole, made from nothing where the eye looks
-(18 px across, at rest: `App.addFromNothing`); after that Create works as everywhere (the new star's card). Undo and Back to
+(18 px across, at rest: `App.addFromNothing`; a star made so is "New star", then "New star 2", not "Sun 2": there is no
+Sun there); after that Create works as everywhere (the new star's card). Undo and Back to
 reality bring it all back. A world record keeps it: the taken-away bodies' list (771, within its 1,024), and made worlds whose
 home is nothing (`NOTHING`, 0, NAIF's barycentre, no body; a moon from nothing is refused); `WhatIf.madeAgain` takes no home.
+A save of it opens again as it was: only what was made, the new star the one sun, no belt (the live check's empty block).
 *Tap to place (`Mover.tapTo`):* while what was made is put in place, a tap (or click) in the open view puts it there, in the
 plane a drag would move it in, on a circle round what holds sway there (a tap on a world still chooses that world); the help
 says "Tap or drag it where you want it". A drag or a tap leaves it going round something at least as heavy as itself
@@ -1776,7 +1778,8 @@ held upright the card keeps to the lower 42% of the view and the five powers ste
 the panel), so the sky over it is clear to see it in and to tap: the card had taken the lower 60%, the strip over it was too
 small to count (`freeArea` gives the whole view then), and what was made was made behind the card (the owner's iPhone in
 Safari, 390 x 664 points). `Hud.makingArea` measures the clear part with the card laid out for making, before anything is
-made; `App.add` and `App.addFromNothing` put what is made there.
+made; `App.add` and `App.addFromNothing` put what is made there. Done folds the card to its bar, in the app's next frame (a
+check that presses a power after Done waits for that frame: on a runner's slow frames it once pressed too soon).
 *Walking (`Walk.ts`, `render/Quality.ts`, `shaders/body.ts`):* on foot (and coming down) a phone keeps 50 frames a second
 (`MOVING_FPS`; elsewhere 30), giving up sharpness sooner: a view that turns under a finger judders at 30. No box of words over
 the view on a touch screen (the chip at the top says where; on arriving a toast: "On the Moon, a sixth of the Earth's gravity.
