@@ -140,11 +140,14 @@ Two copies of the app, so that play testers have one that does not change under 
   `main` itself and never a force push: the branch's history runs through every release. A push
   to `main` builds nothing (`deploy-pages.yml` follows this branch only, so an approved version
   never replaces the newest on the developers' site). `main` held only the repository's first commit
-  until the release of a5542d5 (29 Nov 2026; the release of 936d146 came before the rule).
+  until the release of a5542d5 (29 Nov 2026; the release of 936d146 came before the rule); it is at 4698ff0 since 30 Nov.
 
 Releases so far: 936d146 (the first play-test version, 26 Nov 2026); a5542d5 (29 Nov 2026, the owner: "Push all the working
 changes im finnally getting playtesters", taken as a release of what had passed every check: make anything anywhere, tap to
-place, the empty universe, landing and walking; built from a clean copy of the commit, its bundle the developers' site's own).
+place, the empty universe, landing and walking; built from a clean copy of the commit, its bundle the developers' site's own); 4698ff0 (30 Nov 2026, the rest of
+"all the working changes": on a phone the card for making a world keeps to the lower 42% of the view, and what is made is
+put in the clear sky over it; after every suite had passed, the live phone half 191/191 on GitHub once its check waited for
+Done's fold; the same clean-copy bundle as the developers' site's).
 
 ## Progress page
 
