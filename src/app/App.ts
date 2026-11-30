@@ -1895,11 +1895,12 @@ export class App {
     const kind: Kind = choice === 'planet' ? 'terran' : choice === 'star' ? 'sun' : choice;
     const id = MADE_FIRST_ID + this.madeEver++, seed = newSeed(Math.random);
     const nothing = placeholder(0), eye: [number, number, number] = [1, 0, 0];
-    const like = isCopyKind(kind) ? this.system.byId.get(TWIN_OF[kind])! : null;
+    const like = isCopyKind(kind) ? this.system.byId.get(TWIN_OF[kind])! : null, twins = like ? this.made.filter((m) => m.twinOf === like).length : 0;
     const plan = kind === 'hole' ? newHole(nothing, eye, this.made.filter((m) => madeHole(m)).length, id)
-      : like ? newTwin(like, this.bodies.textureKey(like), nothing, eye, this.made.filter((m) => m.twinOf === like).length, id)
+      : like ? newTwin(like, this.bodies.textureKey(like), nothing, eye, twins, id)
         : newWorld(kind as WorldKind, nothing, eye, this.made.filter((m) => (m.meta.madeAs as BodyJson['madeAs'])?.kind === kind).length, id, seed, this.lookOf(kind as WorldKind, seed));
-    const json: BodyJson = { ...plan.json, parent: null };
+    // (a star made from nothing is a new star, as a planet is a new world: not "Sun 2", there being no Sun in an empty universe)
+    const json: BodyJson = { ...plan.json, parent: null, ...(kind === 'sun' ? { name: `New star${twins > 0 ? ` ${twins + 1}` : ''}` } : {}) };
     // (in the clear part as it will be while it is put in place: over the card for making it, Hud.makingArea)
     const free = this.hud.makingArea(), ray = this.rig.ray((free.left + free.right) / 2 + 0.15 * (free.right - free.left), (free.top + free.bottom) / 2);
     const radius = (json.radii?.[0] ?? 1) * 1e3, t = Math.max(radius, 1) / (18 * this.rig.pixelAngle) / Math.max(0.2, ray.dot(this.rig.forward(new Vector3())));

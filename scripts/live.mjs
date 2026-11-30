@@ -2500,8 +2500,8 @@ for (const kind of kinds) {
         e.on && e.left === 0 && e.suns.length === 0 && !e.belt && e.sel === 'Empty space' && e.card === 'Empty space' && e.add && e.offers.join() === 'A planet,A star,A black hole',
         JSON.stringify(e));
     });
-    // a star made from nothing, where the eye looks, at rest: the one sun there is
-    await step('A star made from nothing: in sight, clear of the card, at rest, the one sun, put in place as anything made is; Done, how and its mass slider in sight on the card', async () => {
+    // a star made from nothing, where the eye looks, at rest: the one sun there is (a new star, not "Sun 2": there is no Sun here)
+    await step('A star made from nothing: called New star, in sight, clear of the card, at rest, the one sun, put in place as anything made is; Done, how and its mass slider in sight on the card', async () => {
       await press(page, '#hud .card [data-act="add-star"]');
       await page.waitForFunction(() => window.app.mover.placing, null, { timeout: 30000 });
       await frames(page, 4);
@@ -2514,8 +2514,8 @@ for (const kind of kinds) {
           apart: f.bottom <= c.top + 0.5 || f.top >= c.bottom - 0.5 || f.right <= c.left + 0.5 || f.left >= c.right - 0.5,
           shown: ['.place-done', '.hint-place', '.placing > .slider'].every((s) => { const r = document.querySelector(`#hud .card ${s}`).getBoundingClientRect(); return r.height > 0 && r.top >= c.top - 0.5 && r.bottom <= c.bottom + 0.5 && r.bottom <= innerHeight; }) };
       });
-      check(on('A star made from nothing: in sight, clear of the card, at rest, the one sun, put in place as anything made is; Done, how and its mass slider in sight on the card'),
-        st.kind === 'star' && st.home === null && st.suns.join() === st.name && st.speed < 1e-6 && st.simulated && st.inside && st.apart && st.shown && st.placing && /is new: made from nothing, at rest\./.test(st.toast), JSON.stringify(st));
+      check(on('A star made from nothing: called New star, in sight, clear of the card, at rest, the one sun, put in place as anything made is; Done, how and its mass slider in sight on the card'),
+        st.name === 'New star' && st.kind === 'star' && st.home === null && st.suns.join() === st.name && st.speed < 1e-6 && st.simulated && st.inside && st.apart && st.shown && st.placing && /is new: made from nothing, at rest\./.test(st.toast), JSON.stringify(st));
       await press(page, '#hud .card .place-done');
       await frames(page, 2);
     });
@@ -2533,6 +2533,26 @@ for (const kind of kinds) {
         c.card === c.suns[0] && c.offers.join() === 'A planet,A star,A black hole' && pl.round === c.suns[0] && pl.bound && pl.e < 1e-6, JSON.stringify({ card: c.card, offers: c.offers, ...pl }));
       await press(page, '#hud .card .place-done');
       await frames(page, 2);
+    });
+    // a save of it, opened in a new page: the empty universe again, with what was made in it and nothing else
+    await step('a save of the empty universe, opened in a new page: only what was made in it, the new star the one sun, no belt', async () => {
+      await page.evaluate(() => window.app.saveScene());
+      const id = await page.evaluate(() => JSON.parse(localStorage.getItem('starfarer-saves'))[0].id);
+      const made = await page.evaluate(() => window.app.made.map((m) => m.name).sort().join());
+      const p2 = await ctx.newPage();
+      collectErrors(p2, errors);
+      await p2.goto(`${base}?menu=0&time=${START}&paused=1&target=Earth&dist=6`, { waitUntil: 'load' });
+      await p2.waitForFunction(() => window.app && window.app.frameCount > 30 && !document.getElementById('boot'), null, { timeout: 600000 });
+      await p2.evaluate((id) => window.app.openSave(id), id);
+      await until(p2, () => window.app.physics.on, null, 60);
+      await frames(p2, 4);
+      const s = await p2.evaluate(() => {
+        const a = window.app;
+        return { on: a.physics.on, left: a.system.bodies.filter((b) => b.valid && !a.system.isGone(b)).map((b) => b.name).sort().join(), suns: a.system.suns.map((b) => b.name).join(), belt: a.small.group.visible, made: a.made.map((m) => m.name).sort().join() };
+      });
+      await p2.close();
+      check(on('a save of the empty universe, opened in a new page: only what was made in it, the new star the one sun, no belt'),
+        made === 'New rocky world,New star' && s.on && s.made === made && s.left === made && s.suns === 'New star' && !s.belt, JSON.stringify({ saved: made, ...s }));
     });
     // Back to reality: everything back, the empty universe and what was made in it gone
     await step('Back to reality: the Solar System again, the belt with it; nothing made is left', async () => {
