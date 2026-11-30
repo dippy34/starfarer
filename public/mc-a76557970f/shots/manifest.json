@@ -1,5 +1,49 @@
 [
  {
+  "id": "20261130-113022-name-your-saves",
+  "at": "2026-11-30T11:30:22+00:00",
+  "kind": "live",
+  "title": "Name your saves",
+  "text": "Save this scene asks for a name, and More lists your saves by it. On the developers' site since 30 Nov.",
+  "link": "https://dev.starfarer.pages.dev",
+  "pictures": [
+   {
+    "src": "20261130-113022-name-your-saves-1.jpg",
+    "w": 960,
+    "h": 1634,
+    "caption": "Typing a name"
+   },
+   {
+    "src": "20261130-113022-name-your-saves-2.jpg",
+    "w": 960,
+    "h": 1634,
+    "caption": "Saved by name"
+   }
+  ]
+ },
+ {
+  "id": "20261130-113020-how-to-play-the-first-time",
+  "at": "2026-11-30T11:30:20+00:00",
+  "kind": "live",
+  "title": "How to play, the first time",
+  "text": "A new player sees a short title screen, then three steps: tap a planet or a star, Go there, Create. On the developers' site since 30 Nov.",
+  "link": "https://dev.starfarer.pages.dev",
+  "pictures": [
+   {
+    "src": "20261130-113020-how-to-play-the-first-time-1.jpg",
+    "w": 960,
+    "h": 1634,
+    "caption": "The title screen"
+   },
+   {
+    "src": "20261130-113020-how-to-play-the-first-time-2.jpg",
+    "w": 960,
+    "h": 1634,
+    "caption": "How to play"
+   }
+  ]
+ },
+ {
   "id": "20261130-041747-see-what-you-make-on-a-phone",
   "at": "2026-11-30T04:17:47+00:00",
   "kind": "live",
@@ -210,62 +254,6 @@
     "w": 390,
     "h": 844,
     "caption": "After: one row of keys that say what they do"
-   }
-  ]
- },
- {
-  "id": "20261126-005500-real-planets-and-made-up-ones-sa",
-  "at": "2026-11-26T00:55:00+00:00",
-  "kind": "live",
-  "title": "Real planets, and made-up ones say so",
-  "text": "Stars people know now show only the planets astronomers found. Every card says Real planet or Made-up planet, and Explore has a list of 12 real ones.",
-  "link": "https://dippy34.github.io/starfarer/?target=51%20Peg%20b",
-  "pictures": [
-   {
-    "src": "20261126-005500-real-planets-and-made-up-ones-sa-1.jpg",
-    "w": 390,
-    "h": 844,
-    "caption": "Real: 51 Peg b, the first planet found around a Sun-like star"
-   },
-   {
-    "src": "20261126-005500-real-planets-and-made-up-ones-sa-2.jpg",
-    "w": 390,
-    "h": 844,
-    "caption": "Made up: a planet the app imagines for Gl 9848, a faint star"
-   }
-  ]
- },
- {
-  "id": "20261125-213837-god-mode-shows-everywhere",
-  "at": "2026-11-25T21:38:37+00:00",
-  "kind": "live",
-  "title": "God mode shows everywhere",
-  "text": "Every object's card now has the same five powers. Where one can't work yet, it is dimmed, and a tap says why in a line, such as 'No measured mass for this star in our data'. Work by the cheap team (Kimi K3.1 Pro), checked and live.",
-  "link": "https://github.com/dippy34/starfarer/commits/claude/friendly-hypatia-up418z",
-  "pictures": [
-   {
-    "src": "20261125-213837-god-mode-shows-everywhere-1.jpg",
-    "w": 780,
-    "h": 1688,
-    "caption": "The Moon"
-   },
-   {
-    "src": "20261125-213837-god-mode-shows-everywhere-2.jpg",
-    "w": 780,
-    "h": 1688,
-    "caption": "Sirius: tap shows why"
-   },
-   {
-    "src": "20261125-213837-god-mode-shows-everywhere-3.jpg",
-    "w": 780,
-    "h": 1688,
-    "caption": "Cygnus X-1"
-   },
-   {
-    "src": "20261125-213837-god-mode-shows-everywhere-4.jpg",
-    "w": 780,
-    "h": 1688,
-    "caption": "Andromeda"
    }
   ]
  }
