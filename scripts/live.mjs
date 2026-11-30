@@ -950,8 +950,19 @@ for (const kind of kinds) {
       `${made.where}: ${made.au.toFixed(3)} AU out (${made.far.toFixed(6)} of the eye's distance), ${(Math.asin(made.tilt) * 57.3).toFixed(2)} deg from the Earth's plane, ${made.speed.toFixed(6)} of the circular speed, ${made.seen ? 'in sight' : 'out of sight'}; "${first.toast.split('\n').pop()}"`);
     check(on('it can be changed like any world: its card has Mass, Size, Move, Add and Remove'), made.powers === 'Mass,Size,Move,Add,Remove', made.powers);
     // (on a phone the five step aside while a world is put in place, so that the sky over the card is clear: Done first there.
-    // Since 29 Nov 2026, styles.css .card.making)
-    if (kind === 'phone') await press(page, '#hud .card .place-done');
+    // Since 29 Nov 2026, styles.css .card.making. Done must be there to tap while it is being put in place; if it is not, what
+    // the card and the mover were is told: GitHub's phone once found no Done to tap, 46326788391, never seen here)
+    if (kind === 'phone') {
+      const doneShown = () => page.evaluate(() => { const b = document.querySelector('#hud .card .place-done'), r = b?.getBoundingClientRect(); return !!r && r.height > 0 && r.width > 0; });
+      const ready = await page.waitForFunction(() => { const r = document.querySelector('#hud .card .place-done')?.getBoundingClientRect(); return !!r && r.height > 0; }, null, { timeout: 15000 }).then(() => true, () => false);
+      const state = await page.evaluate(() => {
+        const a = window.app, card = document.querySelector('#hud .card'), move = card.querySelector('[data-panel="move"]'), r = (el) => { const b = el?.getBoundingClientRect(); return b ? `${b.top.toFixed(0)}-${b.bottom.toFixed(0)}` : null; };
+        return { placing: a.mover.placing, body: a.mover.body?.name ?? null, selected: a.selection?.name ?? null, sheet: document.querySelector('#hud').dataset.sheet, card: card.className, cardAt: r(card), move: move.hidden, moveAt: r(move),
+          placingHidden: card.querySelector('.placing').hidden, doneAt: r(card.querySelector('.place-done')), bar: r(card.querySelector('.card-bar')) };
+      });
+      check(on('on a phone, while the new world is put in place, Done is on its card to tap'), ready && state.placing && (await doneShown()), JSON.stringify(state));
+      if (ready) await press(page, '#hud .card .place-done');
+    }
     await press(page, '#hud .card [data-power="mass"]');
     await frames(page, 2);
     const mass = await text(page, '#hud [data-panel="mass"] .power-read b');
