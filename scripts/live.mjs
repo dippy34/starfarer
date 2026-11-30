@@ -951,7 +951,7 @@ for (const kind of kinds) {
     check(on('it can be changed like any world: its card has Mass, Size, Move, Add and Remove'), made.powers === 'Mass,Size,Move,Add,Remove', made.powers);
     // (on a phone the five step aside while a world is put in place, so that the sky over the card is clear: Done first there.
     // Since 29 Nov 2026, styles.css .card.making. Done must be there to tap while it is being put in place; if it is not, what
-    // the card and the mover were is told: GitHub's phone once found no Done to tap, 46326788391, never seen here)
+    // the card and the mover were is told)
     if (kind === 'phone') {
       const doneShown = () => page.evaluate(() => { const b = document.querySelector('#hud .card .place-done'), r = b?.getBoundingClientRect(); return !!r && r.height > 0 && r.width > 0; });
       const ready = await page.waitForFunction(() => { const r = document.querySelector('#hud .card .place-done')?.getBoundingClientRect(); return !!r && r.height > 0; }, null, { timeout: 15000 }).then(() => true, () => false);
@@ -961,7 +961,16 @@ for (const kind of kinds) {
           placingHidden: card.querySelector('.placing').hidden, doneAt: r(card.querySelector('.place-done')), bar: r(card.querySelector('.card-bar')) };
       });
       check(on('on a phone, while the new world is put in place, Done is on its card to tap'), ready && state.placing && (await doneShown()), JSON.stringify(state));
-      if (ready) await press(page, '#hud .card .place-done');
+      if (ready) {
+        await press(page, '#hud .card .place-done');
+        // (Done is taken at once, and the card redrawn in the app's next frame, folded to its bar. Pressed before that frame, on a
+        // runner's slow ones, Mass was looked for on a card still open and laid out for making, so it was not unfolded first, and
+        // when the frame came the card folded: Mass was never in sight (46326788391, 46334832116; not seen here, even with
+        // SLOW_FRAME_MS=1000). So Done must end the making, and the card be drawn without it, before Mass is pressed)
+        const ended = await page.waitForFunction(() => !window.app.mover.placing && !document.querySelector('#hud .card').classList.contains('making'), null, { timeout: 20000 }).then(() => true, () => false);
+        const after = await page.evaluate(() => ({ placing: window.app.mover.placing, selected: window.app.selection?.name ?? null, card: document.querySelector('#hud .card').className }));
+        check(on('Done ends its making, and its card is drawn again without the making layout'), ended, JSON.stringify(after));
+      }
     }
     await press(page, '#hud .card [data-power="mass"]');
     await frames(page, 2);
