@@ -1635,9 +1635,10 @@ export class App {
 
   /** Where a cloud of debris's centre body is, and the star that lights it (null: it is not there). */
   private debrisPlace(id: number): DebrisPlace | null {
-    const b = this.physics.system.byId.get(id);
-    if (!b || !b.valid || this.physics.system.isGone(b)) return null;
-    const star = b.kind === 'star' ? b : this.system.lightOf(b);
+    const sys = this.physics.system, b = sys.byId.get(id);
+    if (!b || !b.valid || sys.isGone(b)) return null;
+    // (round another star its own star lights what is there; in the Solar System, the sun brightest where it is)
+    const star = b.kind === 'star' ? b : this.physics === this.solar ? this.system.lightOf(b) : sys.sun;
     return { upos: b.upos, radius: b.radius, light: star ? { upos: star.upos, lum: this.system.brightness(star), self: star === b } : null };
   }
 

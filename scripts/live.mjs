@@ -2,8 +2,9 @@
 // phone with fingers and at a desk with a mouse, in headless Chromium. Every power is used through
 // the interface: the buttons on a world's card, the mass slider, the Time sheet, the search.
 //   - a world's card offers its powers where they are seen at once; nothing is live until one is used
-//   - Jupiter made about twice as heavy with the slider: the orbits answer while the finger is
-//     still down, and its moons go round in the time Kepler's law gives for the new mass
+//   - Jupiter made half as heavy again with the slider: the orbits answer while the finger is
+//     still down, and its moons go round in the time Kepler's law gives for the new mass (twice as heavy, Io's orbit
+//     dips inside Jupiter's Roche limit, and it is torn apart: src/sim/Breakup.ts)
 //   - a moon that then falls into Jupiter is made one with it, and that is told; the selection
 //     and the camera go to Jupiter
 //   - what the simulation leaves out is two taps away; time runs backwards too
@@ -593,11 +594,16 @@ for (const kind of kinds) {
       `${await text(page, '#hud [data-panel="mass"] .power-read b')} · ${await text(page, '#hud [data-panel="mass"] .power-read small')}`);
     const before = { io: await about(page, 'Io', 'Jupiter') };
 
-    // the knob dragged from the middle to about twice the mass, and looked at before it is let go
-    const from = await sliderPoint(page, 0), to = await sliderPoint(page, Math.log10(2));
+    // the knob dragged from the middle to half as heavy again, and looked at before it is let go (twice as heavy, Io keeps its speed
+    // and its orbit dips to a third of where it was, inside Jupiter's Roche limit, where its tides tear it apart: tests/breaking.test.ts)
+    const from = await sliderPoint(page, 0), to = await sliderPoint(page, Math.log10(1.5));
     if (touch) {
+      // (half again is some 10 px along a phone's slider, less than a finger moves before it counts as dragging: as a person
+      // would, the finger goes on past it and comes back)
+      const past = { x: to.x + 24, y: to.y };
       await touch.press(from);
-      for (let i = 1; i <= 6; i++) await touch.slide({ x: from.x + ((to.x - from.x) * i) / 6, y: from.y });
+      for (let i = 1; i <= 6; i++) await touch.slide({ x: from.x + ((past.x - from.x) * i) / 6, y: from.y });
+      for (let i = 1; i <= 3; i++) await touch.slide({ x: past.x + ((to.x - past.x) * i) / 3, y: from.y });
     } else {
       await page.mouse.move(from.x, from.y);
       await page.mouse.down();
@@ -606,8 +612,8 @@ for (const kind of kinds) {
     await frames(page, 3);
     const held = await about(page, 'Io', 'Jupiter');
     const read = await text(page, '#hud [data-panel="mass"] .power-read b');
-    check(on('with the finger still down physics is live, Jupiter is about twice as heavy and says so, and Io is on a new orbit'),
-      held.on && held.factor > 1.6 && held.factor < 2.5 && /^\d(\.\d)? Jupiters$/.test(read) && Math.abs(Number(read.split(' ')[0]) - held.factor) < 0.06 && held.e > 0.3 && before.io.e < 0.02 && (await shown(page, '#hud .live-mark')),
+    check(on('with the finger still down physics is live, Jupiter is about half as heavy again and says so, and Io is on a new orbit'),
+      held.on && held.factor > 1.35 && held.factor < 1.7 && /^\d(\.\d)? Jupiters$/.test(read) && Math.abs(Number(read.split(' ')[0]) - held.factor) < 0.06 && held.e > 0.25 && before.io.e < 0.02 && (await shown(page, '#hud .live-mark')),
       `${held.factor.toFixed(2)} times, "${read}"; Io's orbit ${before.io.e.toFixed(3)} -> ${held.e.toFixed(2)} from a circle`);
     if (touch) await touch.lift(); else await page.mouse.up();
     await frames(page, 3);
@@ -632,7 +638,7 @@ for (const kind of kinds) {
     await pause(page);
     const was = [before.io.period / 86400];
     check(on("Io goes round Jupiter in the time Kepler's law gives for the new mass, far less than before"),
-      asked === '1 hour a second' && timed.every((t, k) => t !== null && Math.abs(t / law[k] - 1) < 0.03 && t / was[k] < 0.55),
+      asked === '1 hour a second' && timed.every((t, k) => t !== null && Math.abs(t / law[k] - 1) < 0.03 && t / was[k] < 0.62),
       timed.map((t, k) => `Io ${t?.toFixed(3)} d (the law: ${law[k].toFixed(3)}; it was ${was[k].toFixed(3)})`).join(', '));
 
     const after = await page.evaluate(() => {
@@ -640,8 +646,9 @@ for (const kind of kinds) {
       return { gone: a.system.isGone(metis), valid: metis.valid, selection: a.selection?.name, target: a.rig.target?.name, card: document.querySelector('#hud .card h2').textContent, log: a.physics.status().log.map((e) => e.text), drawn: a.bodies.views.has(metis) };
     });
     const told = after.log.find((t) => t.startsWith('Metis hit Jupiter'));
+    // (slower than the escape velocity of the two: one body, as Leinhardt & Stewart have it; src/sim/Breakup.ts)
     check(on('Metis fell into Jupiter: the two are one, it is told how fast, and the selection and the camera are with Jupiter'),
-      after.gone && !after.valid && !after.drawn && /^Metis hit Jupiter at \d+(\.\d)? km\/s and is part of it now\.$/.test(told ?? '') && after.selection === 'Jupiter' && after.target === 'Jupiter' && after.card === 'Jupiter',
+      after.gone && !after.valid && !after.drawn && /^Metis hit Jupiter at \d+(\.\d)? km\/s\. Slower than their escape velocity: Metis is part of Jupiter now\.( A disk of debris goes round Jupiter\.)?$/.test(told ?? '') && after.selection === 'Jupiter' && after.target === 'Jupiter' && after.card === 'Jupiter',
       `"${told}"; selected ${after.selection}, the camera at ${after.target}`);
 
     // what is simulated and what is left out: a tap on the mark, a tap on the line
@@ -1769,7 +1776,7 @@ for (const kind of kinds) {
       const a = window.app, V = a.findByName('Earth').pos.constructor, at = (n) => a.project(a.findByName(n).upos.sub(a.rig.upos, new V()));
       return { t: performance.now(), phase: a.slow?.phase, cap: a.slow?.cap, rate: a.clock.rate, watch: a.watch.state, chip: document.querySelector('#hud .watch-text').textContent, framed: a.framed?.name ?? null, earth: at('Earth'), mars: at('Mars'), free: a.hud.freeArea() };
     });
-    const dim = await glowAt(page, 'Earth', 30);
+    const dim = await glowAt(page, 'Earth', 30), dimWide = await glowAt(page, 'Earth', 60);
     await until(page, () => window.app.flash?.showing, null, 60);
     const bright = await glowAt(page, 'Earth', 30);
     const hit = await page.evaluate(() => {
@@ -1788,6 +1795,12 @@ for (const kind of kinds) {
       !slowed.framed && within(slowed.earth, slowed.free) && within(slowed.mars, slowed.free) && within(bright?.at, hit.free),
       `framed round ${slowed.framed}; at the hit the Earth at (${bright?.at.x.toFixed(0)}, ${bright?.at.y.toFixed(0)}) in ${hit.free.left.toFixed(0)}-${hit.free.right.toFixed(0)} x ${hit.free.top.toFixed(0)}-${hit.free.bottom.toFixed(0)}`);
     check(on('where they meet a flash shows: the screen round the Earth many times as bright'), !!dim && !!bright && bright.mean > 3 * dim.mean + 20, `${dim?.mean.toFixed(1)} before, ${bright?.mean.toFixed(1)} at the flash (of 255)`);
+    // (the flash over, what is left glowing round the Earth is the debris, drawn by the graphics chip: src/render/DebrisLayer.ts)
+    await until(page, () => !window.app.flash?.showing, null, 30);
+    await frames(page, 3);
+    const glowing = await glowAt(page, 'Earth', 60);
+    check(on('after the flash, the debris of the hit glows round the Earth: the screen round it brighter than as the two came near'),
+      !!dimWide && !!glowing && glowing.mean > 2 * dimWide.mean + 5, `${dimWide?.mean.toFixed(1)} as they came near, ${glowing?.mean.toFixed(1)} after the flash (of 255)`);
     await page.screenshot({ path: path.join(outDir, `live-${kind}-hit.png`) });
     const said = await heard(page);
     // (thrown at it from 40 Earth radii, Mars meets the Earth at some 12 km/s, faster than the escape velocity of the two: the Earth takes
