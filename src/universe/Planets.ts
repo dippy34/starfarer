@@ -4,6 +4,7 @@ import { AU, DAY, J2000_JD, PC, SUN_ABS_MAG, SUN_RADIUS, SUN_TEFF } from '../cor
 import { UPos } from '../core/upos';
 import type { SpaceObject } from './Body';
 import type { CatalogStar } from './Stars';
+import { bolometricCorrection } from './StarRadii';
 
 /**
  * Planetary systems around other stars: the confirmed exoplanets (NASA Exoplanet Archive, see
@@ -102,6 +103,37 @@ export function starProps(s: { absMag: number; teff: number; radius: number }): 
   if (R < 0.05) return { lum, mass: 0.6, kind: 'wd' };
   if (R > 4) return { lum, mass: 1.3, kind: 'giant' };
   return { lum, mass: Math.min(20, Math.max(0.08, (s.teff / SUN_TEFF) ** 1.7)), kind: 'dwarf' };
+}
+
+/**
+ * A star's mass (in Suns) estimated from its light and its spectral type, for a star with no measured mass and no planets to weigh
+ * it by: a neutron star (a pulsar: no bigger than a city) 1.4, as most measured neutron stars weigh; a white dwarf 0.6, as most
+ * weigh; a brown dwarf (class L, T or Y) 0.05, about fifty Jupiters, within the 13 to 80 they weigh; a cool giant (G, K or M of
+ * luminosity class III, or more than four Suns across with no class given, and fainter than a thousand Suns) 1.5, the middle of
+ * what such giants weigh (Arcturus 1.1, Pollux 1.9, Capella's 2.5); any other (the main sequence, a subgiant, a hot giant, a
+ * supergiant, whose light changes little as it ages) by the mass–luminosity relation of the main sequence, L = 0.23 M^2.3 below
+ * 0.43 Suns, M^4 to 2, 1.4 M^3.5 above (Duric 2004; Salaris & Cassisi 2005), at most 150 Suns, from its whole light
+ * (src/universe/StarRadii.ts: bolometricCorrection). An estimate, said with its Mass: Sirius comes out at 2.3 Suns (measured
+ * 2.06), Rigil Kentaurus 1.1 (1.08), Altair 1.8 (1.9), Proxima Centauri 0.09 (0.12), Vega 2.9 (2.1: seen pole on, a fast spinner
+ * looks brighter than it is), Betelgeuse 20 (15 to 20); a supergiant's or a bright giant's is the least sure, too heavy by up to
+ * twice (Canopus 13, Antares 27), for such a star is brighter than one of the main sequence of its mass.
+ */
+export function lightMass(s: { absMag: number; teff: number; radius: number; spect?: string }): number {
+  const { kind } = starProps(s);
+  // (its whole light: the visual magnitude brought to the bolometric by the correction the radii are worked out with, Torres 2010)
+  const lum = 10 ** (-0.4 * (s.absMag + bolometricCorrection(s.teff) - SUN_ABS_MAG - bolometricCorrection(SUN_TEFF)));
+  const spect = s.spect ?? '';
+  if (s.radius < 1e5) return 1.4;
+  if (kind === 'wd' || /^\s*(D[ABOQZC]?|wd)/.test(spect)) return 0.6;
+  if (/^\s*[LTY]\s*\d/.test(spect)) return 0.05;
+  // (the luminosity class follows the temperature class, which may be a range: "K1.5IIIFe-0.5", "G8/K0 III", "K0II-III", "B5/7 (III)",
+  // "M1-M2Ia-Iab", "A1V"; none at all: "K0")
+  const cls = spect.replace(/^\s*(W[NCO]|[A-Z])\s*[\d.]*(\s*[-/]\s*[A-Z]?\s*[\d.]+)*\s*\(?/, '');
+  const giant = /^(III|II\s*[-/]\s*III)/.test(cls) || (!/^[IV]/.test(cls) && kind === 'giant' && lum < 1000);
+  if (giant && s.teff < 6000) return 1.5;
+  if (lum < 0.23 * 0.43 ** 2.3) return Math.max(0.08, (lum / 0.23) ** (1 / 2.3));
+  if (lum < 16) return lum ** 0.25;
+  return Math.min(150, (lum / 1.4) ** (1 / 3.5));
 }
 
 /** A deterministic system for a star without known planets. */
@@ -223,7 +255,7 @@ export class ExoPlanet implements SpaceObject {
  * less: live physics from such numbers would fling that planet off the orbit drawn, so its planets
  * are not simulated either.
  */
-export type StarMassSource = 'measured' | 'orbits' | 'generated' | 'unknown' | 'disagree';
+export type StarMassSource = 'measured' | 'orbits' | 'generated' | 'light' | 'unknown' | 'disagree';
 
 /** A host star's mass (kg; 0 when unknown) and what it is known from. */
 export interface HostMass { readonly kg: number; readonly from: StarMassSource }

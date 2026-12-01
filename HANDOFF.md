@@ -1853,6 +1853,30 @@ where Jupiter is made 5 and 20 times heavier. Watch it; if it nears 120, split t
 *Next here:* draw the moon's gathering (the disk thinning into it); impacts on the ground seen from the surface; a ring left by
 tides gathering beyond the Roche limit; the debris's pull (it pulls nothing now); breakup round black holes and stars (they absorb).
 
+## God mode at every star (1 Dec 2026)
+
+The owner's fix list, #9: "God mode does not work on everything yet". A star with no planets known (Sirius, Vega, Betelgeuse,
+Rigil Kentaurus: the stars people know have only what the planet hunters found, and these have none) had no powers at all, each
+saying "Live physics runs round stars with planets, so far". Now it has a planetary system of its own with none
+(`Systems.sandbox`: kept once made, so the one live physics runs in stays the same object), and with it Mass, Move, Add and Remove,
+as a star with planets has (Create there makes things round it: `App.updateActiveSystems` draws its empty system while it is
+chosen, at hand or live). Its mass is worked out from its light (`Planets.ts lightMass`): the main sequence's mass–luminosity
+relation for most stars, from its whole light (the bolometric correction the radii use); 1.5 Suns for a cool giant, whose class
+is read however the catalogue writes it ("G8/K0 III", "K0II-III", "B5/7 (III)": 656 giants of the name list are written so);
+0.6 for a white dwarf, 0.05 for a brown dwarf, 1.4 for a neutron star. Its Mass says "(estimated from its light)". Sirius comes
+out at 2.3 Suns (measured 2.06), Rigil Kentaurus 1.13 (1.08), Altair 1.8 (1.9); supergiants and bright giants up to twice too heavy.
+*Links:* a named star's brightness is now the name list's whichever comes in first (`App.getStar`; the tile's is in steps of an
+eighth of a magnitude), so a link opened elsewhere works out the same mass, bit for bit. A link or a save keeps the changes only
+round a star a link can name and open to the same system (`App.keepable`); round a star with no name of its own (the catalogue's
+millions, the app's made-up ones, the catalogue of objects) it keeps the view and says so. Before, sharing changes round such a
+star's made-up planets threw (`encodeWorld` refuses a key that is not a star's): fixed with it.
+*Checks:* unit planets (the relation, the catalogue's stars, giants however written, dwarfs and neutron stars) and exolive (the
+empty system, the powers, a world going round Sirius as Kepler's law has it for that mass, Mass, Move and Undo, a link opened to the
+same bits elsewhere); everywhere.mjs expects Mass, Move, Add and Remove at Sirius, Betelgeuse and Alpha Centauri, with Mass and Move
+each undone to the exact state (docs/notes/testing.md, 1 Dec). Still without powers: belt asteroids (75,565 numbered, no names in
+the data), black holes' Move and Add, galaxies and nebulae. *Next here:* links to changes round a star with no name (the tile must
+be fetched before the link is opened); a white dwarf's photometric mass from the catalogue of objects in place of 0.6.
+
 ## Next
 
 0. (29 Nov 2026; the owner's fix list is the order) Waiting on the owner: the "release" (the owner's

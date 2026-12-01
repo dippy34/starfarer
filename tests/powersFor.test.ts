@@ -182,6 +182,20 @@ describe('the powers beyond the Solar System', () => {
     const table = powersFor(host);
     expectNoPowers(table);
     expect(reason(table, 'mass')).toMatch(/No measured mass/);
+    // (until what is known of planets is in: then any star has a system, one with none if need be, Systems.sandbox)
+    expect(reason(table, 'move')).toMatch(/still loading/);
+  });
+
+  it('a star with a planetary system of none (one with no planets known) has Mass, Move, Add and Remove, weighed by its light', () => {
+    const empty = new PlanetarySystem(host, [], true, new Vector3(0, 0, 1), { kg: M_SUN, from: 'light' });
+    expect(working(powersFor(host, 0, { system: empty }))).toEqual(['mass', 'move', 'add', 'remove']);
+    expectPlainReason(powersFor(host, 0, { system: empty }), 'size');
+  });
+
+  it('the companion of a black hole, going round it, says why it has none', () => {
+    const table = powersFor(host, 0, { companion: true });
+    expectNoPowers(table);
+    expect(reason(table, 'move')).toMatch(/black hole/);
   });
 
   it("a catalogue black hole's mass works; Size, Move, Add and Remove each say why not", () => {

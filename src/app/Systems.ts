@@ -2,7 +2,7 @@ import { Vector3 } from 'three';
 import { AU, DAY, PC, SUN_ABS_MAG } from '../core/units';
 import { raDecToVector } from '../core/frames';
 import { normKey, queryKeys, scoreKey } from '../universe/CatalogSearch';
-import { ALBEDO, classify, eqTemp, ExoPlanet, generatePlanets, hashKey, type HostMass, massFromRadius, PlanetarySystem, type PlanetSpec, REARTH, rng, starProps } from '../universe/Planets';
+import { ALBEDO, classify, eqTemp, ExoPlanet, generatePlanets, hashKey, type HostMass, lightMass, massFromRadius, PlanetarySystem, type PlanetSpec, REARTH, rng, starProps } from '../universe/Planets';
 import { absMagForRadius } from '../universe/StarRadii';
 import { CatalogStar, type NamedStars } from '../universe/Stars';
 
@@ -168,6 +168,27 @@ export class Systems {
     const z = 2 * r() - 1, ph = 2 * Math.PI * r();
     return new PlanetarySystem(star, specs, false, new Vector3(Math.sqrt(1 - z * z) * Math.cos(ph), Math.sqrt(1 - z * z) * Math.sin(ph), z));
   }
+
+  /**
+   * The planetary system god mode works in at `star`: its own (`of`), or for a star with no planets one of its own with none, its
+   * mass estimated from its light (Planets.ts lightMass): so that Add, Create, Mass and Move work round any star (the owner's "God
+   * mode does not work on everything yet", #9 of the list, 1 Dec 2026), Sirius and Betelgeuse among them. Null only before the
+   * archive is in. Each is kept once made (one for each star chosen, a few hundred bytes), so that the one live physics runs in
+   * stays the same system: App.powerBody tells systems apart by which object they are.
+   */
+  sandbox(star: CatalogStar): PlanetarySystem | null {
+    const own = this.of(star);
+    if (own || !this.loaded) return own;
+    let empty = this.empties.get(star.key);
+    if (!empty) {
+      const r = rng(hashKey(star.key + '/plane'));
+      const z = 2 * r() - 1, ph = 2 * Math.PI * r();
+      empty = new PlanetarySystem(star, [], true, new Vector3(Math.sqrt(1 - z * z) * Math.cos(ph), Math.sqrt(1 - z * z) * Math.sin(ph), z), { kg: lightMass(star) * M_SUN, from: 'light' });
+      this.empties.set(star.key, empty);
+    }
+    return empty;
+  }
+  private empties = new Map<string, PlanetarySystem>();
 
   /** The planetary system of `star` (cached; null if it has no planets). */
   of(star: CatalogStar): PlanetarySystem | null {

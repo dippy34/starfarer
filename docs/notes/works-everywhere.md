@@ -24,7 +24,13 @@ GPU was used).
 Updated 25 Nov 2026 for step 4's first part (live physics for the planets of other stars,
 `src/universe/PlanetarySim.ts`): "L" means checked in `scripts/live.mjs` block `exo` and
 `scripts/everywhere.mjs`; "U" in unit tests (`tests/exolive.test.ts`). "Other star" there means a
-star with planets (real or generated) and its own powers; a star without planets still has none.
+star with planets (real or generated) and its own powers. Since 1 Dec 2026 a star without planets
+has the same: a system of its own with none (`Systems.sandbox`), its mass worked out from its light
+(`Planets.ts lightMass`) and said so on its Mass ("estimated from its light"); swept at Sirius,
+Betelgeuse and Rigil Kentaurus (S), with a world going round Sirius by Kepler's law and a link
+opened elsewhere to the same bits (U). A link or a save keeps the changes only round a star with a
+name of its own (`App.keepable`): round one of the catalogue's millions with none, one the app made
+up, or one of the catalogue of objects, it keeps the view and says so.
 
 | Power | Solar System body | Sun | real exoplanet | generated planet | other star | black hole | comet / belt asteroid | galaxy / nebula |
 |---|---|---|---|---|---|---|---|---|

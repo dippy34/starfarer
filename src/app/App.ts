@@ -84,7 +84,7 @@ import { type ChangeKind, Glide, planChange, type RateState, sample, type Sample
 import { recall, remember } from '../platform/storage';
 import { forgetFragment, handOn, linkFragment, onFragmentChange, pageLink } from '../platform/share';
 import { decodeLink, encodeLink, isoOf, type Named, type SceneView } from './SceneLink';
-import { decodeWorld, encodeWorld, fromBase64Url, HUE_STEPS, type LiveWorld, type MadeRecord, takeName, toBase64Url, WorldError } from './SceneWorld';
+import { decodeWorld, encodeWorld, fromBase64Url, HUE_STEPS, type LiveWorld, type MadeRecord, SYSTEM_KEY, takeName, toBase64Url, WorldError } from './SceneWorld';
 import { deleteScene, savedFragment, savedScenes, saveScene, SAVES_MOST } from './Saves';
 import { liveDate } from '../sim/SystemSim';
 import { type PlanetNow, type Sunlit, temperatureOf, type Worked, workedOut } from './Worked';
@@ -800,7 +800,8 @@ export class App {
     const holes = this.changedHoles();
     // (live physics runs in one system at a time: the Sun's, or another star's, which the link names by its star)
     const phys = this.physics, w = phys.world();
-    if (w) {
+    // (round a star a link cannot name yet, the view is kept without the changes, and Share and Save say so: App.keepable)
+    if (w && this.keepable) {
       if (phys !== this.solar && this.exoSim?.physics === phys) w.system = this.exoSim.source.system.host.key;
       // (what a world of a generated look is drawn from is kept with it: the simulation does not know it)
       for (const m of w.made) {
@@ -828,6 +829,18 @@ export class App {
     return this.blackHoles.filter((h) => h.factor !== 1).map((h): [string, number] => [h.name, h.factor]);
   }
 
+  /**
+   * Can what was changed go in a link or a save: would it be opened to this very system (App.systemOfKey)? Not yet round a star
+   * with no name of its own: one of the catalogue's millions, one the app made up (src/render/ProceduralStarLayer.ts), or one of
+   * the catalogue of objects (a white dwarf, a brown dwarf, a pulsar...).
+   */
+  private get keepable(): boolean {
+    const ex = this.exoSim;
+    if (this.physics === this.solar || !ex || ex.physics !== this.physics) return true;
+    const key = ex.source.system.host.key;
+    return SYSTEM_KEY.test(key) && this.systemOfKey(key) === ex.source.system;
+  }
+
   /** The link to the scene as it is now. */
   sceneLink(): string {
     return pageLink(encodeLink(this.sceneView()));
@@ -841,9 +854,10 @@ export class App {
 
   /** Share: the link to the scene, by the system's share sheet on a phone, copied at a desk. */
   async share(): Promise<void> {
-    const url = this.sceneLink();
-    const how = await handOn({ url, title: PRODUCT_NAME, text: `${this.sceneWords()}, in ${PRODUCT_NAME}${this.physics.on ? ' (changed with live physics)' : ''}` }, this.input.touch || this.hud.touchFirst);
-    if (how === 'copied') this.hud.toast('Link copied');
+    const url = this.sceneLink(), unkept = this.physics.on && !this.keepable, changed = this.physics.on && !unkept;
+    const how = await handOn({ url, title: PRODUCT_NAME, text: `${this.sceneWords()}, in ${PRODUCT_NAME}${changed ? ' (changed with live physics)' : ''}` }, this.input.touch || this.hud.touchFirst);
+    if (unkept && (how === 'copied' || how === 'shared')) this.hud.toast(`${how === 'copied' ? 'Link copied' : 'Shared'}: the view only. What you changed round this star cannot go in a link yet`, 5);
+    else if (how === 'copied') this.hud.toast('Link copied');
     else if (how === 'shared') this.hud.toast('Shared');
     else if (how === 'failed') this.hud.toast('The link could not be shared here');
   }
@@ -851,14 +865,15 @@ export class App {
   /** More, Save this scene: kept on this device, in the list under it. */
   /** The name a save of the scene as it is now is given, unless another is typed: "Moon, 2 Oct 2026", ", changed" for a changed universe. */
   saveName(): string {
-    return `${this.sceneWords(true)}${this.physics.on || this.changedHoles().length ? ', changed' : ''}`;
+    return `${this.sceneWords(true)}${(this.physics.on && this.keepable) || this.changedHoles().length ? ', changed' : ''}`;
   }
 
   /** Save this scene on this device, under `typed` (one line, at most 60 characters; none: `saveName`'s), and say so. */
   saveScene(typed = ''): void {
     const name = typed.replace(/\s+/g, ' ').trim().slice(0, 60) || this.saveName();
-    const how = saveScene(name, encodeLink(this.sceneView()), this.physics.on);
-    if (how === 'kept') this.hud.toast(`Saved: ${name}`);
+    const unkept = this.physics.on && !this.keepable;
+    const how = saveScene(name, encodeLink(this.sceneView()), this.physics.on && !unkept);
+    if (how === 'kept') this.hud.toast(unkept ? `Saved: ${name}, the view only. What you changed round this star cannot be saved yet` : `Saved: ${name}`, unkept ? 5 : undefined);
     else if (how === 'too many') this.hud.toast(`${SAVES_MOST} scenes are saved already: delete one to save another`, 4);
     else if (how === 'full') this.hud.toast("Not saved: this browser's storage for the app is full. Deleting a saved scene makes room", 5);
     else this.hud.toast('Not saved: this browser keeps nothing for the app (private browsing?). Share the link instead', 5);
@@ -1566,7 +1581,9 @@ export class App {
 
   /** What `o` is as far as its powers go: for a star, its planetary system; and where live physics runs now (src/app/powersFor.ts). */
   private powerPlace(o: SpaceObject | null): PowerPlace {
-    return { system: o instanceof CatalogStar && !this.isCompanion(o) ? this.systems.of(o) : undefined, live: this.liveWhere(), undo: !this.physics.on && this.holds(this.physics) };
+    // (any star: one with no planets has a system of its own with none, for god mode: Systems.sandbox)
+    const companion = o instanceof CatalogStar && this.isCompanion(o);
+    return { system: o instanceof CatalogStar && !companion ? this.systems.sandbox(o) : undefined, companion, live: this.liveWhere(), undo: !this.physics.on && this.holds(this.physics) };
   }
 
   /** The one table of which powers work on `o`, here and now (src/app/powersFor.ts). */
@@ -1605,7 +1622,7 @@ export class App {
       this.useLive(this.solar);
       return o;
     }
-    const system = o instanceof ExoPlanet ? o.system : o instanceof CatalogStar && !this.isCompanion(o) ? this.systems.of(o) : null;
+    const system = o instanceof ExoPlanet ? o.system : o instanceof CatalogStar && !this.isCompanion(o) ? this.systems.sandbox(o) : null;
     if (!system || this.holds(this.solar)) return null;
     let ex = this.exoSim;
     if (!ex || ex.source.system !== system) {
@@ -1654,7 +1671,8 @@ export class App {
     const named = /^star:([^:]+):(\d+):(\d+)$/.exec(key);
     if (!named || named[1] !== String(this.catalog.id)) return null;
     const st = this.named.byNodeSlot.get(`${named[2]}:${named[3]}`);
-    return st ? this.systems.of(this.getStar(this.catalog, st.node, st.slot)) : null;
+    // (a star with no planets has a system of its own for god mode, kept in a link as any other's: Systems.sandbox)
+    return st ? this.systems.sandbox(this.getStar(this.catalog, st.node, st.slot)) : null;
   }
 
   /** The powers go through `p` from now (it is live, or none is): what Undo kept for another system is let go with it. */
@@ -1694,6 +1712,7 @@ export class App {
     if (known === 'least') return { words: ' (at least)', says: 'The least it can be: only its star\'s wobble was measured, not how its orbit is tilted' };
     if (known === 'orbits') return { words: ' (from its planets)', says: 'Weighed by a planet\'s orbit: the archive gives no mass' };
     if (known === 'generated') return { words: ' (generated)', says: 'A made-up system: its masses are generated' };
+    if (known === 'light') return { words: ' (estimated from its light)', says: 'No measured mass in our data: worked out from how bright it is, as for a star of its kind' };
     return { words: '', says: '' };
   }
 
@@ -3424,7 +3443,10 @@ export class App {
     if (!cs) {
       const ref = { catalog: cat, node: n, slot };
       if (n.state === 'ready') {
-        cs = new CatalogStar(key, cat.starPosition(ref), cat.starAbsMag(ref), nm?.teff ?? cat.starTeff(ref), nm?.spect ?? '', nm?.names ?? [], ref);
+        // (a named star's brightness is the name list's, whichever comes in first: the tile's is in steps of an eighth of a
+        // magnitude, and what is worked out from it must not hang on which was loaded first: its mass from its light, which a link
+        // opened elsewhere works out again, Systems.sandbox; its made-up planets, Planets.ts generatePlanets)
+        cs = new CatalogStar(key, cat.starPosition(ref), nm?.absMag ?? cat.starAbsMag(ref), nm?.teff ?? cat.starTeff(ref), nm?.spect ?? '', nm?.names ?? [], ref);
         cs.exact = true;
       } else {
         cs = new CatalogStar(key, nm!.pos.clone(), nm!.absMag, nm!.teff, nm!.spect, nm!.names, ref);
@@ -3544,13 +3566,17 @@ export class App {
     return cv.dist < reach;
   }
 
-  /** Systems to draw: the stars' around us, plus those of a selected or targeted planet or host. */
+  /**
+   * Systems to draw: the stars' around us, plus those of a selected or targeted planet or host, and the one live physics runs
+   * in. A star with no planets has one with none, for god mode (Systems.sandbox): so that Create there makes things round it.
+   */
   private updateActiveSystems(): void {
     const act = [...this.nearSystems];
-    for (const o of [this.selection, this.rig.target]) {
+    const live = this.exoSim && this.holds(this.exoSim.physics) ? this.exoSim.source.system : null;
+    for (const o of [this.selection, this.rig.target, live?.host ?? null]) {
       let sys: PlanetarySystem | null = null;
       if (o instanceof ExoPlanet) sys = o.system;
-      else if (o instanceof CatalogStar && !this.isCompanion(o) && o.upos.sub(this.rig.upos, new Vector3()).length() < 0.5 * PC) sys = this.systems.of(o);
+      else if (o instanceof CatalogStar && !this.isCompanion(o) && o.upos.sub(this.rig.upos, new Vector3()).length() < 0.5 * PC) sys = this.systems.sandbox(o);
       if (sys && !act.includes(sys)) act.push(sys);
     }
     this.activeSystems = act;

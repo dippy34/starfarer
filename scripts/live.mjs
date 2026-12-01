@@ -2323,8 +2323,11 @@ for (const kind of kinds) {
     const atTrappist = await created('target=TRAPPIST-1&dist=10');
     check(on('at TRAPPIST-1, Create opens TRAPPIST-1\'s card at Add: a planet, a star and a black hole'),
       atTrappist.card === 'TRAPPIST-1' && atTrappist.selected === 'TRAPPIST-1' && atTrappist.add && atTrappist.offers.join() === 'A planet,A star,A black hole', JSON.stringify(atTrappist));
+    // (a star with no planets known has a system of its own for god mode since 1 Dec 2026, its mass worked out from its light:
+    // src/app/Systems.ts sandbox. Before, far from the Solar System Create opened the Sun's card)
     const far = await created('target=Sirius&dist=10');
-    check(on('far from the Solar System (at Sirius), Create opens the Sun\'s card at Add'), far.card === 'Sun' && far.selected === 'Sun' && far.add && far.offers.includes('A planet'), JSON.stringify(far));
+    check(on('far from the Solar System, at Sirius (no planets known), Create opens Sirius\'s card at Add: a planet, a star and a black hole'),
+      far.card === 'Sirius' && far.selected === 'Sirius' && far.add && far.offers.join() === 'A planet,A star,A black hole', JSON.stringify(far));
     // a black hole made where the camera is, by the Earth or out at Sirius: in sight, in the clear part of the view, and the camera
     // not moved at all (the owner, 29 Nov 2026: Create "forces me to some place", and "it won't let me place a black hole
     // wherever I want"; before, a black hole could be made round a star only, and one made out of sight brought the camera out)
@@ -2357,7 +2360,7 @@ for (const kind of kinds) {
       await ctx.close();
       return got;
     };
-    for (const [where, query, star] of [['by the Earth', 'target=Earth&dist=4', 'Sun'], ['out at Sirius, light years from the Sun', 'target=Sirius&dist=10', 'Sun'], ['at TRAPPIST-1, in its own system', 'target=TRAPPIST-1&dist=10', 'TRAPPIST-1']]) {
+    for (const [where, query, star] of [['by the Earth', 'target=Earth&dist=4', 'Sun'], ['out at Sirius, in its own system (none of planets: 1 Dec 2026)', 'target=Sirius&dist=10', 'Sirius'], ['at TRAPPIST-1, in its own system', 'target=TRAPPIST-1&dist=10', 'TRAPPIST-1']]) {
       const h = await madeHere(query);
       check(on(`Create a black hole ${where}: made and simulated where the camera is looking, in the clear part of the view, nothing swallowed while it is put in place, and the camera has not moved or turned at all`),
         h.name?.startsWith('Black hole') && h.simulated && h.placing && h.inside && !h.autopilot && h.moved < 1e-3 && h.turned > 1 - 1e-12 && h.gone.length === 0 && h.target === h.was && h.star === star, JSON.stringify(h));

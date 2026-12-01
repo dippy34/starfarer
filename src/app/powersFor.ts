@@ -29,7 +29,9 @@ const none = (reason: string): PowerTable => table(no(reason), no(reason), no(re
 const ONE_AT_A_TIME = 'Live physics is on in another system: one at a time';
 const UNDO_ELSEWHERE = 'Undo is still offered in another system, for a few seconds';
 const ORBITS_DISAGREE = "Its star's mass and its planets' orbits disagree in our data";
-const NO_PLANETS = 'Live physics runs round stars with planets, so far';
+// (any star has a planetary system for god mode once what is known of planets is in, one with none if need be: Systems.sandbox)
+const LOADING = 'What is known of its planets is still loading';
+const COMPANION = 'It goes round a black hole: not in live physics yet';
 const HOLE = 'Live physics does not take black holes yet';
 const DEEP = 'A galaxy or nebula cannot join live physics yet';
 const STAR_UNWEIGHED = 'No measured mass for its star in our data';
@@ -64,6 +66,8 @@ const NOTHING_HERE = 'There is nothing here to change';
  */
 export interface PowerPlace {
   readonly system?: PlanetarySystem | null;
+  /** a star that goes round a black hole on the hole's own orbit (src/universe/BlackHoles.ts companion) */
+  readonly companion?: boolean;
   readonly live?: 'solar' | PlanetarySystem | null;
   readonly undo?: boolean;
 }
@@ -96,8 +100,9 @@ export function powersFor(obj: SpaceObject, made = 0, where: PowerPlace = {}): P
   // (a black hole of the catalogue: its mass changes the hole itself, its horizon and its shadow with it; nothing round it is simulated)
   if (obj instanceof BlackHole) return table(WORKS, no(HOLE_SET), no(HOLE), no(HOLE), no(HOLE));
   if (obj instanceof CatalogStar) {
+    if (where.companion) return none(COMPANION);
     if (where.system) return planetary(where.system, null, where, made);
-    return table(no(STAR_MASS), no(NO_PLANETS), no(NO_PLANETS), no(NO_PLANETS), no(NO_PLANETS));
+    return table(no(STAR_MASS), no(STAR_SIZE), no(LOADING), no(LOADING), no(LOADING));
   }
   if (obj instanceof Comet) return comet(obj, where);
   if (obj.kind === 'asteroid' || obj.kind === 'comet') return none(SMALL);

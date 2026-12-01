@@ -9,10 +9,10 @@ import { powersFor, type PowerTable } from '../src/app/powersFor';
 import { hostMassOf, Systems } from '../src/app/Systems';
 import { MADE_FIRST_ID, MADE_MOST, madeAgain, newHole, newMoon, newWorld, SUN_ZONES, zonesOf } from '../src/app/WhatIf';
 import { SimClock } from '../src/core/time';
-import { G, luminosity, num, R_EARTH } from '../src/sim/physics';
+import { G, luminosity, M_SUN, num, R_EARTH } from '../src/sim/physics';
 import { Body } from '../src/universe/Body';
 import { liveDate } from '../src/sim/SystemSim';
-import type { ExoPlanet as ExoPlanetT, PlanetarySystem } from '../src/universe/Planets';
+import { lightMass, type ExoPlanet as ExoPlanetT, type PlanetarySystem } from '../src/universe/Planets';
 import { GuestBody, PlanetarySim } from '../src/universe/PlanetarySim';
 import type { GuestLight } from '../src/universe/SolarSystem';
 import { CatalogStar } from '../src/universe/Stars';
@@ -46,6 +46,15 @@ function generated(): PlanetarySystem {
   const sys = systems.of(gl);
   if (!sys || sys.real) throw new Error('Gl 9848 has a generated system');
   return sys;
+}
+
+/** a star as the catalogue has it (public/data/stars/named.json), made as the app makes a named star (App.getStar) */
+function catalogued(name: string): CatalogStar {
+  const named = JSON.parse(readFileSync(join(process.cwd(), 'public', 'data', 'stars', 'named.json'), 'utf8'));
+  const L: string[] = named.layout;
+  const row = named.stars.find((r: unknown[]) => (r[L.indexOf('names')] as string[]).includes(name));
+  const at = (k: string) => row[L.indexOf(k)];
+  return new CatalogStar(`star:athyg:${at('node')}:${at('slot')}`, new Vector3(at('x_pc'), at('y_pc'), at('z_pc')), at('absMag'), at('teff'), at('spect'), at('names'), null);
 }
 
 /** live physics over one system, as the app runs it each frame: the clock advanced, the simulation followed, the bodies placed */
@@ -470,6 +479,96 @@ describe('a changed system of another star, kept in a link or a save (src/app/Sc
     expect(i).toBeGreaterThan(0);
     damaged[i] = '#'.charCodeAt(0);
     expect(() => decodeWorld(damaged)).toThrow(WorldError);
+  });
+});
+
+describe('a star with no planets known: god mode round it all the same (src/app/Systems.ts sandbox)', () => {
+  const working = (t: PowerTable) => (['mass', 'size', 'move', 'add', 'remove'] as const).filter((k) => t[k].works);
+  const bits = (sim: { read(): void; ids: ArrayLike<number>; pos: ArrayLike<number>; vel: ArrayLike<number> }) => { sim.read(); return [...Array.from(sim.ids)].map((id, i) => [id, ...[0, 1, 2].map((c) => sim.pos[3 * i + c]), ...[0, 1, 2].map((c) => sim.vel[3 * i + c])]); };
+
+  it('Sirius, Vega, Betelgeuse and Rigil Kentaurus have no planets, real or made up: each has a system of its own with none, its star weighed by its light', () => {
+    for (const name of ['Sirius', 'Vega', 'Betelgeuse', 'Rigil Kentaurus']) {
+      const star = catalogued(name);
+      expect(systems.of(star)).toBeNull();
+      const sys = systems.sandbox(star)!;
+      expect([sys.host, sys.planets.length, sys.hostMass.from]).toEqual([star, 0, 'light']);
+      expect(sys.hostMass.kg / (lightMass(star) * M_SUN)).toBeCloseTo(1, 3);
+      // (the same each time it is asked for: the one live physics runs in stays the same, App.powerBody)
+      expect(systems.sandbox(star)).toBe(sys);
+    }
+    // a star with planets has its own: Gl 9848's made-up ones
+    const gl = generated();
+    expect(systems.sandbox(gl.host)).toBe(gl);
+  });
+
+  it('the one table gives Sirius Mass, Move, Add and Remove, its Size saying why not; none while live physics runs round the Sun', () => {
+    const sirius = catalogued('Sirius'), sys = systems.sandbox(sirius)!;
+    const t = powersFor(sirius, 0, { system: sys });
+    expect(working(t)).toEqual(['mass', 'move', 'add', 'remove']);
+    expect(t.size).toEqual({ works: false, reason: "A star's size is not changed separately here" });
+    expect(working(powersFor(sirius, MADE_MOST, { system: sys }))).toEqual(['mass', 'move', 'remove']);
+    expect(working(powersFor(sirius, 0, { system: sys, live: 'solar' }))).toEqual([]);
+    // (its mass said to be worked out from its light)
+    const source = new PlanetarySim(sys);
+    expect(source.massKnown(source.sun)).toBe('light');
+    expect(source.simulable).toBe(true);
+  });
+
+  it('a world made round Sirius goes round it as fast as Kepler\'s third law has it for the mass worked out from its light; Mass and Move work on Sirius; Undo takes it all back', () => {
+    const sys = systems.sandbox(catalogued('Sirius'))!, book = new GuestBook();
+    const u = setup(sys, JD, book);
+    const star = u.source.sun, gm = star.gm;
+    expect(gm).toBe(G * sys.hostMass.kg);
+    const zones = zonesOf(luminosity(star.radius, star.teff).value, gm / G / M_SUN);
+    const before = u.physics.checkpoint(JD);
+    const w = newWorld('terran', star, [3 * AU, 0, 0], 0, MADE_FIRST_ID, 7, { albedo: 0.3, color: [0.5, 0.5, 0.5] }, zones);
+    const world = u.physics.make(w.json, star, w.pos, w.vel, JD, 'made');
+    expect(world).toBeInstanceOf(GuestBody);
+    expect(book.guests.get(world)!(world)).toBe(star);
+    expect(u.source.homeOf(world)).toBe(star);
+    // a quarter of the way round in a quarter of its year, at the same distance
+    const start = new Vector3(w.pos[0], w.pos[1], w.pos[2]), a = start.length();
+    const year = (2 * Math.PI * Math.sqrt(a ** 3 / (gm + world.gm))) / DAY;
+    u.run(JD + year / 4, year / 400);
+    const r = world.pos.clone().sub(star.pos);
+    expect(r.length() / a).toBeCloseTo(1, 3);
+    expect(r.angleTo(start)).toBeCloseTo(Math.PI / 2, 2);
+    // Sirius twice as heavy, then moved: both through the same live physics
+    const t = u.clock.jdTdb;
+    u.physics.setMass(star, 2 * gm, t);
+    expect(star.gm).toBe(2 * gm);
+    const to = star.pos.clone().addScalar(1e9);
+    u.physics.move(star, to.toArray(), star.vel.toArray(), t);
+    expect(star.pos.distanceTo(to)).toBeLessThan(1);
+    // Undo: the world gone from the simulation and the drawing, Sirius as it was
+    u.physics.restore(before);
+    expect([u.physics.made.length, book.guests.size, u.source.byId.has(world.id), star.gm]).toEqual([0, 0, false, gm]);
+  });
+
+  it('a change round Sirius kept in a link is opened elsewhere to the same system, worked out again there the same to the last bit', async () => {
+    const sys = systems.sandbox(catalogued('Sirius'))!;
+    const u = setup(sys, JD, new GuestBook());
+    const star = u.source.sun, plan = newHole(star, [2 * AU, 1 * AU, 0], 0, MADE_FIRST_ID);
+    const hole = u.physics.make(plan.json, star, plan.pos, plan.vel, JD, 'made');
+    u.source.attach();
+    u.run(JD + 20, 0.5);
+    const world = u.physics.world()!;
+    world.system = sys.host.key;
+    const back = decodeWorld(encodeWorld(world));
+    u.physics.rebase(back);
+    u.source.detach(JD + 20);
+    // (another device: the archive read afresh, Sirius made again from the catalogue, its mass worked out again from its light)
+    const elsewhere = new Systems();
+    await elsewhere.load('disk://data');
+    const sys2 = elsewhere.sandbox(catalogued('Sirius'))!;
+    expect(sys2).not.toBe(sys);
+    expect([sys2.hostMass, sys2.n.toArray()]).toEqual([sys.hostMass, sys.n.toArray()]);
+    const book = new GuestBook(), there = new PlanetarySim(sys2, book), receiver = new LivePhysics(there, { left: () => undefined, dropped: () => undefined });
+    receiver.adoptWorld(back, (m) => madeAgain(m, there.byId.get(m.home)!, null, null, null));
+    expect(bits(receiver.live!.sim)).toEqual(bits(u.physics.live!.sim));
+    expect(there.byId.get(hole.id)!.gm).toBe(hole.gm);
+    for (const l of [receiver, u.physics]) { const clock = new SimClock(liveDate(l.live!)); clock.jdTdb += 3; l.follow(clock, 1); }
+    expect(bits(receiver.live!.sim)).toEqual(bits(u.physics.live!.sim));
   });
 });
 

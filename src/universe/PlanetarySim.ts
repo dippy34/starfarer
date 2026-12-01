@@ -63,7 +63,7 @@ export interface GuestBook {
 
 /** How a body's mass is known, for the card: measured; estimated (the archive's mark); from a planet's orbit (a star the archive gives no mass for); generated; or not at all. */
 /** how a world's mass is known; 'least': only the least it can be (the star's wobble alone, the orbit's tilt unknown: the archive's "Msini") */
-export type MassKnown = 'measured' | 'estimated' | 'least' | 'orbits' | 'generated' | 'unknown';
+export type MassKnown = 'measured' | 'estimated' | 'least' | 'orbits' | 'generated' | 'light' | 'unknown';
 
 export class PlanetarySim implements SimSystem, LiveDraw {
   readonly bodies: Body[] = [];

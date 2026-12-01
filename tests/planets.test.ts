@@ -1,7 +1,8 @@
+import { readFileSync } from 'node:fs';
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { AU, DAY, SUN_RADIUS } from '../src/core/units';
-import { classify, eqTemp, generatePlanets, massFromRadius, PlanetarySystem } from '../src/universe/Planets';
+import { classify, eqTemp, generatePlanets, lightMass, massFromRadius, PlanetarySystem } from '../src/universe/Planets';
 import { CatalogStar } from '../src/universe/Stars';
 
 const sunLike = (key: string) => new CatalogStar(key, new Vector3(10, 0, 0), 4.83, 5772, 'G2V', [key], null);
@@ -90,5 +91,58 @@ describe('generated planet variety', () => {
     expect(share('terran', 'ocean', 'desert')).toBeGreaterThan(0.05);
     expect(share('giant', 'icegiant')).toBeGreaterThan(0.05);
     expect(share('lava', 'hot')).toBeLessThan(0.6);
+  });
+});
+
+describe('a star weighed by its light (src/universe/Planets.ts lightMass)', () => {
+  // the stars as the catalogue has them (public/data/stars/named.json), as the app makes them
+  const named = JSON.parse(readFileSync(new URL('../public/data/stars/named.json', import.meta.url), 'utf8')) as { layout: string[]; stars: unknown[][] };
+  const at = (row: unknown[], k: string) => row[named.layout.indexOf(k)];
+  const star = (name: string) => {
+    const row = named.stars.find((r) => (at(r, 'names') as string[]).includes(name))!;
+    return new CatalogStar(`star:athyg:${at(row, 'node')}:${at(row, 'slot')}`, new Vector3(at(row, 'x_pc') as number, at(row, 'y_pc') as number, at(row, 'z_pc') as number), at(row, 'absMag') as number, at(row, 'teff') as number, at(row, 'spect') as string, at(row, 'names') as string[], null);
+  };
+
+  it('a star as bright and as hot as the Sun weighs one Sun; the main sequence\'s relation runs on from there, brighter heavier', () => {
+    expect(lightMass({ absMag: 4.831, teff: 5772, radius: SUN_RADIUS, spect: 'G2V' })).toBeCloseTo(1, 12);
+    // (sixteen times the Sun's light: two Suns, where the relation's pieces meet; ten thousand: about fourteen)
+    expect(lightMass({ absMag: 4.831 - 2.5 * Math.log10(16), teff: 5772, radius: 4 * SUN_RADIUS, spect: 'G2V' })).toBeCloseTo(2, 1);
+    const masses = [8, 6, 4, 2, 0, -2, -4].map((absMag) => lightMass({ absMag, teff: 5772, radius: SUN_RADIUS, spect: 'G2V' }));
+    for (let k = 1; k < masses.length; k++) expect(masses[k]).toBeGreaterThan(masses[k - 1]);
+    expect(lightMass({ absMag: -20, teff: 30000, radius: 20 * SUN_RADIUS, spect: 'O3V' })).toBe(150);
+    expect(lightMass({ absMag: 25, teff: 2500, radius: 0.1 * SUN_RADIUS, spect: 'M9V' })).toBe(0.08);
+  });
+
+  it('the catalogue\'s stars come out near what they are measured to weigh, where they are', () => {
+    // (Sirius 2.06 Suns, measured by its orbit with Sirius B; Rigil Kentaurus 1.08, with Toliman; Proxima Centauri 0.12)
+    expect(lightMass(star('Sirius'))).toBeGreaterThan(2.06 * 0.8);
+    expect(lightMass(star('Sirius'))).toBeLessThan(2.06 * 1.25);
+    expect(lightMass(star('Rigil Kentaurus'))).toBeCloseTo(1.08, 0);
+    expect(lightMass(star('Proxima Centauri'))).toBeGreaterThan(0.08);
+    expect(lightMass(star('Proxima Centauri'))).toBeLessThan(0.2);
+    // (a supergiant: some tens of Suns, the least sure)
+    expect(lightMass(star('Betelgeuse'))).toBeGreaterThan(10);
+    expect(lightMass(star('Betelgeuse'))).toBeLessThan(40);
+  });
+
+  it('a cool giant weighs 1.5 Suns, however its class is written; a hot giant, a bright giant and a supergiant go by their light', () => {
+    expect(lightMass(star('Arcturus'))).toBe(1.5);
+    const giant = (spect: string, teff = 4500) => lightMass({ absMag: 0.5, teff, radius: 12 * SUN_RADIUS, spect });
+    for (const spect of ['K2IIIp', 'K1.5IIIFe-0.5', 'G8/K0 III', 'K2/3 III', 'K0II-III', 'K 0 II-III', 'K0 II/III', 'B5/7 (III)', 'G 9 III-IV', 'K0', 'C5,4']) {
+      expect([spect, giant(spect)]).toEqual([spect, 1.5]);
+    }
+    // (a B giant: by its light, some Suns; an M supergiant and a G bright giant too)
+    expect(giant('B8 III', 12000)).toBeGreaterThan(2);
+    expect(giant('M1-M2Ia-Iab', 3600)).not.toBe(1.5);
+    expect(giant('G8 II', 5000)).not.toBe(1.5);
+    // (with no class, a cool star a thousand times the Sun's light or more is taken for a supergiant)
+    expect(lightMass({ absMag: -5, teff: 4000, radius: 200 * SUN_RADIUS, spect: 'M2' })).toBeGreaterThan(5);
+  });
+
+  it('a white dwarf weighs 0.6 Suns, a brown dwarf 0.05, a neutron star 1.4', () => {
+    expect(lightMass(star('Sirius B'))).toBe(0.6);
+    expect(lightMass({ absMag: 12, teff: 8000, radius: 0.012 * SUN_RADIUS, spect: 'D' })).toBe(0.6);
+    for (const spect of ['L5', 'T8.5', 'Y0']) expect(lightMass({ absMag: 17, teff: 1000, radius: 0.1 * SUN_RADIUS, spect })).toBe(0.05);
+    expect(lightMass({ absMag: 20, teff: 5e5, radius: 12e3, spect: '' })).toBe(1.4);
   });
 });

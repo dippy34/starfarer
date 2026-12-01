@@ -35,6 +35,9 @@ const POWERS = {
   none: [],
 };
 
+// a star with no planets known is weighed by its light, and its Mass says so (src/app/App.ts massMark)
+const LIGHT_MASS = /^[\d.,]+ Suns? \(estimated from its light\)$/;
+
 const PLACES = [
   { part: 'solar', label: 'Earth', query: 'Earth', rows: ['Earth'], powers: POWERS.planet },
   { part: 'solar', label: 'Moon', query: 'Moon', rows: ['Moon'], powers: POWERS.moon },
@@ -42,12 +45,14 @@ const PLACES = [
   { part: 'solar', label: 'Jupiter', query: 'Jupiter', rows: ['Jupiter'], powers: POWERS.planet },
   { part: 'solar', label: 'Ceres', query: 'Ceres', rows: ['Ceres'], powers: POWERS.dwarf },
   { part: 'solar', label: 'Halley', query: 'Halley', rows: ['1P/Halley'], fallback: '1P/Halley', powers: POWERS.comet },
-  { part: 'stars', label: 'Sirius', query: 'Sirius', rows: ['Sirius'], powers: POWERS.none },
-  { part: 'stars', label: 'Betelgeuse', query: 'Betelgeuse', rows: ['Betelgeuse'], powers: POWERS.none },
+  // a star with no planets known has the powers of one with planets since 1 Dec 2026, its mass worked out from its light
+  // (src/app/Systems.ts sandbox; the owner's "God mode does not work on everything yet"): it was none, each with its reason
+  { part: 'stars', label: 'Sirius', query: 'Sirius', rows: ['Sirius'], powers: POWERS.host, massWords: LIGHT_MASS },
+  { part: 'stars', label: 'Betelgeuse', query: 'Betelgeuse', rows: ['Betelgeuse'], powers: POWERS.host, massWords: LIGHT_MASS },
   // Alpha Centauri is the system name people type; today's catalogue calls its two stars Rigil
   // Kentaurus and Toliman. Either real catalogue entry is a valid answer to that name.
   // (Rigil Kentaurus is within 10 pc and has no planets in the archive: a star people know gets no made-up ones)
-  { part: 'stars', label: 'Alpha Centauri', query: 'Alpha Centauri', rows: ['Rigil Kentaurus', 'Toliman', 'Alpha Centauri'], fallback: 'Rigil Kentaurus', powers: POWERS.none },
+  { part: 'stars', label: 'Alpha Centauri', query: 'Alpha Centauri', rows: ['Rigil Kentaurus', 'Toliman', 'Alpha Centauri'], fallback: 'Rigil Kentaurus', powers: POWERS.host, massWords: LIGHT_MASS },
   { part: 'stars', label: 'TRAPPIST-1 (the star)', query: 'TRAPPIST-1', rows: ['TRAPPIST-1'], powers: POWERS.host },
   { part: 'planets', label: 'Proxima Cen b', query: 'Proxima Cen b', rows: ['Proxima Cen b'], powers: POWERS.exoplanet },
   { part: 'planets', label: 'TRAPPIST-1 e', query: 'TRAPPIST-1 e', rows: ['TRAPPIST-1 e'], powers: POWERS.transiting },
@@ -308,10 +313,11 @@ async function backToReal(page) {
 
 async function massAndUndo(page, touch) {
   const before = await bodyState(page);
-  let changed = null, changedOk = false, undoShown = false, detail = '';
+  let changed = null, changedOk = false, undoShown = false, detail = '', words = '';
   try {
     await press(page, '#hud .card [data-power="mass"]');
     await frames(page, 2);
+    words = await page.evaluate(() => document.querySelector('#hud .card [data-panel="mass"] .power-read b')?.textContent ?? '');
     const slider = page.locator('#hud .card [data-panel="mass"] .mass-slider');
     const box = await slider.boundingBox();
     if (!box || !before) throw new Error('no mass slider or body state');
@@ -332,7 +338,7 @@ async function massAndUndo(page, touch) {
   } catch (e) { detail = String(e).split('\n')[0]; }
   const restored = await bodyState(page);
   if (!sameBody(before, restored)) await backToReal(page);
-  return { ok: changedOk && undoShown && sameBody(before, restored), detail: `${detail}; Undo offered ${undoShown}, exact state restored ${sameBody(before, restored)}` };
+  return { ok: changedOk && undoShown && sameBody(before, restored), words, detail: `${detail}; Undo offered ${undoShown}, exact state restored ${sameBody(before, restored)}` };
 }
 
 async function moveAndUndo(page, touch) {
@@ -482,6 +488,7 @@ async function visit(place) {
     if (place.powers.includes('Mass')) {
       const mass = await massAndUndo(page, touch);
       check(place, 'Mass works and Undo restores the exact body state', mass.ok, mass.detail);
+      if (place.massWords) check(place, 'its Mass says how its mass is known', place.massWords.test(mass.words), `"${mass.words}"`);
     }
     if (place.powers.includes('Move')) {
       const moved = await moveAndUndo(page, touch);
