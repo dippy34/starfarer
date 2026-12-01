@@ -26,6 +26,7 @@ import { EARTH_FOR_SCALE } from '../render/ScaleCues';
 import { NearStarsLayer } from '../render/NearStars';
 import { OrbitsLayer } from '../render/Orbits';
 import { FlashLayer } from '../render/Flash';
+import { DebrisLayer, type DebrisPlace } from '../render/DebrisLayer';
 import { FuturesLayer } from '../render/Futures';
 import { TrailsLayer } from '../render/Trails';
 import { ProceduralStarLayer } from '../render/ProceduralStarLayer';
@@ -71,7 +72,7 @@ import { orbitDrift, sunHeight, sunriseIn } from './Daylight';
 import { TrafficShip } from '../game/Traffic';
 import { Station } from '../game/Station';
 import { adapt, diskLimit, diskMiddle, diskSeen, hidden, meterFrame, middleLimit, released, seen, settleOn, TAU_STARS, type Frame } from './Exposure';
-import { amountWords, type Choice, canAdd, isCopyKind, rocheLimit, isWorldKind, type Kind, MADE_FIRST_ID, MADE_MASS, madeAbsMag, madeAgain, type MadeLook, MADE_MOST, madeMassAt, madeSize, madeSlider, madeWords, massUnit, moonNearest, newHole, newMoon, newSeed, newTwin, newWorld, STAR_FROM, SUN_ZONES, takeMass, takeRadius, TWIN_OF, typeFor, WORLD_BASE, WORLD_NAME, type WorldKind, zonesOf } from './WhatIf';
+import { amountWords, type Choice, canAdd, isCopyKind, isPiece, rocheLimit, isWorldKind, type Kind, MADE_FIRST_ID, MADE_MASS, madeAbsMag, madeAgain, type MadeLook, MADE_MOST, madeMassAt, madeSize, madeSlider, madeWords, massUnit, moonNearest, newHole, newMoon, newSeed, newTwin, newWorld, STAR_FROM, SUN_ZONES, takeMass, takeRadius, TWIN_OF, typeFor, WORLD_BASE, WORLD_NAME, type WorldKind, zonesOf } from './WhatIf';
 import { AHEAD_MOST, Foresight } from './Foresight';
 import { SlowMotion, ZONE } from './Impacts';
 import { type Hit, type LiveCheckpoint, LivePhysics, NOTHING, PLANETARY_LEFT_OUT, weighty } from './LivePhysics';
@@ -327,6 +328,8 @@ export class App {
   rocks!: Rocks;
   /** comas and tails of the active comets */
   cometTails!: CometTails;
+  /** the debris of hits and tides (live physics: LivePhysics.debris), each piece on its own orbit */
+  debrisLayer!: DebrisLayer;
   /** systems drawn this frame: those of the stars around the explorer, plus a selected/targeted one */
   private nearSystems: PlanetarySystem[] = [];
   activeSystems: PlanetarySystem[] = [];
@@ -425,7 +428,7 @@ export class App {
     this.hud = new Hud(hudRoot, this);
     this.labels = new Labels(labelRoot);
     this.clock = SimClock.now();
-    this.physics = this.solar = new LivePhysics(system, { left: (b, into) => this.bodyLeft(b, into), dropped: (b) => this.bodies.changed(b) });
+    this.physics = this.solar = this.armed(new LivePhysics(system, { left: (b, into) => this.bodyLeft(b, into), dropped: (b) => this.bodies.changed(b) }));
     this.solar.cometOf = (n) => this.small?.cometObjects.find((c) => c.row[11] === n);
     this.mover = new Mover(this);
     orbits.simulated = (b) => this.solar.simulated(b) || !!this.exoSim?.physics.simulated(b);
@@ -542,6 +545,7 @@ export class App {
     app.rocks = new Rocks(app.terrain, lean);
     app.terrain.source = bodies.terrainSource;
     app.cometTails = new CometTails(bodies.surfaceExposure);
+    app.debrisLayer = new DebrisLayer(starField.psf);
     app.craft = new SpacecraftLayer(craft, bodies.surfaceExposure, starField.psf);
     // M87's light is centred on its black hole
     const m87 = galaxyList.find((g) => g.name === 'M87'), m87bh = blackHoles.find((b) => b.name === 'M87*');
@@ -559,7 +563,7 @@ export class App {
     if (new URLSearchParams(location.search).get('procedural') === '0') app.procStars.enabled = false;
     const mw = new URLSearchParams(location.search).get('mw');
     if (mw !== null) sky.brightness = Number(mw);
-    renderer.scene.add(sky.mesh, bodies.group, atmospheres.group, orbits.group, small.group, near.group, app.holes.group, app.jets.group, app.procStars.group, app.exo.group, app.terrain.group, app.rocks.group, app.mwVolume.mesh, app.cometTails.group, app.craft.group, app.galaxies.group, app.deepSky.group, ...starFields.map((f) => f.group));
+    renderer.scene.add(sky.mesh, bodies.group, atmospheres.group, orbits.group, small.group, near.group, app.holes.group, app.jets.group, app.procStars.group, app.exo.group, app.terrain.group, app.rocks.group, app.mwVolume.mesh, app.cometTails.group, app.debrisLayer.group, app.craft.group, app.galaxies.group, app.deepSky.group, ...starFields.map((f) => f.group));
     small.build(smallData);
     app.lean = lean;
     app.vr = new VRSupport(app, xrCapable, DATA);
@@ -1567,7 +1571,7 @@ export class App {
 
   /** The one table of which powers work on `o`, here and now (src/app/powersFor.ts). */
   powersOf(o: SpaceObject): PowerTable {
-    return powersFor(o, this.made.length, this.powerPlace(o));
+    return powersFor(o, this.makings, this.powerPlace(o));
   }
 
   /**
@@ -1619,7 +1623,27 @@ export class App {
   private exoFor(system: PlanetarySystem): { source: PlanetarySim; physics: LivePhysics } {
     // (what is made there is drawn, found and named with the Solar System's own: SolarSystem.addGuest)
     const source = new PlanetarySim(system, this.system);
-    return { source, physics: new LivePhysics(source, { left: (b, into) => this.bodyLeft(b, into), dropped: (b) => this.bodies.changed(b) }, PLANETARY_LEFT_OUT) };
+    return { source, physics: this.armed(new LivePhysics(source, { left: (b, into) => this.bodyLeft(b, into), dropped: (b) => this.bodies.changed(b) }, PLANETARY_LEFT_OUT)) };
+  }
+
+  /** Live physics that makes the pieces of hits as the app makes worlds: described as a world made again is, numbered as the app numbers what it makes. */
+  private armed(p: LivePhysics): LivePhysics {
+    p.madeJson = (m) => this.madeJson(m);
+    p.newId = () => MADE_FIRST_ID + this.madeEver++;
+    return p;
+  }
+
+  /** Where a cloud of debris's centre body is, and the star that lights it (null: it is not there). */
+  private debrisPlace(id: number): DebrisPlace | null {
+    const b = this.physics.system.byId.get(id);
+    if (!b || !b.valid || this.physics.system.isGone(b)) return null;
+    const star = b.kind === 'star' ? b : this.system.lightOf(b);
+    return { upos: b.upos, radius: b.radius, light: star ? { upos: star.upos, lum: this.system.brightness(star), self: star === b } : null };
+  }
+
+  /** How many worlds the explorer has made (the pieces of hits are not theirs): what MADE_MOST limits. */
+  get makings(): number {
+    return this.made.filter((b) => !isPiece(b)).length;
   }
 
   /** The planetary system of the star with catalogue key `key` (SceneWorld.ts: SYSTEM_KEY), or null where there is none here. */
@@ -1703,7 +1727,7 @@ export class App {
     // (round another star, the body that stands for its star or its planet in that star's system, src/universe/PlanetarySim.ts:
     // what is made there is simulated there)
     const body = to instanceof Body ? to : to instanceof ExoPlanet || to instanceof CatalogStar ? this.powerBody(to) : null;
-    if (!to || !body || !this.powersOf(to).add.works || !canAdd(body, this.made.length).includes(choice) || this.powerBody(body) !== body) return null;
+    if (!to || !body || !this.powersOf(to).add.works || !canAdd(body, this.makings).includes(choice) || this.powerBody(body) !== body) return null;
     // (a planet is made rocky, the Earth's mass, and is given the look its mass has until the explorer picks one; a star as a second sun)
     const kind: Kind = choice === 'planet' ? 'terran' : choice === 'star' ? 'sun' : choice;
     const eye = this.rig.upos.sub(body.upos, new Vector3()).toArray(), id = MADE_FIRST_ID + this.madeEver++;
@@ -1897,7 +1921,7 @@ export class App {
    * where its radius spans 18 CSS pixels (App.spawnSpot's last rule), at rest; then put in place as anything made is.
    */
   private addFromNothing(choice: Choice): Body | null {
-    if (choice === 'moon' || this.made.length >= MADE_MOST) return null;
+    if (choice === 'moon' || this.makings >= MADE_MOST) return null;
     const kind: Kind = choice === 'planet' ? 'terran' : choice === 'star' ? 'sun' : choice;
     const id = MADE_FIRST_ID + this.madeEver++, seed = newSeed(Math.random);
     const nothing = placeholder(0), eye: [number, number, number] = [1, 0, 0];
@@ -2418,7 +2442,7 @@ export class App {
     // (the interface as it is now first: the world taken in may have been the one chosen, its card open)
     this.updateHud();
     const was = this.hud.freeArea();
-    this.hud.impact(impactWords(h.small, h.big, h.speed, h.energy));
+    this.hud.impact(impactWords(h.small, h.big, h.speed, h.energy, h.broke));
     // (the card takes room above the world's card: where that leaves less of the view clear, a frame the camera is in for a
     // watch or a hit is fitted again to what is left, round the world they became if it was round the one that is gone)
     const f = this.frameAsked, now = this.hud.freeArea();
@@ -2741,7 +2765,7 @@ export class App {
     const terrain = [bodyObjs.find((m) => m.name === 'Saturn'), exoObjs[0]].filter((m) => !!m).map((m) => this.terrain.warmupMesh(m.material as ShaderMaterial));
     const air = this.atmospheres.warmupObjects()[0];
     if (air) terrain.push(this.terrain.warmupHaze(air.material as ShaderMaterial));
-    const objs = [...bodyObjs, ...terrain, ...this.atmospheres.warmupObjects(), ...this.holes.warmupObjects(), ...this.near.warmupObjects(), ...exoObjs, ...this.craft.warmupObjects(), ...this.game.warmupObjects(), ...this.deepSky.warmupObjects(), ...this.galaxies.warmupObjects(), ...this.rocks.warmupObjects(), this.mwVolume.mesh, ...this.cometTails.warmupObjects(), ...this.jets.warmupObjects(), ...this.awe.cues.warmupObjects(), (this.trailWarm ??= this.trails.warmupObject()), this.futures.warmupObject(), this.flash.mesh];
+    const objs = [...bodyObjs, ...terrain, ...this.atmospheres.warmupObjects(), ...this.holes.warmupObjects(), ...this.near.warmupObjects(), ...exoObjs, ...this.craft.warmupObjects(), ...this.game.warmupObjects(), ...this.deepSky.warmupObjects(), ...this.galaxies.warmupObjects(), ...this.rocks.warmupObjects(), this.mwVolume.mesh, ...this.cometTails.warmupObjects(), ...this.debrisLayer.warmupObjects(), ...this.jets.warmupObjects(), ...this.awe.cues.warmupObjects(), (this.trailWarm ??= this.trails.warmupObject()), this.futures.warmupObject(), this.flash.mesh];
     const was = objs.map((o) => o.visible);
     for (const o of objs) o.visible = true;
     // (into the HDR target the scene is drawn to: programs differ per output target)
@@ -4532,6 +4556,8 @@ export class App {
     HITCH.lap('smallBodies');
     this.cometTails.update(this.rig.upos, this.system.sun.upos, this.small.cometObjects, this.selection, jd);
     HITCH.lap('cometTails');
+    this.debrisLayer.update(this.physics.debris, jd, this.rig.upos, (id) => this.debrisPlace(id));
+    HITCH.lap('debris');
 
     PERF.lap('orbits');
     this.game.update(dt);
@@ -4652,7 +4678,7 @@ export class App {
         key: sel.key, name: sel.name, detail: plainLine(this, sel), plain: plainFacts(this, sel), rows, worked, warmth: warmth?.line ?? '', picture: pictureOf(sel), here: sel === rig.target && !rig.autopilot, land: this.landsHere(sel) ? 'Land' : this.floatsHere(sel) ? 'Float' : null, nowhere: sel instanceof EmptySpace,
         powers: available, mass: null, size: null, removable: false, move: null, place: null,
         // (empty space: a star, a planet or a black hole, made from nothing)
-        add: !available.add.works ? [] : sel instanceof EmptySpace ? ['star', 'planet', 'hole'] : (sel instanceof Body ? sel : pb) ? canAdd(sel instanceof Body ? sel : pb!, this.made.length) : [],
+        add: !available.add.works ? [] : sel instanceof EmptySpace ? ['star', 'planet', 'hole'] : (sel instanceof Body ? sel : pb) ? canAdd(sel instanceof Body ? sel : pb!, this.makings) : [],
       };
       // a real black hole: its mass, from a tenth of the measured one to ten times it (no live physics: nothing round it is simulated)
       if (sel instanceof BlackHole && available.mass.works) {

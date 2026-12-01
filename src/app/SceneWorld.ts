@@ -1,5 +1,6 @@
 import type { NBodyBodies } from '../sim/NBody';
-import { isWorldKind, type Kind, MADE_FIRST_ID, MADE_MOST, WORLD_KINDS } from './WhatIf';
+import { DEBRIS_KINDS, DEBRIS_PIECES_MOST, type DebrisRecord, type Triple } from '../sim/Debris';
+import { isWorldKind, type Kind, MADE_FIRST_ID, MADE_MOST, PIECES_MOST, WORLD_KINDS } from './WhatIf';
 
 /**
  * The changed universe, as a link or a save keeps it (the `w` of src/app/SceneLink.ts): live
@@ -40,6 +41,15 @@ export const WORLD_FORMAT_COMETS = 2;
  * (they are the Sun's).
  */
 export const WORLD_FORMAT_SYSTEM = 3;
+/**
+ * The form with a byte of parts after the form's own (written only when one of the newer parts is there: a link written before
+ * reads as ever, and one of this form is refused by a reader that does not know it, in a few plain words): 1 comets, 2 the star of
+ * another planetary system (each as in the forms above, at the end, in that order), 4 debris (the clouds of hits and tides, and
+ * the pairs left whole by tides; made worlds may then be pieces of a hit). Everything else is as in WORLD_FORMAT.
+ */
+export const WORLD_FORMAT_PARTS = 4;
+/** the parts of WORLD_FORMAT_PARTS */
+const PART_COMETS = 1, PART_SYSTEM = 2, PART_DEBRIS = 4;
 
 /** A world the explorer made, as it is made again: what it was made as, its name, what it was made for, its mass and size then, and a sun's colour and light. */
 export interface MadeRecord {
@@ -63,7 +73,12 @@ export interface MadeRecord {
   rings?: boolean;
   /** a world of a generated look whose colours were turned (the Colour slider: a share of a turn, in HUE_STEPS steps; none: 0); kept as the seed is */
   hue?: number;
+  /** a piece of a hit (src/sim/Breakup.ts), not made by the explorer: a world of a generated look */
+  piece?: boolean;
 }
+
+/** A cloud of debris as a link or a save keeps it (src/sim/Debris.ts: a record, without the number it has where it is drawn). */
+export type SavedCloud = Omit<DebrisRecord, 'id'>;
 
 export interface LiveWorld {
   /** the date the real universe was left (TDB Julian): Back to reality goes there */
@@ -97,13 +112,17 @@ export interface LiveWorld {
    * Its bodies are those of src/universe/PlanetarySim.ts (the star and its planets, and the worlds made round it).
    */
   system?: string;
+  /** the clouds of debris, oldest first (none: no hit or tide made one) */
+  debris?: SavedCloud[];
+  /** the pairs of a world and a heavier body that were within its Roche limit when the simulation began, by number: not torn while they stay so */
+  exempt?: [number, number][];
 }
 
 /** a star's catalogue key as a link may give it: "exohost:1234" (built from the archive) or "star:<catalogue>:<node>:<slot>" */
 export const SYSTEM_KEY = /^(exohost:\d{1,6}|star:[A-Za-z0-9_-]{1,24}:\d{1,9}:\d{1,6})$/;
 
 /** what a reading may hold at most: bodies, families and their moons, worlds made, lines of the log and their length, a made world's name */
-export const WORLD_LIMITS = { bodies: 1024, families: 64, family: 256, made: MADE_MOST, gone: 1024, changed: 1024, comets: 1024, log: 12, line: 400, name: 40 } as const;
+export const WORLD_LIMITS = { bodies: 1024, families: 64, family: 256, made: MADE_MOST + PIECES_MOST, gone: 1024, changed: 1024, comets: 1024, log: 12, line: 400, name: 40, debris: 16, exempt: 64 } as const;
 /** a link's changed universe unpacks to at most this many bytes */
 export const WORLD_BYTES_MOST = 256 * 1024;
 
@@ -191,7 +210,11 @@ class Writer {
 export function encodeWorld(w: LiveWorld): Uint8Array {
   const o = new Writer(), s = w.sim, n = s.ids.length;
   if (w.system !== undefined && (w.comets || !SYSTEM_KEY.test(w.system))) throw new Error('a changed system of another star holds no comets, and is of a star with a plain key');
-  o.u8(w.system !== undefined ? WORLD_FORMAT_SYSTEM : w.comets ? WORLD_FORMAT_COMETS : WORLD_FORMAT);
+  const debris = !!(w.debris?.length || w.exempt?.length || w.made.some((m) => m.piece));
+  if (debris) {
+    o.u8(WORLD_FORMAT_PARTS);
+    o.u8((w.comets ? PART_COMETS : 0) | (w.system !== undefined ? PART_SYSTEM : 0) | PART_DEBRIS);
+  } else o.u8(w.system !== undefined ? WORLD_FORMAT_SYSTEM : w.comets ? WORLD_FORMAT_COMETS : WORLD_FORMAT);
   o.f64(w.jd0);
   o.f64(s.time);
   o.uint(s.nextId);
@@ -217,7 +240,8 @@ export function encodeWorld(w: LiveWorld): Uint8Array {
     // (the byte after its home: 1 an icy moon; for a world of a generated look, 2 with rings, 4 with its colours turned, the
     // turn a byte after its seed: a link written before either reads as ever)
     const looked = isWorldKind(m.kind), steps = looked && m.hue ? Math.round(m.hue * HUE_STEPS) % HUE_STEPS : 0;
-    o.uint(m.id - MADE_FIRST_ID); o.u8(KINDS.indexOf(m.kind)); o.text(m.name); o.uint(m.home); o.u8((m.icy ? 1 : 0) | (looked && m.rings ? 2 : 0) | (steps ? 4 : 0));
+    if (m.piece && !looked) throw new Error('a piece of a hit is a world of a generated look');
+    o.uint(m.id - MADE_FIRST_ID); o.u8(KINDS.indexOf(m.kind)); o.text(m.name); o.uint(m.home); o.u8((m.icy ? 1 : 0) | (looked && m.rings ? 2 : 0) | (steps ? 4 : 0) | (m.piece ? 8 : 0));
     if (looked) {
       if (m.seed === undefined) throw new Error('a world of a generated look has no seed');
       o.uint(m.seed);
@@ -239,6 +263,17 @@ export function encodeWorld(w: LiveWorld): Uint8Array {
     for (const n of w.comets.away) o.uint(n);
   }
   if (w.system !== undefined) o.text(w.system);
+  if (debris) {
+    const clouds = w.debris ?? [], pairs = w.exempt ?? [];
+    o.uint(clouds.length);
+    for (const c of clouds) {
+      if (c.hot !== 0 && c.hot !== 1) throw new Error('a cloud is hot or not');
+      o.u8(DEBRIS_KINDS.indexOf(c.kind)); o.uint(c.center); o.uint(c.seed >>> 0); o.uint(c.count); o.u8(c.hot);
+      for (const x of [c.jd, c.mass, c.gm, c.radius, ...c.pos, ...c.vel, ...c.up, ...c.along, c.speed, c.size]) o.f64(x);
+    }
+    o.uint(pairs.length);
+    for (const [a, b] of pairs) { o.uint(a); o.uint(b); }
+  }
   return o.done();
 }
 
@@ -343,7 +378,9 @@ export function decodeWorld(bytes: Uint8Array): LiveWorld {
 function walk(r: Reader, dry: boolean, doubles?: Reader): LiveWorld {
   const f = (lo: number, hi: number, what: string) => (dry ? 0 : within(doubles!.f64(), lo, hi, what));
   const form = r.u8();
-  if (form !== WORLD_FORMAT && form !== WORLD_FORMAT_COMETS && form !== WORLD_FORMAT_SYSTEM) bad('its changed universe is of a form this app does not know');
+  if (form !== WORLD_FORMAT && form !== WORLD_FORMAT_COMETS && form !== WORLD_FORMAT_SYSTEM && form !== WORLD_FORMAT_PARTS) bad('its changed universe is of a form this app does not know');
+  const parts = form === WORLD_FORMAT_PARTS ? r.u8() : form === WORLD_FORMAT_COMETS ? PART_COMETS : form === WORLD_FORMAT_SYSTEM ? PART_SYSTEM : 0;
+  if (parts & ~(PART_COMETS | PART_SYSTEM | PART_DEBRIS) || (parts & PART_COMETS && parts & PART_SYSTEM)) bad('its changed universe is of a form this app does not know');
   const jd0 = f(JD_RANGE[0], JD_RANGE[1], 'the date it left the real universe');
   const time = f(-TIME_MOST, TIME_MOST, 'the time of its simulation');
   const nextId = r.uint(2 ** 31);
@@ -386,15 +423,17 @@ function walk(r: Reader, dry: boolean, doubles?: Reader): LiveWorld {
     const kind = KINDS[kindAt], name = r.text(WORLD_LIMITS.name);
     if (!plainName(name)) bad('the name of a world made in it is not plain text');
     const home = r.uint(2 ** 31 - 1), icyAt = r.u8();
-    // (a world of a generated look is never an icy moon: 2 with rings, 4 with its colours turned; any other world 0, or 1 an icy moon)
-    if (isWorldKind(kind) ? (icyAt & ~6) !== 0 : icyAt > 1) bad('a world made in it could not be read');
+    // (a world of a generated look is never an icy moon: 2 with rings, 4 with its colours turned, 8 a piece of a hit (only with debris);
+    // any other world 0, or 1 an icy moon)
+    if (isWorldKind(kind) ? (icyAt & ~(parts & PART_DEBRIS ? 14 : 6)) !== 0 : icyAt > 1) bad('a world made in it could not be read');
+    const piece = (icyAt & 8) === 8;
     const rings = (icyAt & 2) === 2, turned = (icyAt & 4) === 4;
     const seed = isWorldKind(kind) ? r.uint(SEED_MOST - 1) : 0;
     const steps = turned ? r.u8() : 0;
     if (turned && steps === 0) bad('a world made in it could not be read');
     const kg = f(1, GM_MOST / 6.674e-11, 'the mass of a world made in it'), gm = f(0, GM_MOST, 'the mass of a world made in it'), radius = f(1, RADIUS_MOST, 'the size of a world made in it');
     const teff = kind === 'sun' ? f(100, 1e6, 'the colour of a sun made in it') : 0, absMag = kind === 'sun' ? f(-30, 40, 'the light of a sun made in it') : 0;
-    made.push({ id, kind, name, home, icy: (icyAt & 1) === 1, kg, gm, radius, teff, absMag, ...(isWorldKind(kind) ? { seed } : {}), ...(rings ? { rings: true } : {}), ...(steps ? { hue: steps / HUE_STEPS } : {}) });
+    made.push({ id, kind, name, home, icy: (icyAt & 1) === 1, kg, gm, radius, teff, absMag, ...(isWorldKind(kind) ? { seed } : {}), ...(rings ? { rings: true } : {}), ...(steps ? { hue: steps / HUE_STEPS } : {}), ...(piece ? { piece: true } : {}) });
   }
   const ng = r.uint(WORLD_LIMITS.gone), gone: number[] = [];
   for (let k = 0; k < ng; k++) gone.push(r.uint(2 ** 31 - 1));
@@ -407,17 +446,41 @@ function walk(r: Reader, dry: boolean, doubles?: Reader): LiveWorld {
     log.push({ jd, text });
   }
   let comets: LiveWorld['comets'];
-  if (form === WORLD_FORMAT_COMETS) {
+  if (parts & PART_COMETS) {
     const list = () => { const n = r.uint(WORLD_LIMITS.comets), out: number[] = []; for (let k = 0; k < n; k++) out.push(r.uint(COMET_NUMBER_MOST)); return out; };
     comets = { carried: list(), away: list() };
   }
   let system: string | undefined;
-  if (form === WORLD_FORMAT_SYSTEM) {
+  if (parts & PART_SYSTEM) {
     system = r.text(64);
     if (!SYSTEM_KEY.test(system)) bad('the star of its changed planetary system could not be read');
   }
+  let debris: SavedCloud[] | undefined, exempt: [number, number][] | undefined;
+  if (parts & PART_DEBRIS) {
+    debris = [];
+    const nd = r.uint(WORLD_LIMITS.debris);
+    for (let k = 0; k < nd; k++) {
+      const kindAt = r.u8();
+      if (kindAt >= DEBRIS_KINDS.length) bad('a cloud of debris in it is of no kind this app draws');
+      const center = r.uint(2 ** 31 - 1), seed = r.uint(2 ** 32 - 1), count = r.uint(DEBRIS_PIECES_MOST), hot = r.u8();
+      if (hot > 1) bad('a cloud of debris in it could not be read');
+      const what = 'a cloud of debris in it';
+      const jd = f(JD_RANGE[0], JD_RANGE[1], what), mass = f(0, GM_MOST / 6.674e-11, what), gm = f(0, GM_MOST, what), radius = f(0, RADIUS_MOST, what);
+      const three = (lo: number, hi: number): Triple => [f(lo, hi, what), f(lo, hi, what), f(lo, hi, what)];
+      const pos = three(-PLACE_MOST, PLACE_MOST), vel = three(-SPEED_MOST, SPEED_MOST), up = three(-1.01, 1.01), along = three(-1.01, 1.01);
+      const speed = f(0, SPEED_MOST, what), size = f(0, RADIUS_MOST, what);
+      if (!dry && Math.abs(Math.hypot(...up) - 1) > 1e-6) bad('a cloud of debris in it could not be read');
+      debris.push({ kind: DEBRIS_KINDS[kindAt], center, jd, seed, mass, gm, radius, pos, vel, up, along, speed, size, count, hot });
+    }
+    exempt = [];
+    const ne = r.uint(WORLD_LIMITS.exempt);
+    for (let k = 0; k < ne; k++) exempt.push([r.uint(2 ** 31 - 1), r.uint(2 ** 31 - 1)]);
+  }
   if (!dry && doubles!.doublesLeft !== 0) bad('it has numbers left over');
-  return { jd0, sim, carried, made, gone, changed, log, asBody, ...(comets ? { comets } : {}), ...(system !== undefined ? { system } : {}) };
+  return {
+    jd0, sim, carried, made, gone, changed, log, asBody, ...(comets ? { comets } : {}), ...(system !== undefined ? { system } : {}),
+    ...(debris?.length ? { debris } : {}), ...(exempt?.length ? { exempt } : {}),
+  };
 }
 
 // ---------------------------------------------------------------- base64url

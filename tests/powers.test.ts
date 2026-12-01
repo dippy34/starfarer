@@ -7,6 +7,20 @@ import {
 } from '../src/app/Powers';
 import { dateToJdUtc, utcToTdb } from '../src/core/time';
 import { G, L_SUN, M_EARTH, M_JUPITER, M_SUN, R_EARTH } from '../src/sim/physics';
+import { breakup } from '../src/sim/Breakup';
+import type { Meeting } from '../src/sim/NBody';
+
+/** Two worlds meeting at `speed` (m/s, as they touch) with impact parameter `b`, the heavier at rest (as tests/breakup.test.ts has them). */
+function meeting(small: { gm: number; radius: number }, big: { gm: number; radius: number }, speed: number, b: number): Meeting {
+  const touch = small.radius + big.radius, mu = small.gm + big.gm;
+  const h = b * touch * speed, en = 0.5 * speed * speed - mu / touch;
+  const d = 3 * touch, vd = Math.sqrt(2 * (en + mu / d)), vt = h / d, vr = -Math.sqrt(Math.max(0, vd * vd - vt * vt));
+  return {
+    time: 0, touch, speed, around: -1, at: () => null,
+    a: { id: 1, gm: big.gm, radius: big.radius, pos: [0, 0, 0], vel: [0, 0, 0] },
+    b: { id: 2, gm: small.gm, radius: small.radius, pos: [d, 0, 0], vel: [vr, vt, 0] },
+  };
+}
 
 const AU = 149_597_870_700, GM_SUN = 1.32712440018e20, DAY = 86_400;
 
@@ -671,22 +685,31 @@ describe('two worlds that meet', () => {
     expect(soonestContact([tethys, near], 1e5, 8)?.b).toBe('Rhea');
   });
 
-  it('says what a hit was: Mars into the Earth at 13 km/s, against the Sun\'s light and what holds Mars together, and what a rule of thumb says, labelled', () => {
+  it('says what a hit was: Mars into the Earth at 13 km/s, against the Sun\'s light and what holds Mars together, and what the hit made of them', () => {
     const mars = { name: 'Mars', gm: 4.2828e13, radius: 3389.5e3 }, earth = { name: 'Earth', gm: 3.986e14, radius: R_EARTH };
     const mu = (mars.gm / G) * (earth.gm / G) / ((mars.gm + earth.gm) / G), energy = 0.5 * mu * 13e3 ** 2;
     expect(energy / 4.9e31).toBeCloseTo(1, 1);
-    const w = impactWords(mars, earth, 13e3, energy);
+    const hit = (small: typeof mars, big: typeof mars, speed: number, b: number) => breakup(meeting(small, big, speed, b), { newId: () => 900_000_900, pieces: 12 }).info;
+    const w = impactWords(mars, earth, 13e3, energy, hit(mars, earth, 13e3, 0.4));
     expect(w.head).toBe('Mars hit Earth at 13 km/s');
     expect(w.energy).toBe(`Energy 4.9×10³¹ J: as much as the Sun gives off in ${spanWords(energy / L_SUN)}.`);
     expect(spanWords(energy / L_SUN)).toBe('1.5 days');
     expect(w.holds).toBe('10.1 times the energy that holds Mars together.');
-    expect(w.foretold).toBe('Prediction, by a rule of thumb (the energy against what holds each together): Mars would break apart, Earth would not.');
-    expect(w.simulated).toBe('Breaking apart is not simulated yet: the two become one.');
+    // what the simulation made of it (src/sim/Breakup.ts: Leinhardt & Stewart's outcome), in plain words
+    expect(w.foretold).toBe('Earth took in most of Mars and is 7.1% heavier.');
+    expect(w.simulated).toBe('2 pieces broke off, a disk of debris goes round Earth and 3.1% of the two flew off as debris.');
+    // faster and head on: shattered; grazing: a hit and run
+    expect(impactWords(mars, earth, 60e3, energy, hit(mars, earth, 60e3, 0)).foretold).toBe('Earth broke apart: the largest piece left is 25.3% of the two.');
+    expect(impactWords(mars, earth, 20e3, energy, hit(mars, earth, 20e3, 0.95)).foretold).toBe('A grazing hit: Mars flew on with 97.2% of itself.');
+    // a world into a star (or a black hole), which takes in what hits it: no breakup
+    expect(impactWords(mars, { name: 'Sun', gm: 1.327e20, radius: 6.957e8 }, 600e3, energy).foretold).toBe('They became one: a star or a black hole takes in whatever hits it.');
     // slowly, a small moon into its planet: a share of what holds it together, and less than a second of sunlight
-    const soft = impactWords({ name: 'Moon', gm: 4.9e12, radius: 1737.4e3 }, earth, 10, 0.5 * 7.3e22 * 100);
+    const moon = { name: 'Moon', gm: 4.9e12, radius: 1737.4e3 };
+    const soft = impactWords(moon, earth, 10, 0.5 * 7.3e22 * 100, hit(moon, earth, 10, 0));
     expect(soft.holds).toBe('1/34,000 of the energy that holds the Moon together.');
     expect(soft.energy).toBe('Energy 3.6×10²⁴ J: as much as the Sun gives off in 1/105 of a second.');
-    expect(soft.foretold).toMatch(/: neither would break apart\.$/);
+    expect(soft.foretold).toBe('Slower than their escape velocity: the Moon is part of Earth now.');
+    expect(soft.simulated).toBe('');
     expect(soft.head).toBe('The Moon hit Earth at 10 m/s');
   });
 

@@ -1,15 +1,17 @@
 import type { SimClock } from '../core/time';
 import { AU, DAY } from '../core/units';
 import { G } from '../sim/physics';
-import { LEFT_OUT, NBody, type NBodyBodies, type NBodySnapshot, type SimEvent } from '../sim/NBody';
+import { breakup, type Breakup, type Cloud, fluidRoche, tornApart } from '../sim/Breakup';
+import { type DebrisRecord, debrisPieces } from '../sim/Debris';
+import { LEFT_OUT, type Meeting, NBody, type NBodyBodies, type NBodySnapshot, type Parting, type SimEvent } from '../sim/NBody';
 import { apply, capture, type Live, liveDate, release, riders, type SimSystem } from '../sim/SystemSim';
 import type { Comet } from '../render/SmallBodies';
 import type { Body, SpaceObject } from '../universe/Body';
 import type { BodyJson, Family } from '../universe/SolarSystem';
 import { COMET_FIRST_ID, CometBody } from './CometBody';
-import { dayWords, farWords, listed, type Met, type Orbit, orbitOf, orbitWords, speedWords, stretchWords, the } from './Powers';
-import { COMET_NUMBER_MOST, type LiveWorld, type MadeRecord, WORLD_LIMITS, WorldError } from './SceneWorld';
-import { type Kind, MADE_FIRST_ID, rocheLimit, schwarzschild } from './WhatIf';
+import { breakTold, dayWords, farWords, listed, type Met, type Orbit, orbitOf, orbitWords, speedWords, stretchWords, the } from './Powers';
+import { COMET_NUMBER_MOST, type LiveWorld, type MadeRecord, SEED_MOST, WORLD_LIMITS, WorldError } from './SceneWorld';
+import { isPiece, type Kind, MADE_FIRST_ID, PIECES_MOST, rocheLimit, schwarzschild } from './WhatIf';
 
 /**
  * Live physics: the Solar System under its own gravity, from the moment the explorer changes
@@ -54,7 +56,10 @@ const ALSO_LEFT_OUT: readonly string[] = [
   'A world you add is plain: a copy of the Earth, of Jupiter or of the Sun has the spin and face of the real one, but no air, clouds, rings or city lights, and its ground is made up. Its size follows the mass you give it by a rule, said in its details: rock as dense as the Earth, a giant as big as Jupiter, a star of the main sequence. A star made lighter than the Sun is drawn as if all its light were visible light: a red dwarf would look fainter.',
   'Where there are two suns, each world is lit by the one that is brighter in its sky, not by both.',
   'A black hole you add is dormant: it has the mass you give it, no disk of gas and no jets, and what is drawn of it is its shadow and the sky bent round it. A world that comes within its Roche limit (R (2 M_hole / M_world)^⅓: where its tides would tear the world apart, worked for a ball of even density) is swallowed: gone, and the hole has its mass. The tearing apart is not drawn, and no light is given off by what falls in: there is no gas, no heating and no glow. A hole is not given a spin, a charge, or the loss of energy to gravitational waves.',
-  'When two worlds are about to meet, time slows to show it, and a flash marks where they meet: the flash is drawn, its brightness is not worked out. The card says the energy of the hit (half the product of their masses over their sum, times their speed squared) against what holds the lighter together, worked out as for a ball of even density (3GM²/5R: a real world is denser at its centre and held more tightly, the Earth by about a tenth), and whether a rule of thumb has them break apart. Breaking apart is not simulated.',
+  'When two worlds are about to meet, time slows to show it, and a flash marks where they meet: the flash is drawn, its brightness is not worked out. The card says the energy of the hit (half the product of their masses over their sum, times their speed squared) against what holds the lighter together, worked out as for a ball of even density (3GM²/5R: a real world is denser at its centre and held more tightly, the Earth by about a tenth).',
+  'Worlds that hit each other break as the scaling laws of Leinhardt and Stewart (2012) say, from their masses, sizes, speed and angle: slower than their escape velocity they become one; faster, the largest piece left is less, the next largest (two, as a body of their own each when over 10¹⁸ kg) fly off faster than escape, and the rest is debris; a grazing hit can leave both flying on, the smaller lighter. Those laws are fits to simulations, good to about a tenth near head on and less for grazing hits. Where the pieces go is not worked out from the hit itself: they are thrown off the way the projectile went; two worlds that graze part at 0.8 of the speed they met with (an assumption). A star takes in whatever hits it, and a black hole too.',
+  'The debris of a hit is drawn as thousands of pieces, each on its own orbit round one body: a splash that falls back, a disk round what was hit after a glancing blow (a tenth of it is the mass of the disk at most: an assumption set by simulations of the Moon\'s making), and a stream round the star of what flew off. A piece feels only the body it goes round, pulls nothing and hits nothing; the disk\'s mass is counted with the world it goes round, and the stream\'s leaves the simulation. Its light is that of rock in pieces 100 m across, sunlit, and of molten rock cooling from 2,500 K as a whole cloud radiating from its surface would.',
+  'A world that comes within the Roche limit of a heavier one (2.44 times its radius times the cube root of their masses\' ratio: where tides pull apart a world held together by its own gravity) is torn apart: its pieces spread round into a ring, and its mass is counted with what tore it. Whether it has come so near is looked at once a frame, so at a fast rate of time a quick pass may be missed, and a run played again may tear it a frame apart. A world must be in it for as long as it takes to fall in on itself (1/√(Gρ): half an hour for the Moon), so one passing fast hits what it passes or flies on whole. A world less than 300 km across is held together by the strength of its rock, and is not torn; nor is a pair already that near when the simulation began, while it stays so.',
   'The path drawn ahead of a world you hold or aim is the simulation run on, every pull counted, as time would run while the change is watched: for three of its turns or a hundred years at most, and only until it hits something, leaves for good or goes round something else.',
 ];
 /** What live physics leaves out in another star's planetary system (src/universe/PlanetarySim.ts), besides what the simulation itself does (NBody's LEFT_OUT), in plain words. */
@@ -87,6 +92,8 @@ const PRESSED_BELOW = 0.75;
 const PRESSED_AFTER = 40;
 /** as many events are kept as this */
 const LOG_MOST = 60;
+/** the clouds of debris kept at most, and the pieces drawn of them all together: past either, the oldest go first */
+export const DEBRIS_MOST = 12, DEBRIS_PIECES_TOTAL = 15_000;
 
 interface Real { gm: number; systemGm: number; radius: number; radii: [number, number, number] }
 
@@ -115,6 +122,11 @@ export interface LiveCheckpoint {
   readonly log: readonly { jd: number; text: string }[];
   /** the share of the time asked for that the stepping managed, the rate what is on rails was chosen for, the frames it has fallen short, the stage, the simulation's own word on crossing */
   readonly pace: readonly [number, number, number, number, number];
+  /** the clouds of debris, the pairs left whole by tides, and how many clouds have been numbered */
+  readonly debris: readonly DebrisRecord[];
+  readonly exempt: readonly string[];
+  readonly near: readonly [string, number][];
+  readonly clouds: number;
 }
 
 export interface LiveStatus {
@@ -130,8 +142,12 @@ export interface LiveStatus {
   log: { day: string; text: string }[];
 }
 
-/** Two worlds that met (each `weighty`): the lighter, which became part of the heavier, each as it was; how fast (m/s) and the energy of the hit (J); when (TDB), into what, and what was said of it. */
-export interface Hit { small: Met; big: Met; speed: number; energy: number; jd: number; into: Body; told: string }
+/**
+ * Two worlds that met (each `weighty`): the lighter, which became part of the heavier, each as it was; how fast (m/s) and the energy of
+ * the hit (J); when (TDB), into what, and what was said of it; what the hit made of them (src/sim/Breakup.ts), when they broke otherwise
+ * than as one body (absent: they became one, as a black hole or a star takes in what hits it).
+ */
+export interface Hit { small: Met; big: Met; speed: number; energy: number; jd: number; into: Body; told: string; broke?: Breakup }
 
 export class LivePhysics {
   /** the simulation, once something has been changed */
@@ -172,6 +188,23 @@ export class LivePhysics {
   private stage = 0;
   /** the simulation's own word on which moons may cross on rails */
   private cross = 0;
+  /** the clouds of debris of hits and tides (src/sim/Debris.ts), oldest first, each drawn until it is gone (`tidy`) */
+  readonly debris: DebrisRecord[] = [];
+  /** how many clouds have been numbered */
+  private clouds = 0;
+  /** when each splash has all come down (TDB Julian), by its number: it is gone then */
+  private down = new Map<number, number>();
+  /** the pairs of a world and a heavier body ("world:heavier", by number) that were within its Roche limit when the simulation began: left whole while they stay so */
+  private exempt = new Set<string>();
+  /** the pairs within a Roche limit now, and since when (the simulation's time, s): a world is torn once it has been in for its own time to fall (`tearTime`) */
+  private near = new Map<string, number>();
+  /**
+   * How a world made here is described (src/app/App.ts: madeJson, as for a world made again from a link): the pieces of hits are made with it.
+   * A number for a new body (the app's count of what it has made).
+   */
+  madeJson: ((m: MadeRecord) => BodyJson) | null = null;
+  newId: () => number = () => MADE_FIRST_ID + 99_000 + this.idsEver++;
+  private idsEver = 0;
 
   /**
    * `system`: the Solar System, or one other star's planetary system (src/universe/PlanetarySim.ts);
@@ -456,6 +489,11 @@ export class LivePhysics {
     clock.jdTdb = liveDate(live);
     this.hear(live);
     this.swallow(live);
+    if (this.tides(live)) {
+      this.system.update(liveDate(live));
+      this.place(liveDate(live));
+    }
+    this.tidy(liveDate(live));
   }
 
   /**
@@ -519,6 +557,10 @@ export class LivePhysics {
     this.real.clear();
     this.away.clear();
     this.carried.clear();
+    this.debris.length = 0;
+    this.down.clear();
+    this.exempt.clear();
+    this.near.clear();
     this.system.settle();
     for (const b of this.made.splice(0).reverse()) this.drop(b);
     this.live = null;
@@ -550,6 +592,7 @@ export class LivePhysics {
       comets: [...this.carried.values()],
       log: this.log.map((e) => ({ ...e })),
       pace: [this.share, this.rate, this.slowFor, this.stage, this.cross],
+      debris: this.debris.map(copyCloud), exempt: [...this.exempt], near: [...this.near], clouds: this.clouds,
     };
   }
 
@@ -584,9 +627,15 @@ export class LivePhysics {
     this.news = [];
     this.hits = [];
     [this.share, this.rate, this.slowFor, this.stage, this.cross] = cp.pace;
+    this.debris.splice(0, this.debris.length, ...cp.debris.map(copyCloud));
+    this.exempt = new Set(cp.exempt);
+    this.near = new Map(cp.near);
+    this.clouds = cp.clouds;
+    this.down.clear();
+    for (const c of this.debris) this.landing(c);
     const sim = cp.sim;
     this.live = sim && {
-      sim: NBody.restore(sim.snap), jd0: sim.jd0, carried: new Map(sim.carried.map(([id, family]) => [id, [...family]])),
+      sim: this.arm(NBody.restore(sim.snap)), jd0: sim.jd0, carried: new Map(sim.carried.map(([id, family]) => [id, [...family]])),
       index: new Map(), layout: -1, shift: new Float64Array(0),
     };
     system.update(cp.jd);
@@ -609,7 +658,7 @@ export class LivePhysics {
       const as = b.meta.madeAs as { kind: Kind; kg: number; icy: boolean }, r = this.real.get(b);
       return {
         id: b.id, kind: as.kind, name: b.name, home: system.homeOf(b)?.id ?? NOTHING, icy: !!as.icy, kg: as.kg, gm: r?.gm ?? b.gm, radius: r?.radius ?? b.radius,
-        teff: as.kind === 'sun' ? b.teff : 0, absMag: as.kind === 'sun' ? b.absMag : 0,
+        teff: as.kind === 'sun' ? b.teff : 0, absMag: as.kind === 'sun' ? b.absMag : 0, ...(isPiece(b) ? { piece: true } : {}),
       };
     });
     const sim = live.sim.bodies();
@@ -625,6 +674,8 @@ export class LivePhysics {
       changed: [...this.real].filter(([b, r]) => b.gm !== r.gm || b.radius !== r.radius).map(([b]) => [b.id, b.gm, b.radius]),
       log: this.log.slice(-lines).map((e) => ({ ...e })),
       ...(comets ? { comets } : {}),
+      ...(this.debris.length ? { debris: this.debris.slice(-WORLD_LIMITS.debris).map((c) => { const { id: _, ...kept } = copyCloud(c); return kept; }) } : {}),
+      ...(this.exempt.size ? { exempt: [...this.exempt].slice(0, WORLD_LIMITS.exempt).map((k) => k.split(':').map(Number) as [number, number]) } : {}),
     };
   }
 
@@ -637,7 +688,7 @@ export class LivePhysics {
     const live = this.live;
     if (!live) return;
     const byId = (id: number) => this.system.byId.get(id)!;
-    (live as { sim: NBody }).sim = NBody.fromBodies(filled(w, (id) => byId(id).gm, (id) => byId(id).radius));
+    (live as { sim: NBody }).sim = this.arm(NBody.fromBodies(filled(w, (id) => byId(id).gm, (id) => byId(id).radius)));
     live.index.clear();
     live.layout = -1;
   }
@@ -706,6 +757,10 @@ export class LivePhysics {
       changed.add(id);
     }
     if (w.asBody.length !== w.sim.ids.length) bad('its simulation could not be read');
+    // the clouds of debris go round bodies that are there; the pairs left whole by tides are of bodies that are there
+    for (const c of w.debris ?? []) if (!exists(c.center) || gone.has(c.center)) bad('a cloud of debris in it goes round a body that is not here');
+    for (const [a, b] of w.exempt ?? []) if (!exists(a) || !exists(b)) bad('it leaves whole a body that is not here');
+    for (const m of w.made) if (m.piece && !(m.kind === 'lava')) bad('a world made in it could not be read');
     // the masses and sizes the simulation has as the bodies have them: the catalogue's, a made world's, or as changed
     const gmOf = (id: number) => made.get(id)?.gm ?? this.realGm(cat(id)!), radiusOf = (id: number) => made.get(id)?.radius ?? this.realRadius(cat(id)!);
     const newly = new Map(w.changed.map(([id, gm, radius]) => [id, { gm, radius }]));
@@ -746,10 +801,17 @@ export class LivePhysics {
       b.radius = radius;
     }
     const live: Live = {
-      sim, jd0: w.jd0, carried: new Map(w.carried.map(([id, moons]) => [id, moons.map((m) => system.byId.get(m)!)])),
+      sim: this.arm(sim), jd0: w.jd0, carried: new Map(w.carried.map(([id, moons]) => [id, moons.map((m) => system.byId.get(m)!)])),
       index: new Map(), layout: -1, shift: new Float64Array(0),
     };
     this.live = live;
+    for (const b of this.made) if (w.made.find((m) => m.id === b.id)?.piece) (b.meta.madeAs as { piece?: boolean }).piece = true;
+    this.debris.length = 0;
+    this.down.clear();
+    for (const c of w.debris ?? []) this.debris.push({ ...copyCloud({ id: 0, ...c }), id: ++this.clouds });
+    for (const c of this.debris) this.landing(c);
+    this.exempt = new Set((w.exempt ?? []).map(([a, b]) => `${a}:${b}`));
+    this.near.clear();
     // the comets: those carried by the simulation (their place and motion are in it) and those taken away
     this.carried.clear();
     for (const n of w.comets?.carried ?? []) { const c = this.cometOf(n)!; this.carried.set(c, this.standIn(c, w.jd0)); }
@@ -819,7 +881,11 @@ export class LivePhysics {
     if (this.live) return this.live;
     const live = capture(this.system, jd, (b) => b.gm > 0 && (b.kind !== 'moon' || b.gm >= MOON_GM));
     live.sim.edge = EDGE;
+    this.arm(live.sim);
     this.live = live;
+    // (what is within a heavier body's Roche limit already is held together by more than its own gravity: left whole while it stays so)
+    this.exempt = new Set(this.inside(live).map(([b, h]) => `${b.id}:${h.id}`));
+    this.near.clear();
     this.rate = 0;
     this.cross = live.sim.railsCross;
     this.settle(live);
@@ -896,7 +962,8 @@ export class LivePhysics {
     // (a comet that hit something: gone, as one taken away is; it has no mass to add to what it hit)
     for (const e of hits) this.cometHit(e, when(e));
     const lost = hits.map((e) => this.absorbed(live, e));
-    hits.forEach((e, k) => this.grown(live, e, lost[k], when(e)));
+    // (worlds that broke otherwise than as one: what the hit made of them, src/sim/Breakup.ts)
+    hits.forEach((e, k) => (e.parts ? this.broke(live, e, lost[k], when(e)) : this.grown(live, e, lost[k], when(e))));
     for (const e of events) {
       if (e.kind === 'collision') continue;
       if (e.kind === 'unbound' || e.kind === 'escape') {
@@ -982,6 +1049,9 @@ export class LivePhysics {
     sim.settle();
     const lost = riders(live, system, b);
     const gm = sim.gm[sim.indexOf(hole.id)] + sim.gm[sim.indexOf(b.id)], radius = schwarzschild(gm / G);
+    // (what is left of it as it goes in: its pieces round the hole, falling in where their orbits go inside its horizon)
+    const at = (k: number) => ({ id: sim.ids[k], gm: sim.gm[k], radius: sim.radius[k], pos: [sim.pos[3 * k], sim.pos[3 * k + 1], sim.pos[3 * k + 2]], vel: [sim.vel[3 * k], sim.vel[3 * k + 1], sim.vel[3 * k + 2]] });
+    this.addCloud(live, tornApart(at(sim.indexOf(b.id)), { ...at(sim.indexOf(hole.id)), radius }, sim.time));
     sim.remove(b.id);
     for (const r of lost) this.depart(r, null);
     this.depart(b, hole);
@@ -991,6 +1061,177 @@ export class LivePhysics {
     this.reshape(hole, [radius, radius, radius]);
     sim.setMass(hole.id, gm, radius);
     this.tell(jd, `${capital(the(b.name))} was torn apart and swallowed by ${hole.name === 'Black hole' ? 'the black hole' : hole.name}.${lost.length ? ` ${lost.length} small moon${lost.length > 1 ? 's' : ''} went with it.` : ''}`);
+  }
+
+  /** The simulation `sim`, made here: what two worlds that meet in it become is asked of `breaking`. */
+  private arm(sim: NBody): NBody {
+    sim.breaker = (m) => this.breaking(m);
+    return sim;
+  }
+
+  /**
+   * What two bodies that meet become (NBody.breaker): worlds break as src/sim/Breakup.ts has it; a star or a black hole takes in what
+   * hits it, and a comet (with no mass) never gets here. Pieces are made bodies while fewer than PIECES_MOST are there.
+   */
+  private breaking(m: Meeting): Parting | null {
+    const system = this.system, a = system.byId.get(m.a.id), b = system.byId.get(m.b.id);
+    if (!a || !b || !breakable(a) || !breakable(b)) return null;
+    const pieces = this.made.filter((x) => isPiece(x) && !system.isGone(x)).length;
+    return breakup(m, { newId: () => this.newId(), pieces: Math.max(0, PIECES_MOST - pieces) });
+  }
+
+  /**
+   * Worlds have broken (Parting, src/sim/Breakup.ts): the target and a projectile that flies on have the mass and size the simulation
+   * gives them, the pieces are made worlds of their own ("Piece of Earth"), the clouds are drawn, and it is told. `lost`: how many small
+   * moons went with the one absorbed.
+   */
+  private broke(live: Live, e: Extract<SimEvent, { kind: 'collision' }>, lost: number, jd: number): void {
+    const system = this.system, info = e.info as Breakup, s = system.byId.get(e.survivor), a = system.byId.get(e.absorbed);
+    if (!s || !a || !info) return;
+    const big = { name: s.name, gm: s.gm, radius: s.radius }, small = { name: a.name, gm: a.gm, radius: a.radius };
+    release(live, system, riders(live, system, s));
+    const flies = !!info.runner;
+    if (flies) release(live, system, riders(live, system, a));
+    for (const b of flies ? [s, a] : [s]) this.asSimulated(live, b);
+    // the pieces: worlds of molten rock, named for what was hit, going round what it went round
+    const home = s.parent && !system.isGone(s.parent) && s.parent.gm > 0 ? s.parent.id : NOTHING;
+    for (const p of info.pieces) {
+      if (live.sim.indexOf(p.id) < 0 || system.byId.has(p.id)) continue;
+      const m: MadeRecord = {
+        id: p.id, kind: 'lava', name: this.pieceName(s.name), home, icy: false, kg: p.kg, gm: G * p.kg, radius: p.radius, teff: 0, absMag: 0,
+        seed: p.seed % SEED_MOST, piece: true,
+      };
+      const b = system.add(this.madeJson ? this.madeJson(m) : pieceJson(m));
+      const k = m.radius / b.radius;
+      b.gm = b.systemGm = m.gm;
+      b.radii = [k * b.radii[0], k * b.radii[1], k * b.radii[2]];
+      b.radius = m.radius;
+      (b.meta.madeAs as { piece?: boolean }).piece = true;
+      this.made.push(b);
+    }
+    for (const c of info.clouds) this.addCloud(live, c);
+    const told = breakTold(small, big, e.speed, info, system.byId.get(home)?.name ?? null, lost);
+    this.tell(jd, told);
+    if (weighty(a) && weighty(s)) this.hits.push({ small, big, speed: e.speed, energy: e.heat, jd, into: s, told, broke: info });
+  }
+
+  /** A body has the mass and size the simulation has for it now (after a hit). */
+  private asSimulated(live: Live, b: Body): void {
+    const i = live.sim.indexOf(b.id);
+    if (i < 0) return;
+    this.keep(b);
+    const k = live.sim.radius[i] / b.radius;
+    b.systemGm += live.sim.gm[i] - b.gm;
+    b.gm = live.sim.gm[i];
+    b.radius *= k;
+    b.radii = [b.radii[0] * k, b.radii[1] * k, b.radii[2] * k];
+  }
+
+  /** A piece's name: "Piece of Earth", then "Piece of Earth 2" and on, never one in use; at most a made world's name long. */
+  private pieceName(of: string): string {
+    const taken = (n: string) => this.system.bodies.some((b) => b.name.toLowerCase() === n.toLowerCase());
+    for (let k = 1; ; k++) {
+      const tail = k > 1 ? ` ${k}` : '', room = WORLD_LIMITS.name - 'Piece of '.length - tail.length;
+      const name = `Piece of ${of.length > room ? of.slice(0, room).trim() : of}${tail}`;
+      if (!taken(name)) return name;
+    }
+  }
+
+  /** A cloud a hit or a tide made is drawn from now on (the oldest let go past DEBRIS_MOST, or past DEBRIS_PIECES_TOTAL pieces in all). */
+  private addCloud(live: Live, c: Cloud): void {
+    const { time, ...rest } = c;
+    const rec: DebrisRecord = { ...rest, id: ++this.clouds, jd: live.jd0 + time / DAY };
+    this.debris.push(rec);
+    this.landing(rec);
+    const total = () => this.debris.reduce((n, d) => n + d.count, 0);
+    while (this.debris.length > DEBRIS_MOST || (this.debris.length > 1 && total() > DEBRIS_PIECES_TOTAL)) this.down.delete(this.debris.shift()!.id);
+  }
+
+  /** When a splash will all have come down (it is let go then). */
+  private landing(rec: DebrisRecord): void {
+    if (rec.kind !== 'splash') return;
+    const p = debrisPieces(rec);
+    let last = 0;
+    for (let k = 0; k < p.n; k++) last = Math.max(last, p.extra[4 * k] < 0 ? Infinity : p.extra[4 * k]);
+    this.down.set(rec.id, rec.jd + last / DAY);
+  }
+
+  /** Each frame: a splash that has all come down is let go, and a cloud whose body is gone. */
+  private tidy(jd: number): void {
+    for (let k = this.debris.length - 1; k >= 0; k--) {
+      const c = this.debris[k], b = this.system.byId.get(c.center), end = this.down.get(c.id);
+      if (!b || this.system.isGone(b) || (end !== undefined && jd > end)) {
+        this.debris.splice(k, 1);
+        this.down.delete(c.id);
+      }
+    }
+  }
+
+  /** The pairs of a simulated world and a heavier body within its Roche limit (black holes apart: they swallow, `swallow`). */
+  private inside(live: Live): [Body, Body][] {
+    const system = this.system, sim = live.sim, out: [Body, Body][] = [];
+    sim.read();
+    for (let i = 0; i < sim.ids.length; i++) {
+      const b = system.byId.get(sim.ids[i]);
+      if (!b || !tearable(b) || system.isGone(b) || !(sim.gm[i] > 0)) continue;
+      for (let j = 0; j < sim.ids.length; j++) {
+        const h = system.byId.get(sim.ids[j]);
+        if (!h || h === b || isHole(h) || system.isGone(h) || !(sim.gm[j] > sim.gm[i])) continue;
+        const d = Math.hypot(sim.pos[3 * i] - sim.pos[3 * j], sim.pos[3 * i + 1] - sim.pos[3 * j + 1], sim.pos[3 * i + 2] - sim.pos[3 * j + 2]);
+        if (d < fluidRoche(sim.radius[i], sim.gm[i] / G, sim.gm[j] / G)) out.push([b, h]);
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Tides: a world within the Roche limit of a heavier body (Breakup.fluidRoche) for as long as it takes to pull it apart (its own
+   * time to fall, `tearTime`: a world passing through fast hits what it passes or flies on whole) is torn apart, its pieces a cloud
+   * round that body, spreading into a ring, its mass counted with that body's (where the ring's pull is, as seen from outside it). A
+   * pair that was that near when the simulation began is left whole while it stays so. Looked at once a frame, while time runs: a
+   * world first seen within it is counted in from then. Whether any was torn.
+   */
+  private tides(live: Live): boolean {
+    const now = this.inside(live), keys = new Set(now.map(([b, h]) => `${b.id}:${h.id}`)), t = live.sim.time;
+    // (a pair that has left the limit is no longer left whole, nor counted in)
+    for (const k of [...this.exempt]) if (!keys.has(k)) this.exempt.delete(k);
+    for (const k of [...this.near.keys()]) if (!keys.has(k)) this.near.delete(k);
+    let any = false;
+    for (const [b, h] of now) {
+      const key = `${b.id}:${h.id}`;
+      if (this.exempt.has(key) || this.system.isGone(b) || this.system.isGone(h)) continue;
+      const since = this.near.get(key);
+      if (since === undefined) { this.near.set(key, t); continue; }
+      if (Math.abs(t - since) < tearTime(b)) continue;
+      this.near.delete(key);
+      this.torn(live, b, h, liveDate(live));
+      any = true;
+    }
+    return any;
+  }
+
+  /** `b` is torn apart by the tides of `h`: gone, a cloud round `h`, and `h` heavier by its mass, at the two's centre of mass. */
+  private torn(live: Live, b: Body, h: Body, jd: number): void {
+    const system = this.system, sim = live.sim;
+    sim.settle();
+    const i = sim.indexOf(b.id), j = sim.indexOf(h.id);
+    if (i < 0 || j < 0) return;
+    const at = (k: number) => ({ id: sim.ids[k], gm: sim.gm[k], radius: sim.radius[k], pos: [sim.pos[3 * k], sim.pos[3 * k + 1], sim.pos[3 * k + 2]], vel: [sim.vel[3 * k], sim.vel[3 * k + 1], sim.vel[3 * k + 2]] });
+    const w = at(i), big = at(j), g = w.gm + big.gm;
+    const cloud = tornApart(w, big, sim.time);
+    const cm = (u: number[], v: number[]) => [0, 1, 2].map((c) => (big.gm * u[c] + w.gm * v[c]) / g);
+    const lost = riders(live, system, b);
+    sim.remove(b.id);
+    sim.setMass(h.id, g);
+    sim.setState(h.id, cm(big.pos, w.pos), cm(big.vel, w.vel));
+    for (const r of lost) this.depart(r, null);
+    this.depart(b, h);
+    this.keep(h);
+    h.systemGm += g - h.gm;
+    h.gm = g;
+    this.addCloud(live, cloud);
+    const limit = fluidRoche(w.radius, w.gm / G, big.gm / G);
+    this.tell(jd, `${capital(the(b.name))} came within ${farWords(limit)} of ${the(h.name)}, inside its Roche limit, and was torn apart by its tides: its pieces spread round ${the(h.name)}.${lost.length ? ` ${lost.length} small moon${lost.length > 1 ? 's' : ''} went with it.` : ''}`);
   }
 
   /** A comet the simulation carried has hit something (or another comet): it is gone, hidden as one taken away is, until Undo or the return to reality. */
@@ -1003,10 +1244,13 @@ export class LivePhysics {
     this.tell(jd, `${c.name} hit ${into ? the(into.name) : 'something'} at ${speedWords(e.speed)} and is gone.`);
   }
 
-  /** Two bodies have become one: the one absorbed leaves the scene, and what rode on it with it (there is nowhere to say where that would be by now). Returns how many rode on it. */
+  /**
+   * Two bodies have become one: the one absorbed leaves the scene, and what rode on it with it (there is nowhere to say where that would
+   * be by now). Returns how many rode on it. One that flies on after a hit (a hit and run) is not absorbed.
+   */
   private absorbed(live: Live, e: Extract<SimEvent, { kind: 'collision' }>): number {
     const system = this.system, s = system.byId.get(e.survivor), a = system.byId.get(e.absorbed);
-    if (!s || !a) return 0;
+    if (!s || !a || e.parts?.includes(e.absorbed)) return 0;
     const lost = riders(live, system, a);
     for (const r of lost) this.depart(r, null);
     this.depart(a, s);
@@ -1058,6 +1302,31 @@ const TOLD_FREE = new WeakMap<Live, Map<Body, number>>();
 
 /** a black hole the explorer made */
 const isHole = (b: Body) => (b.meta.madeAs as { kind?: string } | undefined)?.kind === 'hole';
+/** a world that breaks when it hits another (a star and a black hole take in what hits them; a comet carried has no mass) */
+const breakable = (b: Body) => b.kind !== 'star' && !isHole(b) && !(b instanceof CometBody);
+/**
+ * How long tides take to pull a world apart once it is within the Roche limit (s): its own time to fall, 1/√(Gρ) (half an hour for
+ * the Moon or Mars). A world that passes through faster hits what it passes, or flies on whole (as worlds that pass close do).
+ */
+export function tearTime(b: Body): number {
+  const rho = b.gm / G / ((4 / 3) * Math.PI * b.radius ** 3);
+  return 1 / Math.sqrt(G * Math.max(rho, 1e-3));
+}
+/** tides tear apart a world from this radius (m): one held together by its own gravity (smaller ones are held by the strength of their rock, as the small moons close to Jupiter and Saturn are, well inside their Roche limits) */
+export const TEAR_LEAST = 150e3;
+/** a world that tides tear apart: one held together by its own gravity (TEAR_LEAST), not a star or a black hole */
+const tearable = (b: Body) => b.kind !== 'star' && !isHole(b) && !(b instanceof CometBody) && isWorld(b) && b.radius >= TEAR_LEAST;
+/** a cloud of debris, copied (its vectors too) */
+function copyCloud(c: DebrisRecord): DebrisRecord {
+  return { ...c, pos: [...c.pos], vel: [...c.vel], up: [...c.up], along: [...c.along] };
+}
+/** A piece described when there is no app to describe it (the checks): a plain world of rock. */
+function pieceJson(m: MadeRecord): BodyJson {
+  return {
+    id: m.id, name: m.name, type: 'planet', parent: m.home === NOTHING ? null : m.home, made: true, radii: [m.radius / 1e3, m.radius / 1e3, m.radius / 1e3], gm: m.gm / 1e9,
+    albedo: 0.12, color: [0.45, 0.32, 0.25], ephem: { kind: 'placed' }, madeAs: { kind: 'lava', kg: m.kg, icy: false, seed: m.seed ?? 0, piece: true },
+  } as BodyJson;
+}
 /** a body worth telling of by name: a star, a planet or a dwarf planet, or a moon whose mass is known */
 const isWorld = (b: Body) => b.kind === 'star' || b.kind === 'planet' || b.kind === 'dwarf' || (b.kind === 'moon' && b.gm > 0);
 /**

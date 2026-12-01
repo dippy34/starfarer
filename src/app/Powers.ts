@@ -1,5 +1,6 @@
 import { isOpen } from '../astro/kepler';
 import { jdToCalendar, tdbToUtc } from '../core/time';
+import type { Breakup } from '../sim/Breakup';
 import { bindingEnergy, G, L_SUN, M_EARTH, M_JUPITER, M_SUN, mainSequence } from '../sim/physics';
 import { plainDistance } from './plainWords';
 
@@ -655,19 +656,56 @@ export interface Met { name: string; gm: number; radius: number }
  * as a ball of even density); and what a rule of thumb says that would do, labelled so, as it is
  * not simulated. `small` is the lighter, which became part of `big`.
  */
-export function impactWords(small: Met, big: Met, speed: number, energy: number): { head: string; energy: string; holds: string; foretold: string; simulated: string } {
+export function impactWords(small: Met, big: Met, speed: number, energy: number, broke?: Breakup): { head: string; energy: string; holds: string; foretold: string; simulated: string } {
   const sun = energy / L_SUN;
   const ofSun = sun >= 1 ? spanWords(sun) : `1/${round(1 / sun)} of a second`;
   const hold = (m: Met) => bindingEnergy(m.gm / G, m.radius);
   const k = energy / hold(small), name = the(small.name);
-  const verdict = energy >= hold(big) ? 'both would break apart' : k >= 1 ? `${name} would break apart, ${the(big.name)} would not` : 'neither would break apart';
+  const said = broke ? outcomeWords(small, big, broke) : { what: 'They became one: a star or a black hole takes in whatever hits it.', then: '' };
   return {
     head: `${capital(name)} hit ${the(big.name)} at ${speedWords(speed)}`,
     energy: `Energy ${powerWords(energy)} J: as much as the Sun gives off in ${ofSun}.`,
     holds: `${k >= 1 ? `${round(k)} times` : `1/${round(1 / k)} of`} the energy that holds ${name} together.`,
-    foretold: `Prediction, by a rule of thumb (the energy against what holds each together): ${verdict}.`,
-    simulated: 'Breaking apart is not simulated yet: the two become one.',
+    foretold: said.what,
+    simulated: said.then,
   };
+}
+
+/** A share in words: "95%", "4.4%", "less than 1%". */
+function shareWords(x: number): string {
+  if (!(x > 0)) return 'none';
+  if (x < 0.01) return 'less than 1%';
+  return `${round(100 * x)}%`;
+}
+
+/**
+ * What a hit did (src/sim/Breakup.ts), for the impact card: what happened to the two (`what`), and what was thrown off (`then`).
+ * `small` and `big`: the projectile and the target as they were.
+ */
+export function outcomeWords(small: Met, big: Met, b: Breakup, star: string | null = null): { what: string; then: string } {
+  const o = b.outcome, P = the(small.name), T = the(big.name), mP = small.gm / G, mT = big.gm / G;
+  const what = {
+    merge: `Slower than their escape velocity: ${P} is part of ${T} now.`,
+    partial: `${capital(T)} took in most of ${P} and is ${shareWords(b.remnant.kg / mT - 1)} heavier.`,
+    erosion: `${capital(T)} lost ${shareWords(1 - b.remnant.kg / mT)} of itself.`,
+    disruption: `${capital(T)} broke apart: the largest piece left is ${shareWords(b.remnant.kg / o.mTot)} of the two.`,
+    super: `Both shattered: the largest piece left is ${shareWords(b.remnant.kg / o.mTot)} of the two.`,
+    'hit-and-run': `A grazing hit: ${P} flew on with ${shareWords((b.runner?.kg ?? 0) / mP)} of itself.`,
+  }[o.regime];
+  const bits: string[] = [];
+  if (b.pieces.length) bits.push(`${b.pieces.length === 1 ? 'a piece' : `${b.pieces.length} pieces`} broke off`);
+  if (b.disk > 0) bits.push(`a disk of debris goes round ${T}`);
+  if (b.stream > 0) bits.push(`${shareWords(b.stream / o.mTot)} of the two flew off as debris${star ? ` round ${the(star)}` : ''}`);
+  const then = bits.length ? `${capital(bits.length > 1 ? `${bits.slice(0, -1).join(', ')} and ${bits[bits.length - 1]}` : bits[0])}.` : '';
+  return { what, then };
+}
+
+/** What a hit did, for the news and the log: plain lines (`star`: what the debris flies round; `lost`: small moons that went with the one taken in). */
+export function breakTold(small: Met, big: Met, speed: number, b: Breakup, star: string | null, lost: number): string {
+  const said = outcomeWords(small, big, b, star);
+  const head = `${capital(the(small.name))} ${b.outcome.regime === 'hit-and-run' ? 'grazed' : 'hit'} ${the(big.name)} at ${speedWords(speed)}.`;
+  const moons = lost ? ` ${lost} small moon${lost > 1 ? 's' : ''} went with it.` : '';
+  return [head, said.what, said.then].filter(Boolean).join(' ') + moons;
 }
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);

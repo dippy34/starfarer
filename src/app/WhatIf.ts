@@ -31,6 +31,10 @@ import { circularVelocity, massWords, starMassWords } from './Powers';
 export const MADE_FIRST_ID = 900_000_001;
 /** as many as this between one return to reality and the next (the layers that draw bodies have room for a few more than the catalogue's) */
 export const MADE_MOST = 24;
+/** as many pieces of hits as this are worlds of their own at once (src/sim/Breakup.ts; more: their mass goes with the debris), besides those made */
+export const PIECES_MOST = 12;
+/** a piece of a hit: a world the explorer did not make, which does not count among those made */
+export const isPiece = (b: Body) => (b.meta.madeAs as { piece?: boolean } | undefined)?.piece === true;
 
 /**
  * The worlds that are made with a generated look of their own (src/render/PlanetLook.ts), named by

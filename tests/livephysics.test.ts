@@ -77,22 +77,26 @@ describe('live physics', () => {
     for (const b of sys.bodies) expect(b.parent, b.name).toBe(sys.homeOf(b));
   });
 
-  it('doubling Jupiter\'s mass shortens its moons\' periods as Kepler says', async () => {
+  it('Jupiter made half as heavy again shortens its moons\' periods as Kepler says', async () => {
+    // (half again, not twice: twice as heavy, Io keeps its speed and its orbit dips to a third of where it was, inside Jupiter's
+    // Roche limit, where tides tear it apart half a turn on: tests/breaking.test.ts)
     const { physics, clock, named, run } = await setup();
     const jupiter = named('Jupiter'), io = named('Io');
     const gm = jupiter.gm;
     physics.setMass(jupiter, jupiter.gm, JD);
     const was = physics.orbit(io)!;
     expect(was.period / DAY).toBeCloseTo(1.77, 1);
-    physics.setMass(jupiter, 2 * gm, JD);
-    expect(jupiter.gm).toBe(2 * gm);
+    physics.setMass(jupiter, 1.5 * gm, JD);
+    expect(jupiter.gm).toBe(1.5 * gm);
     expect(physics.realGm(jupiter)).toBe(gm);
     // from where Io is and how it moves, about twice the mass: P = 2π √(a³ / GM), a from 1/a = 2/r − v²/GM
     const now = physics.orbit(io)!;
     const r = io.pos.distanceTo(jupiter.pos), v2 = io.vel.distanceToSquared(jupiter.vel), mu = jupiter.gm + io.gm;
     const a = 1 / (2 / r - v2 / mu);
     expect(now.period).toBeCloseTo(2 * Math.PI * Math.sqrt(a ** 3 / mu), 6);
-    expect(now.period / was.period).toBeLessThan(0.4);
+    // (from a circle, at 1.5 times the mass: a = 0.75 r, and the period √(0.75³ / 1.5) = 0.53 of what it was)
+    expect(now.period / was.period).toBeGreaterThan(0.52);
+    expect(now.period / was.period).toBeLessThan(0.54);
     // and it goes round in that time: the angle turned through about Jupiter, in steps of a hundredth of it
     const dir = () => io.pos.clone().sub(jupiter.pos).normalize();
     let turned = 0, last = dir();
@@ -180,26 +184,29 @@ describe('live physics', () => {
     expect(named('Ceres').valid).toBe(true);
   });
 
-  it('two bodies that meet become one: the scene is told, the survivor has the mass and the volume of both', async () => {
+  it('two bodies that meet slower than their escape velocity become one: the scene is told, the survivor has the mass and the volume of both', async () => {
     const { sys, physics, named, run, left } = await setup();
     const earth = named('Earth'), moon = named('Moon');
     const gm = earth.gm + moon.gm, radius = Math.cbrt(earth.radius ** 3 + moon.radius ** 3);
     physics.setMass(earth, earth.gm, JD);
-    // the Moon sent straight at the Earth at 10 km/s
-    const to = earth.pos.clone().sub(moon.pos).normalize();
-    physics.live!.sim.setState(moon.id, moon.pos.toArray(), earth.vel.clone().addScaledVector(to, 10e3).toArray());
-    run(JD + 1, 0.05);
+    // the Moon let fall straight at the Earth (at rest against it: it falls 380,000 km, and meets it at under 10 km/s, below the
+    // escape velocity of the two, 11 km/s; faster, it breaks: tests/breaking.test.ts)
+    physics.live!.sim.setState(moon.id, moon.pos.toArray(), earth.vel.toArray());
+    run(JD + 6, 0.05);
     expect(left).toEqual([['Moon', 'Earth']]);
     expect(sys.isGone(moon)).toBe(true);
     expect(moon.valid).toBe(false);
     expect(earth.gm).toBeCloseTo(gm, -3);
-    expect(earth.radius).toBeCloseTo(radius, 3);
+    // (the volume of both, less that of a disk thrown into orbit, which a fall this nearly head on hardly makes: its mass is counted with the Earth's)
+    const disk = physics.debris.find((c) => c.kind === 'disk')?.mass ?? 0;
+    expect(disk / (moon.gm / 6.6743e-11)).toBeLessThan(1e-3);
+    expect(earth.radius).toBeCloseTo(radius * Math.cbrt(1 - disk / (gm / 6.6743e-11)), 3);
     expect(earth.radii[2] / earth.radii[0]).toBeCloseTo(6356.752 / 6378.137, 4);
     const told = physics.takeNews().find((n) => n.startsWith('The Moon hit'));
-    // (10 km/s, and what falling the last 380,000 km adds: 14 km/s where the two spheres touch)
-    expect(told).toMatch(/^The Moon hit Earth at 1[345](\.\d)? km\/s and is part of it now\.$/);
+    expect(told).toMatch(/^The Moon hit Earth at 9\.\d km\/s\. Slower than their escape velocity: the Moon is part of Earth now\.( A disk of debris goes round Earth\.)?$/);
     expect(physics.status()!.log[0].text).toBe(told);
-    expect(physics.status()!.log[0].day).toBe('17 September 2026');
+    // (the fall takes about five days: π/2 √(r³ / 2G(M + m)))
+    expect(physics.status()!.log[0].day).toBe('22 September 2026');
     // two worlds met: what the hit was, for its card, the two as they were before it
     const hits = physics.takeHits();
     expect(hits).toHaveLength(1);
@@ -208,14 +215,16 @@ describe('live physics', () => {
     expect(hits[0].big.gm).toBeCloseTo(gm - moon.gm, -3);
     expect(hits[0].into).toBe(earth);
     expect(hits[0].told).toBe(told);
-    expect(hits[0].speed).toBeGreaterThan(13e3);
+    expect(hits[0].broke!.outcome.regime).toBe('merge');
+    expect(hits[0].speed).toBeGreaterThan(9e3);
+    expect(hits[0].speed).toBeLessThan(hits[0].broke!.outcome.vEsc);
     // (½μv², μ the two masses' product over their sum)
     const mu = (moon.gm * (gm - moon.gm)) / gm / 6.6743e-11;
     expect(hits[0].energy / (0.5 * mu * hits[0].speed ** 2)).toBeCloseTo(1, 6);
     expect(physics.takeHits()).toEqual([]);
   });
 
-  it('a world made larger is easier to hit: the Moon sent past the Earth two of its radii from its centre misses it, and hits it made three times as large', async () => {
+  it('a world made larger is easier to hit: the Moon sent past the Earth 3.1 of its radii from its centre misses it, and hits it made three times as large', async () => {
     for (const k of [1, 3]) {
       const { sys, physics, named, run, left } = await setup();
       const earth = named('Earth'), moon = named('Moon'), R = earth.radius, shape = earth.radii[2] / earth.radii[0];
@@ -229,14 +238,18 @@ describe('live physics', () => {
         expect(physics.realRadius(earth)).toBe(R);
         expect(physics.resized(earth)).toBe(true);
       } else expect(physics.resized(earth)).toBe(false);
-      // the Moon put 100,000 km from the Earth, coming in at 5 km/s on a path whose nearest point is 2 R from the Earth's centre
-      // (where the two would touch the Earth's size is 1.27 R out: a miss by some 4,600 km; made three times as large, 3.27 R)
-      const mu = earth.gm + moon.gm, r0 = 1e8, v = 5e3, q = 2 * R, vq = Math.sqrt(v * v + 2 * mu * (1 / q - 1 / r0)), vt = (q * vq) / r0, vr = Math.sqrt(v * v - vt * vt);
+      // the Moon put 100,000 km from the Earth, coming in at 5 km/s on a path whose nearest point is 3.1 R from the Earth's centre
+      // (where the two would touch the Earth's size is 1.27 R out: a miss by some 11,600 km; made three times as large, 3.27 R: a
+      // grazing hit. Outside the Roche limit, 2.9 R, inside which the Moon is torn apart: tests/breaking.test.ts)
+      const mu = earth.gm + moon.gm, r0 = 1e8, v = 5e3, q = 3.1 * R, vq = Math.sqrt(v * v + 2 * mu * (1 / q - 1 / r0)), vt = (q * vq) / r0, vr = Math.sqrt(v * v - vt * vt);
       const sun = sys.sun.pos.clone().sub(earth.pos).normalize(), side = sun.clone().cross(earth.vel.clone().sub(sys.sun.vel)).normalize();
       const at = earth.pos.clone().addScaledVector(side, r0), vel = earth.vel.clone().addScaledVector(side, -vr).addScaledVector(sun, vt);
       physics.live!.sim.setState(moon.id, at.toArray(), vel.toArray());
       run(JD + 0.5, 0.01);
-      expect(left, `${k} times as large`).toEqual(k === 1 ? [] : [['Moon', 'Earth']]);
+      // (a graze: the Moon flies on, a little lighter, past the Earth three times as large)
+      const hits = physics.takeHits();
+      expect(hits.map((h) => h.broke?.outcome.regime), `${k} times as large`).toEqual(k === 1 ? [] : ['hit-and-run']);
+      expect(left).toEqual([]);
     }
   });
 
