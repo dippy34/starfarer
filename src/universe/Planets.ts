@@ -255,10 +255,11 @@ export class ExoPlanet implements SpaceObject {
  * less: live physics from such numbers would fling that planet off the orbit drawn, so its planets
  * are not simulated either.
  */
-export type StarMassSource = 'measured' | 'orbits' | 'generated' | 'light' | 'unknown' | 'disagree';
+export type StarMassSource = 'measured' | 'orbits' | 'reweighed' | 'generated' | 'light' | 'unknown' | 'disagree';
 
 /** A host star's mass (kg; 0 when unknown) and what it is known from. */
-export interface HostMass { readonly kg: number; readonly from: StarMassSource }
+/** `archiveKg`: for a star weighed by its planets' orbits ('reweighed'), the archive's mass, which disagrees with them */
+export interface HostMass { readonly kg: number; readonly from: StarMassSource; readonly archiveKg?: number }
 
 /**
  * While live physics runs a planetary system (src/universe/PlanetarySim.ts): where the simulation

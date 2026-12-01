@@ -148,6 +148,10 @@ describe('the powers beyond the Solar System', () => {
       expectNoPowers(powersFor(object, 0, { system: unweighed }));
       expect(reason(powersFor(object, 0, { system: unweighed }), 'mass')).toMatch(/No measured mass for its star/);
     }
+    // (weighed by its planets' orbits, which its mass in the archive disagrees with: all four, as for any star; #18 of the owner's list)
+    const reweighed = new PlanetarySystem(host, [planetSpec], true, new Vector3(0, 0, 1), { kg: M_SUN, from: 'reweighed', archiveKg: 0.5 * M_SUN });
+    expect(working(powersFor(host, 0, { system: reweighed }))).toEqual(['mass', 'move', 'add', 'remove']);
+    expect(working(powersFor(reweighed.planets[0]))).toEqual(['mass', 'size', 'move', 'add', 'remove']);
     const disagreeing = new PlanetarySystem(host, [planetSpec], true, new Vector3(0, 0, 1), { kg: M_SUN, from: 'disagree' });
     for (const object of [disagreeing.host, disagreeing.planets[0]]) {
       expectNoPowers(powersFor(object, 0, { system: disagreeing }));

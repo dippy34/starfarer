@@ -1710,9 +1710,12 @@ export class App {
     const known = this.exoSim?.source.massKnown(b) ?? 'measured';
     if (known === 'estimated') return { words: ' (estimated)', says: 'The archive estimated its mass from its size' };
     if (known === 'least') return { words: ' (at least)', says: 'The least it can be: only its star\'s wobble was measured, not how its orbit is tilted' };
-    if (known === 'orbits') return { words: ' (from its planets)', says: 'Weighed by a planet\'s orbit: the archive gives no mass' };
+    // (the line under the slider is one short line on a phone: the mass itself says how it is known)
+    if (known === 'orbits') return { words: ' (from its planets)', says: 'The archive gives no mass' };
+    // (the archive's mass disagrees with the orbits drawn, which weigh it: Systems.ts hostMassOf)
+    if (known === 'reweighed') return { words: ' (from its planets)', says: `The archive says ${starMassWords(b.system.hostMass.archiveKg ?? 0)}` };
     if (known === 'generated') return { words: ' (generated)', says: 'A made-up system: its masses are generated' };
-    if (known === 'light') return { words: ' (estimated from its light)', says: 'No measured mass in our data: worked out from how bright it is, as for a star of its kind' };
+    if (known === 'light') return { words: ' (estimated from its light)', says: 'Not measured: from how bright it is' };
     return { words: '', says: '' };
   }
 

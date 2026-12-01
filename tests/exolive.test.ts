@@ -179,7 +179,7 @@ describe('another star\'s planets under live physics', () => {
     expect(hostMassOf({ massSun: 0.5, planets: [] })).toEqual({ kg: 0.5 * 1.98892e30, from: 'measured' });
   });
 
-  it('a star whose measured planets\' orbits disagree with its mass (beyond a fifth less or a quarter more) is not simulated', () => {
+  it('a star whose measured planets\' orbits disagree with its mass (beyond a fifth less or a quarter more) is weighed by them where they agree among themselves, the archive\'s mass said with it; else it is not simulated', () => {
     // a year's orbit at 1 AU says one Sun; at twice the period, a quarter of one
     const year = { aAU: 1, periodDays: 365.25, massEarth: 1, est: [] as string[] };
     expect(hostMassOf({ massSun: 1, planets: [year] as never }).from).toBe('measured');
@@ -192,6 +192,51 @@ describe('another star\'s planets under live physics', () => {
     // weighed by the innermost measured orbit, the next measured one is held to that weight
     expect(hostMassOf({ massSun: null, planets: [year, { ...slow, aAU: 1.6 }] as never }).from).toBe('orbits');
     expect(hostMassOf({ massSun: null, planets: [year, slow] as never }).from).toBe('disagree');
+    // (the owner's fix list, #18: "291 star systems have contradictory numbers ... so god mode stays off there") a year's orbit at
+    // 1 AU round a star the archive says weighs one and a half Suns: weighed by the orbit, one Sun, the archive's mass kept to say
+    const oneSun = (4 * Math.PI ** 2 * AU ** 3) / (6.674e-11 * (365.25 * DAY) ** 2) - M_EARTH;
+    expect(hostMassOf({ massSun: 1.5, planets: [year] as never })).toEqual({ kg: oneSun, from: 'reweighed', archiveKg: 1.5 * 1.98892e30 });
+    // and with a second orbit that agrees with it (1.6 AU, its period by Kepler's law)
+    const far = { ...year, aAU: 1.6, periodDays: 365.25 * 1.6 ** 1.5 };
+    expect(hostMassOf({ massSun: 0.5, planets: [year, far] as never }).from).toBe('reweighed');
+    // not where the orbits disagree among themselves, nor where they weigh it beyond three times the archive's mass, or a third
+    expect(hostMassOf({ massSun: 1.5, planets: [year, slow] as never }).from).toBe('disagree');
+    expect(hostMassOf({ massSun: 3.2, planets: [year] as never }).from).toBe('disagree');
+    expect(hostMassOf({ massSun: 0.3, planets: [year] as never }).from).toBe('disagree');
+  });
+
+  it('of the archive\'s 291 systems whose star\'s mass disagrees with its planets\' orbits, 251 are weighed by the orbits, and 40 stay off', () => {
+    const archive = JSON.parse(readFileSync(join(process.cwd(), 'public', 'data', 'exoplanets.json'), 'utf8')) as { systems: Parameters<typeof hostMassOf>[0][] };
+    const from = archive.systems.map((s) => hostMassOf(s).from);
+    const count = (f: string) => from.filter((x) => x === f).length;
+    expect([count('reweighed'), count('disagree')]).toEqual([251, 40]);
+    // (Kepler-186 stays off: its planets' orbits disagree among themselves too, b's weighing its star at 0.36 Suns, c's at 0.23)
+    expect(hostMassOf(archive.systems.find((s) => (s as { host?: string }).host === 'Kepler-186')!).from).toBe('disagree');
+  });
+
+  it('HIP 57274, weighed by its planets\' orbits (the archive says 0.29 Suns, they say about 0.7), keeps its three planets on the orbits drawn under live physics', () => {
+    const at = systems.findHost('HIP 57274')!, sys = systems.archiveSystem(at)!;
+    expect(sys.hostMass.from).toBe('reweighed');
+    expect(sys.hostMass.archiveKg! / 1.98892e30).toBeCloseTo(0.29, 2);
+    expect(sys.hostMass.kg / 1.98892e30).toBeGreaterThan(0.65);
+    expect(sys.hostMass.kg / 1.98892e30).toBeLessThan(0.75);
+    const { source, physics, run } = setup(sys);
+    expect(source.simulable).toBe(true);
+    expect(source.massKnown(source.sun)).toBe('reweighed');
+    physics.setMass(source.sun, source.sun.gm, JD);
+    source.attach();
+    // over a year (the outermost's orbit takes 432 days), each planet stays between its orbit's nearest and farthest from its
+    // star as drawn (a (1 - e) and a (1 + e)), give or take a tenth: on the orbit drawn, not flung off it
+    const near = sys.planets.map(() => Infinity), farthest = sys.planets.map(() => 0);
+    for (let t = JD + 5; t <= JD + 365; t += 5) {
+      run(t, 0.25);
+      about(source).forEach((x, k) => { const d = Math.hypot(x[0], x[1], x[2]); near[k] = Math.min(near[k], d); farthest[k] = Math.max(farthest[k], d); });
+    }
+    sys.planets.forEach((p, k) => {
+      expect(near[k]).toBeGreaterThan(0.9 * p.spec.aM * (1 - p.spec.e));
+      expect(farthest[k]).toBeLessThan(1.1 * p.spec.aM * (1 + p.spec.e));
+    });
+    source.detach(JD + 365);
   });
 
   it('TRAPPIST-1 keeps its energy over a few orbits of its outermost planet (to a part in a million)', () => {

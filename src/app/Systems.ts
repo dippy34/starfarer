@@ -308,10 +308,14 @@ const G = 6.674e-11, M_SUN = 1.98892e30, M_EARTH = 5.9722e24;
  * The mass of an archive system's star, from the archive alone: its own measurement where it has
  * one; else Kepler's third law (G (M + m) = 4π² a³ / P²) from the innermost planet whose orbit's
  * size and period were both measured (neither is in its `est`), less that planet's mass; else
- * unknown. And `disagree` where a planet whose orbit was measured so says the star weighs more than
- * a quarter more or a fifth less than that (291 of the 4,743 systems shipped, Kepler-186 among
- * them: the archive gathers its numbers from different papers), for live physics from those would
- * fling the planet off the orbit drawn. (The same constants as Planets.ts.)
+ * unknown. Where a planet whose orbit was measured so says the star weighs more than a quarter more
+ * or a fifth less than its measured mass (291 of the 4,743 systems shipped, Kepler-186 among them:
+ * the archive gathers its numbers from different papers, and a paper's orbit size is often worked
+ * from its period with the mass that paper took for the star), live physics from that mass would
+ * fling the planet off the orbit drawn: the star is weighed by the orbits instead (`reweighed`, the
+ * archive's mass kept to be said: 251 of them), where they agree among themselves as closely and
+ * put it within three times the archive's; else `disagree`, and live physics stays off there (40).
+ * (The same constants as Planets.ts.)
  */
 export function hostMassOf(s: Pick<ArchiveSystem, 'massSun' | 'planets'>): HostMass {
   const measured = s.planets.filter((q) => !q.est.includes('a') && !q.est.includes('period') && q.aAU > 0 && q.periodDays > 0);
@@ -328,6 +332,12 @@ export function hostMassOf(s: Pick<ArchiveSystem, 'massSun' | 'planets'>): HostM
     if (!(kg > 0)) return { kg: 0, from: 'unknown' };
     mass = { kg, from: 'orbits' };
   }
-  const agree = measured.every((p) => { const r = kepler(p) / mass.kg; return r > 0.8 && r < 1.25; });
-  return agree ? mass : { kg: mass.kg, from: 'disagree' };
+  const agree = (kg: number) => measured.every((p) => { const r = kepler(p) / kg; return r > 0.8 && r < 1.25; });
+  if (agree(mass.kg)) return mass;
+  // (the owner's fix list, #18: "291 star systems have contradictory numbers ... so god mode stays off there")
+  if (mass.from === 'measured') {
+    const p = [...measured].sort((x, y) => x.aAU - y.aAU)[0], kg = kepler(p), r = kg / mass.kg;
+    if (kg > 0 && r > 1 / 3 && r < 3 && agree(kg)) return { kg, from: 'reweighed', archiveKg: mass.kg };
+  }
+  return { kg: mass.kg, from: 'disagree' };
 }
