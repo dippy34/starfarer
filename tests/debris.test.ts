@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { debrisPieces, type DebrisRecord, orbitOf, piecePosition, positionAt, seeded } from '../src/sim/Debris';
+import { debrisPieces, type DebrisRecord, forgetPieces, orbitOf, piecePosition, positionAt, seeded } from '../src/sim/Debris';
 import { propagateKepler } from '../src/sim/Kepler';
 
 const GM_EARTH = 3.986004418e14, R_EARTH = 6.371e6, GM_SUN = 1.32712440018e20, AU = 1.495978707e11;
@@ -32,7 +32,12 @@ describe('debris', () => {
   });
 
   it('a cloud is made again from its numbers alone, to the last bit', () => {
-    const a = debrisPieces(record({ kind: 'disk' })), b = debrisPieces(record({ kind: 'disk' }));
+    const a = debrisPieces(record({ kind: 'disk' }));
+    // (worked out again, not the one kept: the same to the last bit; and kept, the same object is handed back)
+    forgetPieces();
+    const b = debrisPieces(record({ kind: 'disk' }));
+    expect(b).not.toBe(a);
+    expect(debrisPieces(record({ kind: 'disk', id: 7 }))).toBe(b);
     expect([...a.exact]).toEqual([...b.exact]);
     expect([...a.extra]).toEqual([...b.extra]);
     const c = debrisPieces(record({ kind: 'disk', seed: 99 }));

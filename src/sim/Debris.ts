@@ -98,8 +98,32 @@ function across(n: Vector3): [Vector3, Vector3] {
   return [a, new Vector3().crossVectors(n, a).normalize()];
 }
 
-/** The pieces of `rec`. */
+/** the clouds' pieces worked out lately, by what they are made from (the drawing and live physics both ask for the same ones) */
+const made = new Map<string, DebrisPieces>();
+const MADE_KEPT = 16;
+
+/** The pieces of `rec` (worked out once for the same numbers: kept for the last few clouds asked for). */
 export function debrisPieces(rec: DebrisRecord): DebrisPieces {
+  const { id: _, ...numbers } = rec;
+  const key = JSON.stringify(numbers);
+  const kept = made.get(key);
+  if (kept) {
+    made.delete(key);
+    made.set(key, kept);
+    return kept;
+  }
+  const out = piecesOf(rec);
+  made.set(key, out);
+  if (made.size > MADE_KEPT) made.delete(made.keys().next().value!);
+  return out;
+}
+
+/** The pieces kept are let go (the checks: what is worked out again is the same, to the last bit). */
+export function forgetPieces(): void {
+  made.clear();
+}
+
+function piecesOf(rec: DebrisRecord): DebrisPieces {
   const n = Math.max(0, Math.min(DEBRIS_PIECES_MOST, Math.floor(rec.count)));
   const out: DebrisPieces = {
     n, P: new Float32Array(3 * n), Q: new Float32Array(3 * n), orbit: new Float32Array(4 * n), extra: new Float32Array(4 * n), exact: new Float64Array(10 * n),

@@ -205,7 +205,9 @@ export class DebrisLayer {
       const r = want.get(id);
       if (!r || r.kind !== v.rec.kind || r.jd !== v.rec.jd || r.seed !== v.rec.seed || r.center !== v.rec.center) this.drop(id, v);
     }
-    for (const rec of records) if (!this.views.has(rec.id)) this.make(rec);
+    // (one new cloud a frame: a hit makes three at once, each some milliseconds of work on a phone)
+    const fresh = records.find((r) => !this.views.has(r.id));
+    if (fresh) this.make(fresh);
     const quality = QUALITY_LEVEL.uQuality.value;
     for (const v of this.views.values()) {
       const p = place(v.rec.center);
