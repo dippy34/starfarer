@@ -204,6 +204,30 @@ export type GroundFn = (n: Vector3) => number;
 const _t1 = new Vector3(), _t2 = new Vector3(), _n = new Vector3(), _up = new Vector3(), _vt = new Vector3(), _a = new Vector3(), _g = new Vector3();
 
 /** Unit tangents t1, t2 at unit vertical `up` (any right-handed pair). */
+/** how long (s) a walker come down on a mountain's top is held on its highest ground while they stand still, and how fast (m/s) they are taken over to it */
+const SUMMIT_HOLD = 60, SUMMIT_GLIDE = 6;
+
+/**
+ * The highest ground of `ground` within `reach` metres of body-fixed direction `n`, looked for on a square grid `step` metres apart
+ * (at most 61 by 61 heights): the direction of it, or `n` where nothing is higher. Walking to a mountain's top lands there
+ * (Walk.updateDescend; Landmarks.ts `summit`).
+ */
+export function summitNear(n: Vector3, reach: number, step: number, ground: GroundFn): Vector3 {
+  const at = n.clone().normalize(), R0 = Math.max(ground(at), 1);
+  const t1 = new Vector3(), t2 = new Vector3();
+  tangents(at, t1, t2);
+  const k = Math.min(30, Math.floor(reach / step));
+  let best = at, top = ground(at);
+  const p = new Vector3();
+  for (let i = -k; i <= k; i++) for (let j = -k; j <= k; j++) {
+    if (i * i + j * j > k * k) continue;
+    p.copy(at).multiplyScalar(R0).addScaledVector(t1, i * step).addScaledVector(t2, j * step).normalize();
+    const g = ground(p);
+    if (g > top) { top = g; best = p.clone(); }
+  }
+  return best;
+}
+
 function tangents(up: Vector3, t1: Vector3, t2: Vector3): void {
   if (Math.abs(up.z) < 0.9) t1.set(0, 0, 1); else t1.set(1, 0, 0);
   t1.cross(up).normalize();
@@ -769,6 +793,19 @@ export class Walk {
   /** the place being landed at was chosen here (landingSpot), not asked for (a landmark): looked at again, nearer, from low down */
   private spotChosen = false;
   private spotRefined = false;
+  /**
+   * landing on a mountain's top (a landmark marked a summit): how far the search for the height data's highest ground near it has
+   * gone (0: not yet; 1: within 150 m, from 3 km up; 2: within 30 m, from 300 m up, the ground drawn finer)
+   */
+  private summitPass = -1;
+  /**
+   * come down on a mountain's top: for how many seconds more the walker is held on the highest ground within 30 m as finer ground
+   * comes in (its top found again twice a second: `summitTo`), until they first move. (Everest's finest tiles came in after the
+   * touchdown, and put its top 18 m off and 14 m higher.)
+   */
+  private summitHold = 0;
+  private summitEvery = 0;
+  private summitTo: Vector3 | null = null;
   /** VR controller inputs for the next update */
   private vr = { x: 0, y: 0, run: false, turn: 0 };
   private hudEl: HTMLDivElement | null = null;
@@ -935,6 +972,8 @@ export class Walk {
     this.state = 'off';
     this.approachTarget = null;
     this.descendTo = null;
+    this.summitPass = -1;
+    this.summitHold = 0;
     this.lostFrame = 0;
     app.vr.comfort = 0;
     this.marks.group.visible = false;
@@ -1020,6 +1059,9 @@ export class Walk {
 
   private beginWalk(): void {
     const app = this.app;
+    this.summitHold = this.summitPass >= 0 ? SUMMIT_HOLD : 0;
+    this.summitEvery = 0;
+    this.summitTo = null;
     this.descendTo = null;
     this.updateFrame();
     const n = this.camBF();
@@ -1095,6 +1137,7 @@ export class Walk {
     this.descendTo = spot;
     this.spotChosen = !!spot;
     this.spotRefined = false;
+    this.summitPass = -1;
   }
 
   /**
@@ -1262,7 +1305,7 @@ export class Walk {
         const to = target instanceof Landmark && target.world === owner ? target.up().applyMatrix3(this.R.clone().transpose()).normalize() : below.dir;
         // (over the sea the descent ends floating in it: beginWalk)
         this.beginDescend(below.dist - below.ground);
-        if (target instanceof Landmark && target.world === owner) { this.descendTo = to; this.spotChosen = false; }
+        if (target instanceof Landmark && target.world === owner) { this.descendTo = to; this.spotChosen = false; this.summitPass = target.def.summit ? 0 : -1; }
         return false;
       }
       // the ground is still being built (or loaded): wait a little
@@ -1301,6 +1344,14 @@ export class Walk {
     if (this.spotChosen && !this.spotRefined && this.descendTo && d.c < 3000) {
       this.spotRefined = true;
       this.descendTo = this.landingSpot(this.descendTo, Math.min(400, Math.max(10, 0.5 * d.c))) ?? this.descendTo;
+    }
+    // (a mountain's top: on the height data's highest ground near the place surveyed, not on its slope a little below it, where the
+    // ground above stood in front of the stars; the fix list, #11, "Everest stands a little low". Looked for twice, as the ground
+    // is drawn finer: within 150 m from 3 km up, within 30 m from 300 m up)
+    if (this.descendTo && ((this.summitPass === 0 && d.c < 3000) || (this.summitPass === 1 && d.c < 300))) {
+      const fine = this.summitPass === 1;
+      this.summitPass++;
+      this.descendTo = summitNear(this.descendTo, fine ? 30 : 150, fine ? 1 : 5, this.ground);
     }
     if (this.descendTo) {
       // glide over to the place at the same pace as the height comes down
@@ -1417,6 +1468,19 @@ export class Walk {
       ? rocks.rocksNear(b.pos, 3 + b.vel.length() * dt * 2, 0.2) : [];
     const t = app.terrain as { isSea?: (n: Vector3) => boolean };
     b.water = t.isSea && app.terrain.owner === this.world ? (nn) => t.isSea!(nn) : null;
+    // (on a mountain's top, held on its highest ground as finer ground comes in, until the walker first moves: summitNear)
+    if (this.summitHold > 0) {
+      if (wish.lengthSq() > 0 || this.jumpBuffer > 0 || b.swim || !b.onGround) this.summitHold = 0;
+      else {
+        this.summitHold -= dt;
+        if ((this.summitEvery -= dt) <= 0) { this.summitEvery = 0.5; this.summitTo = summitNear(up, 30, 1, this.ground); }
+        const to = this.summitTo, ang = to ? up.angleTo(to) : 0, dist = ang * b.radius;
+        if (to && dist > 0.05) {
+          const axis = new Vector3().crossVectors(up, to);
+          if (axis.lengthSq() > 1e-24) b.placeOn(up.clone().applyAxisAngle(axis.normalize(), ang * Math.min(1, (SUMMIT_GLIDE * dt) / dist)), this.ground);
+        }
+      }
+    }
     const n = Math.max(1, Math.ceil(dt / (1 / 90)));
     let landed = false, impact = 0, jumped = false, splashed = false;
     // (swimming: C, Ctrl or Dive held go down; Space or Up held come up)
