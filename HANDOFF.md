@@ -1845,6 +1845,11 @@ off as debris round the Sun." What is left out: `LivePhysics.BREAKING_LEFT_OUT` 
 *Checks:* unit tests/collide, debris, breakup (the engine with a breaker), breaking (the Solar System: Mars into the Earth, Undo and
 a replay, a save opened elsewhere, a graze, the Moon torn, a disk that gathers into a moon); live.mjs `hit` pins the card's new
 words, the pieces and the clouds drawn, and Undo taking them away. Old checks changed on purpose: docs/notes/testing.md (1 Dec).
+*Live:* on the developers' site since 1 Dec 2026 (cdf06b0), after the full browser run 46605890104 (25 suites, 1,331 checks, all
+passed) and `npm run check` (940 unit tests); the testers' site has it at the owner's next "release". Three new challenges ("Break a
+world to pieces", "Make a moon from a crash", "Tear a moon into a ring"); "Crash two worlds together" counts the new words of a hit.
+The live suite at a desk took 95 minutes of its 120 (79 before): the debris drawn in the runner's software renderer, more of it
+where Jupiter is made 5 and 20 times heavier. Watch it; if it nears 120, split the suite's blocks or draw fewer pieces there.
 *Next here:* draw the moon's gathering (the disk thinning into it); impacts on the ground seen from the surface; a ring left by
 tides gathering beyond the Roche limit; the debris's pull (it pulls nothing now); breakup round black holes and stars (they absorb).
 
