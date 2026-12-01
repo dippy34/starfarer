@@ -2,7 +2,7 @@ import type { SimClock } from '../core/time';
 import { AU, DAY } from '../core/units';
 import { G } from '../sim/physics';
 import { Vector3 } from 'three';
-import { breakup, type Breakup, type Cloud, diskRoche, fluidRoche, MOON_AT, MOON_ROCK, moonMass, moonTime, PIECE_LEAST, tornApart } from '../sim/Breakup';
+import { breakup, type Breakup, type Cloud, diskRoche, fluidRoche, MOON_AT, MOON_ROCK, moonMass, moonTime, PIECE_LEAST, ROCHE_FLUID, tornApart } from '../sim/Breakup';
 import { type DebrisRecord, debrisPieces } from '../sim/Debris';
 import { LEFT_OUT, type Meeting, NBody, type NBodyBodies, type NBodySnapshot, type Parting, type SimEvent } from '../sim/NBody';
 import { apply, capture, type Live, liveDate, release, riders, type SimSystem } from '../sim/SystemSim';
@@ -1273,8 +1273,10 @@ export class LivePhysics {
       for (let j = 0; j < sim.ids.length; j++) {
         const h = system.byId.get(sim.ids[j]);
         if (!h || h === b || isHole(h) || system.isGone(h) || !(sim.gm[j] > sim.gm[i])) continue;
-        const d = Math.hypot(sim.pos[3 * i] - sim.pos[3 * j], sim.pos[3 * i + 1] - sim.pos[3 * j + 1], sim.pos[3 * i + 2] - sim.pos[3 * j + 2]);
-        if (d < fluidRoche(sim.radius[i], sim.gm[i] / G, sim.gm[j] / G)) out.push([b, h]);
+        // (within fluidRoche: d < 2.44 r (M/m)^⅓, as d³ m < (2.44 r)³ M, for every pair each frame)
+        const dx = sim.pos[3 * i] - sim.pos[3 * j], dy = sim.pos[3 * i + 1] - sim.pos[3 * j + 1], dz = sim.pos[3 * i + 2] - sim.pos[3 * j + 2];
+        const d2 = dx * dx + dy * dy + dz * dz, k = ROCHE_FLUID * sim.radius[i];
+        if (d2 * Math.sqrt(d2) * sim.gm[i] < k * k * k * sim.gm[j]) out.push([b, h]);
       }
     }
     return out;
