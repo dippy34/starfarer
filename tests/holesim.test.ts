@@ -98,4 +98,25 @@ describe('a black hole of the catalogue, its own system for god mode (src/app/Sy
     expect(r.length() / a).toBeCloseTo(1, 3);
     expect(r.angleTo(start)).toBeCloseTo(Math.PI / 2, 2);
   });
+
+  it('a world dropped towards Cygnus X-1 is swallowed: gone, the hole heavier by its mass, told in plain words; Undo brings it back', () => {
+    const h = hole('Cygnus X-1'), sys = systems.holeSystem(h);
+    const { source, physics, run } = setup(sys);
+    const centre = source.sun, gm = centre.gm;
+    expect(centre.hole).toBe(true);
+    const before = physics.checkpoint(JD);
+    const look = { albedo: 0.3, color: [0.5, 0.5, 0.5] as [number, number, number] };
+    const w = newWorld('terran', centre, [1, 0, 0], 0, MADE_FIRST_ID, 7, look);
+    // (let go at rest beside the hole, 2 million km out, where its companion's tides hardly reach: it falls straight in, within
+    // its Roche limit in half an hour or so)
+    const at = centre.pos.clone().add(new Vector3(2e9, 0, 0));
+    const world = physics.make(w.json, centre, at.toArray(), centre.vel.toArray(), JD, 'made');
+    run(JD + 0.2, 0.002);
+    expect(source.byId.has(world.id) && !source.isGone(world)).toBe(false);
+    // (to the rounding of a world's mass added to 21 Suns': a part in a billion)
+    expect((centre.gm - gm) / world.gm).toBeCloseTo(1, 6);
+    expect(physics.takeNews().join(' ')).toMatch(/swallowed/i);
+    physics.restore(before);
+    expect([centre.gm, physics.made.length]).toEqual([gm, 0]);
+  });
 });

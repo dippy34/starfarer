@@ -97,6 +97,8 @@ export class BlackHoleLayer {
   readonly group = new Group();
   /** the holes the explorer has made (src/app/App.ts: syncMadeHoles): drawn as the catalogue's are, wherever the simulation has them */
   readonly made: BlackHole[] = [];
+  /** a hole of the catalogue that live physics has taken away (its Remove, round it: src/app/App.ts) is not drawn */
+  gone: ((bh: BlackHole) => boolean) | null = null;
   views: BlackHoleView[] = [];
   /** the holes too far off to bend the sky to speak of, whose disks still show as points of light */
   far: BlackHoleView[] = [];
@@ -361,6 +363,7 @@ export class BlackHoleLayer {
     const cands: BlackHoleView[] = [], far: BlackHoleView[] = [];
     const rel = new Vector3();
     for (const bh of this.made.length ? [...this.holes, ...this.made] : this.holes) {
+      if (this.gone?.(bh)) continue;
       bh.upos.sub(cam, rel);
       const dist = rel.length();
       const rs = bh.radius;

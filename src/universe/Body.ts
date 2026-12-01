@@ -60,6 +60,11 @@ export class Body implements SpaceObject {
   /** effective temperature for stars */
   teff = 0;
   absMag = 0;
+  /**
+   * A black hole of the catalogue at the centre of its system for god mode (src/app/Systems.ts holeSystem): pulled and pulling
+   * like any body, it swallows what comes too near and takes in what hits it, as one the explorer made does (madeAs `hole`).
+   */
+  hole = false;
   /** what its temperature is worked out from (null: no Bond albedo measured, or made by the explorer) */
   climate: Climate | null = null;
 

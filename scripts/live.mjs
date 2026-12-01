@@ -2704,12 +2704,15 @@ for (const kind of kinds) {
       await step(`${hole.name}: the card's Mass works, the rest say why not`, async () => {
         await openCard(page);
         const reasons = [];
-        for (const [power, sel] of [['size', '[data-power="size"]'], ['move', '[data-act="move"]'], ['add', '[data-power="add"]'], ['remove', '[data-act="remove"]']]) {
+        // (Size is off, and says why; Move, Add and Remove work since 1 Dec 2026, through live physics round the hole, and are not
+        // pressed here: this block is the hole's own Mass, with no live physics)
+        for (const [power, sel] of [['size', '[data-power="size"]']]) {
           const off = await page.evaluate((sel) => document.querySelector(`#hud .card ${sel}`).getAttribute('aria-disabled') === 'true', sel);
           await press(page, `#hud .card ${sel}`);
           await frames(page, 1);
           reasons.push([power, off, await text(page, '#hud .card .power-reason')]);
         }
+        const offered = await page.evaluate(() => ['[data-act="move"]', '[data-power="add"]', '[data-act="remove"]'].map((sel) => document.querySelector(`#hud .card ${sel}`).getAttribute('aria-disabled') !== 'true'));
         const massOn = await page.evaluate(() => document.querySelector('#hud .card [data-power="mass"]').getAttribute('aria-disabled') !== 'true');
         await massPanel(page);
         const panel = await page.evaluate(() => {
@@ -2717,11 +2720,11 @@ for (const kind of kinds) {
           return { words: p.querySelector('.power-read b').textContent, times: p.querySelector('.power-read small').textContent, min: s.min, max: s.max, ends, real: p.querySelector('[data-mass-real]').getBoundingClientRect().height, slider: s.getBoundingClientRect().height };
         });
         const state = await facts(page, hole.name);
-        check(on(`${hole.name}: the card's Mass opens the mass panel (its mass in words, a slider from a tenth to ten times, Real mass a thumb high); Size, Move, Add and Remove are off, each saying why`),
+        check(on(`${hole.name}: the card's Mass opens the mass panel (its mass in words, a slider from a tenth to ten times, Real mass a thumb high); Size is off, saying why; Move, Add and Remove are offered`),
           massOn && hole.words.test(panel.words) && panel.times === 'its real mass' && panel.min === '-1' && panel.max === '1' && panel.ends.join() === '÷ 10,× 10' && panel.real >= 44
-          && reasons.every(([, off, why]) => off && why.length > 8 && why.length <= 60) && reasons[0][2] === "A black hole's size is set by its mass" && reasons.slice(1).every((r) => r[2] === 'Live physics does not take black holes yet')
+          && reasons.every(([, off, why]) => off && why.length > 8 && why.length <= 60) && reasons[0][2] === "A black hole's size is set by its mass" && offered.every(Boolean)
           && !(await page.evaluate(() => window.app.physics.on)),
-          JSON.stringify({ massOn, panel, reasons }));
+          JSON.stringify({ massOn, panel, reasons, offered }));
         real = state;
         if (kind === 'phone' && tag === 'sgr') {
           await press(page, '#hud .card [data-info]');

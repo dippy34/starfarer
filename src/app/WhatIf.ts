@@ -292,6 +292,17 @@ export function rocheLimit(radius: number, worldKg: number, holeKg: number): num
 }
 
 /**
+ * The zones round a black hole of `massSun` Suns (one of the catalogue, at the centre of its system for god mode): it gives no light,
+ * so there is no warmth to go by (all is beyond the frost line); a world is made no nearer than twice the Roche limit an Earth-like
+ * world has there, and a sun no nearer than twice a Sun's (where its tides would tear them apart: they would be swallowed at once),
+ * the farthest as round a star of its mass.
+ */
+export function holeZones(massSun: number): Zones {
+  const hole = massSun * M_SUN, planet = 2 * rocheLimit(R_EARTH, M_EARTH, hole), sun = 2 * rocheLimit(R_SUN, M_SUN, hole);
+  return { frost: 0, nearestPlanet: planet, nearestSun: sun, farthest: Math.max(SUN_ZONES.farthest * Math.sqrt(massSun), 4 * sun) };
+}
+
+/**
  * What a made world of a generated look has when it is first made (kg): the Earth's mass for the
  * rock, ocean, desert and lava worlds, a hundredth of it for an icy one (as Europa's 0.008 and
  * Ganymede's 0.025), Uranus's 14.5 for an ice giant, Jupiter's for a gas giant. The slider moves it from there.

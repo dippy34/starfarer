@@ -72,7 +72,7 @@ import { orbitDrift, sunHeight, sunriseIn } from './Daylight';
 import { TrafficShip } from '../game/Traffic';
 import { Station } from '../game/Station';
 import { adapt, diskLimit, diskMiddle, diskSeen, hidden, meterFrame, middleLimit, released, seen, settleOn, TAU_STARS, type Frame } from './Exposure';
-import { amountWords, type Choice, canAdd, isCopyKind, isPiece, rocheLimit, isWorldKind, type Kind, MADE_FIRST_ID, MADE_MASS, madeAbsMag, madeAgain, type MadeLook, MADE_MOST, madeMassAt, madeSize, madeSlider, madeWords, massUnit, moonNearest, newHole, newMoon, newSeed, newTwin, newWorld, STAR_FROM, SUN_ZONES, takeMass, takeRadius, TWIN_OF, typeFor, WORLD_BASE, WORLD_NAME, type WorldKind, zonesOf } from './WhatIf';
+import { amountWords, type Choice, canAdd, holeZones, isCopyKind, isPiece, rocheLimit, isWorldKind, type Kind, MADE_FIRST_ID, MADE_MASS, madeAbsMag, madeAgain, type MadeLook, MADE_MOST, madeMassAt, madeSize, madeSlider, madeWords, massUnit, moonNearest, newHole, newMoon, newSeed, newTwin, newWorld, STAR_FROM, SUN_ZONES, takeMass, takeRadius, TWIN_OF, typeFor, WORLD_BASE, WORLD_NAME, type WorldKind, zonesOf } from './WhatIf';
 import { AHEAD_MOST, Foresight } from './Foresight';
 import { SlowMotion, ZONE } from './Impacts';
 import { type Hit, type LiveCheckpoint, LivePhysics, NOTHING, PLANETARY_LEFT_OUT, weighty } from './LivePhysics';
@@ -535,6 +535,8 @@ export class App {
     app.atmospheres = atmospheres;
     app.blackHoles = blackHoles;
     app.holes = new BlackHoleLayer(blackHoles, bodies.surfaceExposure, renderer.depthMode === 'reversed-z');
+    // (a hole of the catalogue taken away by live physics round it is not drawn: Remove there)
+    app.holes.gone = (bh) => !!app.exoSim?.source.system.live?.gone(bh);
     app.jets = new JetsLayer(blackHoles);
     app.galaxy = new GalaxyGlow();
     app.procStars = new ProceduralStarLayer(starField.psf, starField.colorLut, lean);
@@ -826,7 +828,10 @@ export class App {
 
   /** The real black holes whose mass is not the measured one, as a link keeps them: name, factor on the measured mass. */
   private changedHoles(): [string, number][] {
-    return this.blackHoles.filter((h) => h.factor !== 1).map((h): [string, number] => [h.name, h.factor]);
+    // (a hole live physics runs round: the mass it had before, its own Mass's; what the simulation made of it since is in the
+    // changed universe the link keeps, and would be counted twice)
+    const own = (h: BlackHole) => (this.holeWas?.hole === h ? this.holeWas.factor : h.factor);
+    return this.blackHoles.filter((h) => own(h) !== 1).map((h): [string, number] => [h.name, own(h)]);
   }
 
   /**
@@ -1081,6 +1086,19 @@ export class App {
   /** true for the companion star of a black hole (it moves on its orbit). */
   isCompanion(obj: SpaceObject | null): boolean {
     return !!obj && this.blackHoles.some((b) => b.companion === obj);
+  }
+
+  /**
+   * The planetary system god mode works in at `o`, if it has one: a planet's own; a star's own, or one of its own with none
+   * (Systems.sandbox); a black hole's of the catalogue, with its companion star (Systems.holeSystem), and that of the hole a
+   * companion goes round. Null where there is none (yet: the archive not in).
+   */
+  private systemAt(o: SpaceObject | null): PlanetarySystem | null {
+    if (o instanceof ExoPlanet) return o.system;
+    if (o instanceof BlackHole) return this.systems.holeSystem(o);
+    if (!(o instanceof CatalogStar)) return null;
+    const hole = this.blackHoles.find((b) => b.companion === o);
+    return hole ? this.systems.holeSystem(hole) : this.systems.sandbox(o);
   }
 
   private bindKeys(): void {
@@ -1581,9 +1599,11 @@ export class App {
 
   /** What `o` is as far as its powers go: for a star, its planetary system; and where live physics runs now (src/app/powersFor.ts). */
   private powerPlace(o: SpaceObject | null): PowerPlace {
-    // (any star: one with no planets has a system of its own with none, for god mode: Systems.sandbox)
+    // (any star: one with no planets has a system of its own with none, for god mode: Systems.sandbox; a black hole of the
+    // catalogue and its companion star: the hole's, Systems.holeSystem)
     const companion = o instanceof CatalogStar && this.isCompanion(o);
-    return { system: o instanceof CatalogStar && !companion ? this.systems.sandbox(o) : undefined, companion, live: this.liveWhere(), undo: !this.physics.on && this.holds(this.physics) };
+    const system = o instanceof CatalogStar || o instanceof BlackHole ? this.systemAt(o) ?? undefined : undefined;
+    return { system, companion, live: this.liveWhere(), undo: !this.physics.on && this.holds(this.physics) };
   }
 
   /** The one table of which powers work on `o`, here and now (src/app/powersFor.ts). */
@@ -1622,7 +1642,7 @@ export class App {
       this.useLive(this.solar);
       return o;
     }
-    const system = o instanceof ExoPlanet ? o.system : o instanceof CatalogStar && !this.isCompanion(o) ? this.systems.sandbox(o) : null;
+    const system = this.systemAt(o);
     if (!system || this.holds(this.solar)) return null;
     let ex = this.exoSim;
     if (!ex || ex.source.system !== system) {
@@ -1666,6 +1686,9 @@ export class App {
 
   /** The planetary system of the star with catalogue key `key` (SceneWorld.ts: SYSTEM_KEY), or null where there is none here. */
   private systemOfKey(key: string): PlanetarySystem | null {
+    // (a black hole of the catalogue's, by its number in the catalogue: Systems.holeSystem)
+    const holed = /^bh:(\d+)$/.exec(key);
+    if (holed) { const hole = this.blackHoles.find((h) => h.key === key); return hole ? this.systems.holeSystem(hole) : null; }
     const hosted = /^exohost:(\d+)$/.exec(key);
     if (hosted) return Number(hosted[1]) < this.systems.archiveCount.systems ? this.systems.of(this.exoHost(Number(hosted[1]))) : null;
     const named = /^star:([^:]+):(\d+):(\d+)$/.exec(key);
@@ -1698,7 +1721,33 @@ export class App {
     if (!ex) return;
     if (ex.physics.on) ex.source.attach();
     else ex.source.detach(jd);
+    this.followHole();
   }
+
+  /** Does live physics run round this black hole of the catalogue now (its system's, Systems.holeSystem)? */
+  private holeLive(hole: BlackHole): boolean {
+    const ex = this.exoSim;
+    return !!ex && ex.source.system.host === hole && this.holds(ex.physics);
+  }
+
+  /**
+   * A black hole of the catalogue at the centre of the system live physics runs in is drawn with the mass the simulation gives it:
+   * its horizon, shadow, disk and jets follow (it grows as it swallows). When live physics ends there, it has again the mass it had
+   * before (`holeWas`: its own Mass, the hole itself, may have changed it).
+   */
+  private followHole(): void {
+    const ex = this.exoSim, host = ex?.source.system.host;
+    if (ex && host instanceof BlackHole && ex.source.system.live) {
+      if (this.holeWas?.hole !== host) this.holeWas = { hole: host, factor: host.factor };
+      const real = ex.physics.realGm(ex.source.sun), f = (this.holeWas.factor * ex.source.sun.gm) / real;
+      if (real > 0 && Math.abs(f / host.factor - 1) > 1e-9) this.giveHoleFactor(host, f);
+    } else if (this.holeWas) {
+      const { hole, factor } = this.holeWas;
+      this.holeWas = null;
+      if (hole.factor !== factor) this.giveHoleFactor(hole, factor);
+    }
+  }
+  private holeWas: { hole: BlackHole; factor: number } | null = null;
 
   /**
    * How the mass the Mass power starts from is known, for its words: nothing to add for a measured
@@ -1749,7 +1798,7 @@ export class App {
     if (to instanceof EmptySpace) return this.addFromNothing(choice);
     // (round another star, the body that stands for its star or its planet in that star's system, src/universe/PlanetarySim.ts:
     // what is made there is simulated there)
-    const body = to instanceof Body ? to : to instanceof ExoPlanet || to instanceof CatalogStar ? this.powerBody(to) : null;
+    const body = to instanceof Body ? to : to instanceof ExoPlanet || to instanceof CatalogStar || to instanceof BlackHole ? this.powerBody(to) : null;
     if (!to || !body || !this.powersOf(to).add.works || !canAdd(body, this.makings).includes(choice) || this.powerBody(body) !== body) return null;
     // (a planet is made rocky, the Earth's mass, and is given the look its mass has until the explorer picks one; a star as a second sun)
     const kind: Kind = choice === 'planet' ? 'terran' : choice === 'star' ? 'sun' : choice;
@@ -1758,7 +1807,8 @@ export class App {
     // (the star that lights it, and how far out things are made round it: the Sun's, or another star's for its warmth and mass)
     const ps = this.physics.system instanceof PlanetarySim ? this.physics.system : null;
     const sun = ps ? ps.sunAt(body.pos) : this.system.sunAt(body.pos);
-    const zones = ps ? zonesOf(luminosity(ps.sun.radius, ps.sun.teff).value, ps.sun.gm / G / M_SUN) : SUN_ZONES;
+    // (round a black hole of the catalogue, by its mass alone: it gives no light, WhatIf.holeZones)
+    const zones = !ps ? SUN_ZONES : ps.sun.hole ? holeZones(ps.sun.gm / G / M_SUN) : zonesOf(luminosity(ps.sun.radius, ps.sun.teff).value, ps.sun.gm / G / M_SUN);
     const seed = newSeed(Math.random);
     const plan = kind === 'hole'
       ? newHole(body, eye, this.made.filter((m) => (m.meta.madeAs as BodyJson['madeAs'])?.kind === 'hole').length, id, zones)
@@ -1887,7 +1937,7 @@ export class App {
   create(): void {
     // (what is chosen, else what the camera is at, else what holds sway where the camera is, round the Sun or round another star
     // nearer than the Sun, else the Sun; nothing moves: what is made goes where the explorer is looking, App.add)
-    const can = (o: SpaceObject | null): o is SpaceObject => (o instanceof Body || o instanceof ExoPlanet || o instanceof CatalogStar) && this.powersOf(o).add.works;
+    const can = (o: SpaceObject | null): o is SpaceObject => (o instanceof Body || o instanceof ExoPlanet || o instanceof CatalogStar || o instanceof BlackHole) && this.powersOf(o).add.works;
     // (nothing with a mass anywhere, an empty universe: the place the eye looks at, where things are made from nothing)
     if (this.isEmpty()) {
       this.select(this.emptySpace);
@@ -2277,7 +2327,7 @@ export class App {
   massHeld(held: boolean): void {
     // (a real black hole's mass: a change of the hole itself, no live physics)
     if (!held) this.endHoleChange();
-    if (this.selection instanceof BlackHole) {
+    if (this.selection instanceof BlackHole && !this.holeLive(this.selection)) {
       if (held && this.powersOf(this.selection).mass.works) this.beginHoleChange(this.selection, true);
       return;
     }
@@ -2644,13 +2694,16 @@ export class App {
    * on. (Without a finger on the slider, its arrow keys: a run of them is one change.)
    */
   setMass(slider: number): void {
-    if (this.selection instanceof BlackHole) { this.setHoleMass(this.selection, slider); return; }
+    // (a real black hole: the hole itself, unless live physics runs round it: then through its simulation, below)
+    if (this.selection instanceof BlackHole && !this.holeLive(this.selection)) { this.setHoleMass(this.selection, slider); return; }
     const b = this.powerBody();
     if (!b || !this.powersOf(this.selection!).mass.works) return;
-    const real = this.physics.realGm(b), sun = madeSun(b), hole = madeHole(b);
-    // (a sun the explorer made is a star of the main sequence: of the masses it could be made with; a black hole of its own: from 1 to 20 Suns)
+    const real = this.physics.realGm(b), sun = madeSun(b), hole = madeHole(b) || b.hole;
+    // (a sun the explorer made is a star of the main sequence: of the masses it could be made with; a black hole of its own: from 1 to 20 Suns;
+    // a real one, from a tenth of its mass to ten times it, as without live physics: HOLE_FACTOR)
     const gm = sun ? G * Math.max(MADE_MASS.sun[0], Math.min(MADE_MASS.sun[1], (massFactor(slider) * real) / G))
-      : hole ? G * Math.max(MADE_MASS.hole[0], Math.min(MADE_MASS.hole[1], (massFactor(slider) * real) / G)) : massFactor(slider) * real;
+      : b.hole ? Math.max(HOLE_FACTOR[0], Math.min(HOLE_FACTOR[1], massFactor(slider))) * real
+        : hole ? G * Math.max(MADE_MASS.hole[0], Math.min(MADE_MASS.hole[1], (massFactor(slider) * real) / G)) : massFactor(slider) * real;
     // (put back where it stood, with nothing changed yet: nothing to simulate)
     if (!(real > 0) || gm === b.gm) return;
     this.beginChange('mass', b, false, `changing ${the(b.name)}'s mass`);
@@ -3579,7 +3632,8 @@ export class App {
     for (const o of [this.selection, this.rig.target, live?.host ?? null]) {
       let sys: PlanetarySystem | null = null;
       if (o instanceof ExoPlanet) sys = o.system;
-      else if (o instanceof CatalogStar && !this.isCompanion(o) && o.upos.sub(this.rig.upos, new Vector3()).length() < 0.5 * PC) sys = this.systems.sandbox(o);
+      // (a star's, or a black hole's of the catalogue and its companion's: Create there makes things round it)
+      else if ((o instanceof CatalogStar || o instanceof BlackHole) && o.upos.sub(this.rig.upos, new Vector3()).length() < 0.5 * PC) sys = this.systemAt(o);
       if (sys && !act.includes(sys)) act.push(sys);
     }
     this.activeSystems = act;
@@ -4710,8 +4764,10 @@ export class App {
         // (empty space: a star, a planet or a black hole, made from nothing)
         add: !available.add.works ? [] : sel instanceof EmptySpace ? ['star', 'planet', 'hole'] : (sel instanceof Body ? sel : pb) ? canAdd(sel instanceof Body ? sel : pb!, this.makings) : [],
       };
-      // a real black hole: its mass, from a tenth of the measured one to ten times it (no live physics: nothing round it is simulated)
-      if (sel instanceof BlackHole && available.mass.works) {
+      // a real black hole: its mass, from a tenth of the measured one to ten times it (no live physics: nothing round it is simulated;
+      // once live physics runs round it, through its simulation, below)
+      const holeLive = sel instanceof BlackHole && this.holeLive(sel);
+      if (sel instanceof BlackHole && available.mass.works && !holeLive) {
         const factor = sel.factor;
         selection.mass = { slider: Math.log10(factor), words: blackHoleMass(sel.massSun), times: timesWords(factor), says: 'Its event horizon and its shadow follow', theory: '', decades: 1 };
       }
@@ -4721,7 +4777,11 @@ export class App {
         selection.removable = available.remove.works;
         selection.move = { ...this.mover.describe(pb), ahead: pb === this.aheadOf ? this.aheadLine() : '' };
         const real = this.physics.realGm(pb);
-        if (available.mass.works) {
+        if (available.mass.works && pb.hole && holeLive) {
+          // (a real black hole that live physics runs round: its mass through its simulation, from a tenth to ten times, as without)
+          const factor = pb.gm / real;
+          selection.mass = { slider: Math.log10(factor), words: blackHoleMass(massOf(pb.gm) / M_SUN), times: timesWords(factor), says: 'Its event horizon and its shadow follow', theory: '', decades: 1 };
+        } else if (available.mass.works && !pb.hole) {
           const factor = pb.gm / real, sun = madeSun(pb), mark = this.massMark(pb);
           selection.mass = {
             slider: massSlider(factor), words: `${(pb.kind === 'star' ? starMassWords : massWords)(massOf(pb.gm))}${mark.words}`, times: timesWords(factor),

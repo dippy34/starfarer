@@ -30,7 +30,10 @@ has the same: a system of its own with none (`Systems.sandbox`), its mass worked
 Betelgeuse and Rigil Kentaurus (S), with a world going round Sirius by Kepler's law and a link
 opened elsewhere to the same bits (U). A link or a save keeps the changes only round a star with a
 name of its own (`App.keepable`): round one of the catalogue's millions with none, one the app made
-up, or one of the catalogue of objects, it keeps the view and says so.
+up, or one of the catalogue of objects, it keeps the view and says so. And a black hole of the
+catalogue has one too (`Systems.holeSystem`, 1 Dec 2026): the hole at its centre and its companion
+star on its drawn orbit; Move, Add and Remove there (S at Sagittarius A* and Cygnus X-1, U), its
+own Mass unchanged until live physics runs round it, then through it.
 
 | Power | Solar System body | Sun | real exoplanet | generated planet | other star | black hole | comet / belt asteroid | galaxy / nebula |
 |---|---|---|---|---|---|---|---|---|

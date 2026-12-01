@@ -215,6 +215,18 @@ describe('the powers beyond the Solar System', () => {
     }
   });
 
+  it('a catalogue black hole with its system for god mode (Systems.holeSystem) has Mass, Move, Add and Remove, its Size saying why not; its companion star too', () => {
+    const data = JSON.parse(readFileSync(new URL('../public/data/blackholes.json', import.meta.url), 'utf8')) as { blackholes: ConstructorParameters<typeof BlackHole>[1][] };
+    const hole = new BlackHole(0, data.blackholes.find((h) => h.name === 'Cygnus X-1')!);
+    const system = new PlanetarySystem(hole, [], true, new Vector3(0, 0, 1), { kg: 21.2 * M_SUN, from: 'measured' });
+    const table = powersFor(hole, 0, { system });
+    expect(working(table)).toEqual(['mass', 'move', 'add', 'remove']);
+    expect(reason(table, 'size')).toBe("A black hole's size is set by its mass");
+    expect(working(powersFor(hole.companion!, 0, { system, companion: true }))).toEqual(['mass', 'move', 'add', 'remove']);
+    // (live physics in one system at a time: round the Sun, none)
+    expect(working(powersFor(hole, 0, { system, live: 'solar' }))).toEqual([]);
+  });
+
   it('a belt asteroid stays on its recorded path', () => {
     // A belt point has no selectable class of its own; this stand-in covers its object kind.
     const belt: SpaceObject = { key: 'belt:test', name: 'Belt asteroid', kind: 'asteroid', upos: new UPos(), radius: 0, parentObject: null, info: () => [] };

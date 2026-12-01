@@ -119,7 +119,7 @@ export interface LiveWorld {
 }
 
 /** a star's catalogue key as a link may give it: "exohost:1234" (built from the archive) or "star:<catalogue>:<node>:<slot>" */
-export const SYSTEM_KEY = /^(exohost:\d{1,6}|star:[A-Za-z0-9_-]{1,24}:\d{1,9}:\d{1,6})$/;
+export const SYSTEM_KEY = /^(exohost:\d{1,6}|star:[A-Za-z0-9_-]{1,24}:\d{1,9}:\d{1,6}|bh:\d{1,4})$/;
 
 /** what a reading may hold at most: bodies, families and their moons, worlds made, lines of the log and their length, a made world's name */
 export const WORLD_LIMITS = { bodies: 1024, families: 64, family: 256, made: MADE_MOST + PIECES_MOST, gone: 1024, changed: 1024, comets: 1024, log: 12, line: 400, name: 40, debris: 16, exempt: 64 } as const;

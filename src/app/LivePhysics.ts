@@ -76,6 +76,7 @@ export const PLANETARY_LEFT_OUT: readonly string[] = [
   'What you make here (a world, a moon, a second sun, a black hole) is simulated with this star and its planets, pulled by them and pulling them. A world you make is lit by the star brightest in its sky, in the colour of the Sun\'s light; the archive\'s planets are lit by their own star alone, never by a sun you make.',
   'Run backwards, time undoes what gravity did, but two bodies that have become one stay one.',
   'A link or a save keeps what you changed here round a star with a name of its own; round one of the many millions with none, only the view, for now.',
+  'Round a black hole of the catalogue: the hole, of the mass it has (its measured one, or what its own Mass made it), and its companion star if it has one, going round it on the orbit drawn (its size worked out from its period with the gravity of this simulation). A hole gives no light: what you make there is lit by its companion, or by nothing. What comes within its Roche limit is swallowed, as by a black hole you make. Its disk of gas and its jets are drawn round wherever the hole is, as they are; they pull nothing and are not changed by what it swallows.',
 ];
 /** what a world made from nothing (in an empty universe) was made by, in a world record: no body (NAIF's 0, the Solar System's barycentre, is none) */
 export const NOTHING = 0;
@@ -1043,7 +1044,8 @@ export class LivePhysics {
    */
   private swallow(live: Live): boolean {
     const system = this.system, sim = live.sim;
-    const holes = this.made.filter((b) => isHole(b) && !system.isGone(b) && sim.indexOf(b.id) >= 0);
+    // (the explorer's holes, and the catalogue's at the centre of its system: Body.hole)
+    const holes = [...system.bodies.filter((b) => b.hole), ...this.made].filter((b) => isHole(b) && !system.isGone(b) && sim.indexOf(b.id) >= 0);
     if (!holes.length) return false;
     let any = false;
     sim.read();
@@ -1410,8 +1412,8 @@ export function goesRound(m: Body, b: Body): boolean {
 /** The bodies of a simulation told leaving (1) or gone for good (2), each told so once. */
 const TOLD_FREE = new WeakMap<Live, Map<Body, number>>();
 
-/** a black hole the explorer made */
-const isHole = (b: Body) => (b.meta.madeAs as { kind?: string } | undefined)?.kind === 'hole';
+/** a black hole the explorer made, or one of the catalogue at the centre of its system (Body.hole) */
+const isHole = (b: Body) => b.hole || (b.meta.madeAs as { kind?: string } | undefined)?.kind === 'hole';
 /** a world that breaks when it hits another (a star and a black hole take in what hits them; a comet carried has no mass) */
 const breakable = (b: Body) => b.kind !== 'star' && !isHole(b) && !(b instanceof CometBody);
 /**

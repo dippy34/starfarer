@@ -30,8 +30,9 @@ const POWERS = {
   host: ['Mass', 'Move', 'Add', 'Remove'],
   // a comet can be taken away, moved and thrown (task/comet-powers); Mass, Size and Add stay off, each with its reason
   comet: ['Move', 'Remove'],
-  // a black hole of the catalogue: its Mass changes the hole itself (task/hole-mass); Size, Move, Add and Remove stay off, each with its reason
-  hole: ['Mass'],
+  // a black hole of the catalogue: its Mass changes the hole itself (task/hole-mass); since 1 Dec 2026 Move, Add and Remove too, through
+  // live physics round it with its companion star (src/app/Systems.ts holeSystem; it was Mass alone); Size stays off, with its reason
+  hole: ['Mass', 'Move', 'Add', 'Remove'],
   none: [],
 };
 
@@ -293,8 +294,9 @@ async function powersWorkAndReasons(page, place) {
 
 const bodyState = (page) => page.evaluate(() => {
   const a = window.app, b = window.__everywhereObject;
-  // a black hole of the catalogue: its mass and horizon are the state (no live physics: nothing round it is simulated)
-  if (b?.kind === 'black hole' && b.data) return { gm: b.massSun, radius: b.radius, pos: [], vel: [], jd: a.clock.jdTdb, on: false, hole: true };
+  // a black hole of the catalogue: its mass and horizon, and where it is drawn, to the last bit of its place in the universe (live
+  // physics round it moves it: Move)
+  if (b?.kind === 'black hole' && b.data) { const u = b.upos; return { gm: b.massSun, radius: b.radius, pos: [u.xh, u.xl, u.yh, u.yl, u.zh, u.zl], vel: [], jd: a.clock.jdTdb, on: a.physics.on, hole: true }; }
   if (b?.pos) return { gm: b.gm, radius: b.radius, pos: b.pos.toArray(), vel: b.vel.toArray(), jd: a.clock.jdTdb, on: a.physics.on };
   // another star or its planet: the mass the powers act on (the body standing for it in its system, src/app/App.ts
   // powerBody), and where it is drawn, to the last bit of its place in the universe (it has no velocity of its own)

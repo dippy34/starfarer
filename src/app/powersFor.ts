@@ -98,10 +98,16 @@ export function powersFor(obj: SpaceObject, made = 0, where: PowerPlace = {}): P
   }
   if (obj instanceof ExoPlanet) return planetary(obj.system, obj, where, made);
   // (a black hole of the catalogue: its mass changes the hole itself, its horizon and its shadow with it; nothing round it is simulated)
-  if (obj instanceof BlackHole) return table(WORKS, no(HOLE_SET), no(HOLE), no(HOLE), no(HOLE));
+  // (with its system for god mode, Systems.holeSystem: Move, Add and Remove too, through live physics round it, its companion star
+  // with it; the owner's fix list, #9. Without one: its Mass, the hole itself, no live physics)
+  if (obj instanceof BlackHole) {
+    if (where.system) return { ...planetary(where.system, null, where, made), size: no(HOLE_SET) };
+    return table(WORKS, no(HOLE_SET), no(HOLE), no(HOLE), no(HOLE));
+  }
   if (obj instanceof CatalogStar) {
+    // (a black hole's companion: a star of the hole's system, Systems.holeSystem)
+    if (where.system) return planetary(where.system, where.system.host === obj ? null : obj, where, made);
     if (where.companion) return none(COMPANION);
-    if (where.system) return planetary(where.system, null, where, made);
     return table(no(STAR_MASS), no(STAR_SIZE), no(LOADING), no(LOADING), no(LOADING));
   }
   if (obj instanceof Comet) return comet(obj, where);
@@ -134,7 +140,7 @@ function comet(_c: Comet, where: PowerPlace): PowerTable {
  * a mass), until `made` worlds have been made. None while live physics runs in another system, nor in
  * a system whose star's mass is not known at all.
  */
-function planetary(system: PlanetarySystem, planet: ExoPlanet | null, where: PowerPlace, made: number): PowerTable {
+function planetary(system: PlanetarySystem, planet: ExoPlanet | CatalogStar | null, where: PowerPlace, made: number): PowerTable {
   if (where.live && where.live !== system) return none(where.undo ? UNDO_ELSEWHERE : ONE_AT_A_TIME);
   if (system.hostMass.from === 'unknown') return none(STAR_UNWEIGHED);
   if (system.hostMass.from === 'disagree') return none(ORBITS_DISAGREE);
@@ -142,7 +148,8 @@ function planetary(system: PlanetarySystem, planet: ExoPlanet | null, where: Pow
   // (round another star too, the owner, 29 Nov 2026: "When I was selected on a solar system before, it won't let me place a
   // black hole wherever I want". It was "Add works only round the Sun, so far")
   const add = made >= MADE_MOST ? no(ADD_FULL) : WORKS;
-  if (!planet) return table(WORKS, no(STAR_SIZE), WORKS, add, WORKS);
+  // (its star, or a star that goes round it: a black hole's companion)
+  if (!(planet instanceof ExoPlanet)) return table(WORKS, no(STAR_SIZE), WORKS, add, WORKS);
   return table(WORKS, sizeOf(planet.spec), WORKS, add, WORKS);
 }
 

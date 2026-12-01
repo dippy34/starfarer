@@ -1897,6 +1897,28 @@ after the touchdown and put its top 18 m off and 14 m higher). Measured again: 0
 peak 69 m off the surveyed point found to within a metre; nothing farther than asked), interact 5c1 (nothing of the ground within
 30 m 2 m above the walker's feet at Everest).
 
+## God mode at the real black holes (1 Dec 2026)
+
+The owner's fix list, #9: god mode "still missing for black holes". A black hole of the catalogue (Sagittarius A*, Cygnus X-1, Gaia
+BH1 and the rest) now has a system of its own for live physics (`Systems.holeSystem`): the hole at its centre (a planetary system's
+`host` may be a `BlackHole`; its simulated body is marked `Body.hole`), and its companion star, if it has one, going round it on the
+orbit it is drawn on (`PlanetarySystem.companions`, `BlackHole.companionState`). The companion's orbit is now sized from its period
+by Kepler's third law with the gravity of the simulation (the data's size, worked out with G = 6.674e-11, set it going 0.009 % fast:
+measured, a turn behind in eleven thousand). Its powers: Mass, Move, Add and Remove (Size: set by its mass), as a star's; its
+companion's too. The hole's own Mass (task/hole-mass: a tenth to ten times, no live physics, its own Undo, kept in links as `h`) is
+unchanged while live physics does not run round it; once it does (a Move, an Add, a Remove there), Mass goes through the simulation,
+over the same range, and the drawn hole (its horizon, shadow, disk and jets) follows the simulated mass (`App.followHole`: it grows
+as it swallows), back to what it was when live physics ends there. What comes within its Roche limit is swallowed (`LivePhysics.swallow`
+takes the catalogue's hole as a made one). Things are made round it beyond twice the Roche limit an Earth-like world, or a Sun, has
+there (`WhatIf.holeZones`: it gives no light). A removed hole is not drawn (`BlackHoleLayer.gone`). Links name its system `bh:<n>`
+(`SYSTEM_KEY`). *Checks:* unit holesim (the system, ten turns of Cygnus X-1's companion on its drawn orbit to a part in a million, a
+world going round Sagittarius A* by Kepler's law, one dropped in swallowed and its mass the hole's, Undo), powersFor; everywhere
+expects Mass, Move, Add and Remove at Sagittarius A* and Cygnus X-1, Move undone to the exact place; live holemass: Size off with its
+reason, Move, Add and Remove offered (docs/notes/testing.md, 1 Dec). Tried by hand at Cygnus X-1: a planet made there, the hole
+twice as heavy (42.4 Suns, its horizon 125 km), taken away, and Back to reality putting it back to the metre.
+*Next here:* a link to changes round a hole whose own Mass was changed first carries that change as `h` and the system's from its
+own start; the companion pulls on the disk as drawn (it does not); light from the disk for what is made round it.
+
 ## Next
 
 0. (29 Nov 2026; the owner's fix list is the order) Waiting on the owner: the "release" (the owner's

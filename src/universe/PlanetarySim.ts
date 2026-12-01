@@ -86,11 +86,13 @@ export class PlanetarySim implements SimSystem, LiveDraw {
     const host = system.host;
     this.origin = host.upos.clone();
     const star = (this.sun = new SimBody(SIM_HOST_ID, host.name, 'star', host, system));
-    star.gm = star.systemGm = G * system.hostMass.kg;
+    // (a black hole of the catalogue starts with the mass it has now: its own Mass, the hole itself, may have changed it)
+    star.gm = star.systemGm = G * system.hostMass.kg * ('factor' in host ? host.factor : 1);
     star.radius = host.radius;
     star.radii = [host.radius, host.radius, host.radius];
     // (a black hole at the centre gives no light of its own: its system is lit by its companion, if it has one)
     const lit = 'teff' in host ? host : null;
+    star.hole = !lit;
     star.radiusEstimated = lit ? !lit.measured && !lit.shape : false;
     star.teff = lit?.teff ?? 0;
     star.absMag = lit?.absMag ?? Infinity;
