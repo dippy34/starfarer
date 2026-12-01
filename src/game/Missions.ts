@@ -95,7 +95,13 @@ const DEFS: Def[] = [
   { id: 'madeground', title: 'Stand on a world you made', detail: 'Create a planet, Go there, and Land on it', check: (a) => a.walk?.state === 'walk' && !a.walk.body.swim && !!(a.walk.world as Body | null)?.meta?.madeAs },
   { id: 'tostar', title: 'Turn a planet into a star', detail: 'Make a planet heavier and heavier, until hydrogen fuses in it', check: (a) => a.physics.log.some((e) => /hydrogen to fuse/.test(e.text)) },
   { id: 'bighole', title: 'Make a monster black hole', detail: 'A black hole of your own of a billion Suns or more', check: (a) => a.made.some((b) => (b.meta.madeAs as { kind?: string; kg?: number } | undefined)?.kind === 'hole' && ((b.meta.madeAs as { kg: number }).kg ?? 0) >= 1e9 * 1.98847e30) },
-  { id: 'crash', title: 'Crash two worlds together', detail: 'Throw or move a world into another, and watch', check: (a) => a.physics.log.some((e) => / hit .+ is part of it now/.test(e.text)) },
+  // (any hit of two worlds: one into a star or a black hole is "... and is part of it now", one between worlds says what it made of
+  // them, "X hit Y at 9.4 km/s. ...", or that it grazed; a comet's "... and is gone" is not two worlds)
+  { id: 'crash', title: 'Crash two worlds together', detail: 'Throw or move a world into another, and watch', check: (a) => a.physics.log.some((e) => / (hit|grazed) .+ at [\d.,]+ k?m\/s(\.| and is part of it now)/.test(e.text)) },
+  // breaking and hitting (1 Dec 2026, src/sim/Breakup.ts): what a crash or a tide can make
+  { id: 'shatter', title: 'Break a world to pieces', detail: 'Hit a world so hard that pieces of it fly off, worlds of their own', check: (a) => a.physics.log.some((e) => /piece(s)? broke off/i.test(e.text)) },
+  { id: 'newmoon', title: 'Make a moon from a crash', detail: 'A glancing blow, a little slower than escape, leaves a disk of debris: some three months on it gathers into a moon', check: (a) => a.physics.log.some((e) => /has gathered into a moon/.test(e.text)) },
+  { id: 'ring', title: 'Tear a moon into a ring', detail: 'Move a moon close to its planet, inside its Roche limit, and let time run', check: (a) => a.physics.log.some((e) => /torn apart by its tides/.test(e.text)) },
   { id: 'freesaturn', title: 'Fly freely round Saturn', detail: 'Tap the chip at the top to move freely, and fly within 10 of its radii', check: (a, near) => !a.stay && near(a.findByName('Saturn'), 10) },
   { id: 'stars', title: 'Visit five stars', detail: 'Come close to five different stars', check: () => false },
   { id: 'log', title: 'Explorer', detail: 'Log 25 discoveries', check: () => false },

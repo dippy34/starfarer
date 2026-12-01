@@ -1811,6 +1811,9 @@ for (const kind of kinds) {
         && /^Slower than their escape velocity: Mars is part of Earth now\. A disk of debris goes round Earth\.$/.test(hit.card.small)
         && hit.card.close >= 44 && hit.card.whole && !said.some((t) => /Mars hit Earth/.test(t)),
       hit.card ? `"${hit.card.head}" / "${hit.card.body}" / "${hit.card.small}"; toasts: "${said.join('" then "')}"` : 'no card');
+    // (the challenge is looked at once a second: src/game/Missions.ts; it matched the words a hit had before 1 Dec 2026)
+    const challenge = await until(page, () => window.app.game.missions.list.find((m) => m.id === 'crash')?.done === true, null, 10);
+    check(on('the challenge "Crash two worlds together" is done'), challenge);
     check(on('the hit made one world of them, no pieces, and its debris is drawn: thousands of pieces, a splash falling back and a disk round the Earth'),
       hit.pieces.length === 0 && JSON.stringify(hit.clouds) === '["splash","disk"]' && hit.drawn.clouds === 2 && hit.drawn.pieces > 2000,
       `pieces ${JSON.stringify(hit.pieces)}; clouds ${JSON.stringify(hit.clouds)}; drawn ${JSON.stringify(hit.drawn)}`);
