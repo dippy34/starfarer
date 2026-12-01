@@ -290,7 +290,8 @@ export class DebrisLayer {
     const mat = new ShaderMaterial({
       name: 'debris', vertexShader: VERT, fragmentShader: FRAG,
       uniforms: {
-        ...this.psf, uHalo: { value: 0.2 },
+        // (a faint halo: thousands of sparks, not thousands of stars)
+        ...this.psf, uHalo: { value: 0.08 },
         uCenter: { value: new Vector3() }, uDT: { value: 0 }, uT: { value: 0 }, uSun: { value: new Vector3() }, uSunL: { value: 0 },
         uShadowR: { value: 0 }, uAreaPer: { value: 0 }, uTemp: { value: 0 }, uGlow: { value: this.glow }, uOmegaMost: { value: OMEGA_MOST },
         uRock: { value: ROCK_COLOR },

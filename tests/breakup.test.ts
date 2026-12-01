@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { breakup, type Breakup, CLOUD_LEAST, contact, fluidRoche, PIECE_LEAST, tornApart } from '../src/sim/Breakup';
+import { breakup, type Breakup, CLOUD_LEAST, contact, diskRoche, fluidRoche, MOON_LOST, moonMass, moonTime, PIECE_LEAST, tornApart } from '../src/sim/Breakup';
 import { propagateKepler } from '../src/sim/Kepler';
 import { type Meeting, NBody } from '../src/sim/NBody';
 import { G } from '../src/sim/physics';
@@ -187,6 +187,24 @@ describe('breaking apart', () => {
     // a day on, nothing has met again (the pieces are leaving)
     sim.advance(86_400);
     expect(sim.takeEvents().filter((x) => x.kind === 'collision').length).toBe(0);
+  });
+
+  it('a disk gathers into a moon: round the Earth its Roche limit is 2.9 of its radii, the moon gathers in about three months, as the fit to N-body simulations says', () => {
+    const gm = G * M_EARTH;
+    // (Salmon & Canup 2012: "aR≈2.9R⊕")
+    expect(diskRoche(gm, R_EARTH) / R_EARTH).toBeCloseTo(2.9, 1);
+    // (300 orbits at the Roche limit, 7 hours each)
+    expect(moonTime(gm, R_EARTH) / 86_400).toBeGreaterThan(80);
+    expect(moonTime(gm, R_EARTH) / 86_400).toBeLessThan(95);
+    // Kokubo, Makino & Ida 2000 (as Wada, Kokubo & Makino 2006, eq. 6, give it): M_s / M_disk = 1.9 j / √(G M a_R) − 1.1 − 1.9 M_esc / M_disk
+    const aR = diskRoche(gm, R_EARTH), mass = 1e23;
+    const circles = (a: number, n: number) => Array.from({ length: 10 * n }, (_, i) => (i % 10 === 6 ? a : 0));
+    // (all of it on circles at the Roche limit: j = √(G M a_R))
+    expect(moonMass(circles(aR, 50), 50, mass, gm, aR) / mass).toBeCloseTo(1.9 - 1.1 - 1.9 * MOON_LOST, 12);
+    // (all of it at a third of the way out: too little to gather, everything falls back)
+    expect(moonMass(circles(aR / 3, 50), 50, mass, gm, aR)).toBe(0);
+    // (never more than the disk)
+    expect(moonMass(circles(4 * aR, 50), 50, mass, gm, aR)).toBe(mass);
   });
 
   it('tides: the fluid Roche limit, and a world torn apart spreads round what tore it, cold', () => {

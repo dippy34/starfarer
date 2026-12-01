@@ -244,6 +244,54 @@ export function breakup(m: Meeting, room: BreakupRoom): Parting & { info: Breaku
   return { bodies, info };
 }
 
+// ---------------------------------------------------------------- a moon gathers from a disk of debris
+
+/**
+ * The density of a moon gathered from a disk (kg/m³): the Moon's, at which the Roche limit of the Earth is 2.9 of its radii, as
+ * the simulations of the Moon's gathering have it (Salmon & Canup 2012, ApJ 760:83: "aR≈2.9R⊕").
+ */
+export const MOON_ROCK = 3300;
+/**
+ * A disk's moon is gathered this many orbits at the Roche limit after the hit: about three months round the Earth (7 hours an orbit
+ * there). N-body simulations of it: "a single large moon is formed just outside the Roche limit, at a distance of about three to
+ * four times the Earth's radius, within several months" (Wada, Kokubo & Makino 2006, ApJ 638:1180, of Ida, Canup & Stewart 1997
+ * and Kokubo, Makino & Ida 2000); "in a year or less at an average distance of ⟨a⟩≈1.3aR" (Salmon & Canup 2012).
+ */
+export const MOON_AFTER_TURNS = 300;
+/** ...where, in Roche limits from the body's centre (Salmon & Canup 2012) */
+export const MOON_AT = 1.3;
+/** the share of a disk's mass lost as it gathers, in the moon's mass (Wada, Kokubo & Makino 2006: "Mesc/Mdisk is assumed to be 0.05", after Kokubo, Makino & Ida 2000) */
+export const MOON_LOST = 0.05;
+
+/** The Roche limit (m) for a disk of rock round a body of G times its mass `gm` (m³/s²) and radius `radius` (m): 2.44 R (ρ / MOON_ROCK)^⅓. */
+export function diskRoche(gm: number, radius: number): number {
+  const rho = gm / G / ((4 / 3) * Math.PI * radius ** 3);
+  return ROCHE_FLUID * radius * Math.cbrt(rho / MOON_ROCK);
+}
+
+/** How long after the hit a disk's moon is gathered (s), round a body of `gm` and `radius` (MOON_AFTER_TURNS orbits at its Roche limit). */
+export function moonTime(gm: number, radius: number): number {
+  const a = diskRoche(gm, radius);
+  return MOON_AFTER_TURNS * 2 * Math.PI * Math.sqrt(a ** 3 / gm);
+}
+
+/**
+ * The mass (kg) of the moon a disk of `mass` (kg) gathers into, from its pieces' orbits (each an equal share of it) about a body of
+ * `gm` whose Roche limit is `aR` (m): the fit to N-body simulations of Kokubo, Makino & Ida 2000, as Wada, Kokubo & Makino 2006
+ * give it (their eq. 6), M_s / M_disk ≃ 1.9 j_disk / √(G M a_R) − 1.1 − 1.9 M_esc / M_disk, j_disk the disk's angular momentum per
+ * unit mass. None (0) when the disk has too little of it: everything falls back.
+ */
+export function moonMass(orbits: ArrayLike<number>, n: number, mass: number, gm: number, aR: number): number {
+  if (!(n > 0)) return 0;
+  let j = 0;
+  for (let k = 0; k < n; k++) {
+    const a = orbits[10 * k + 6], e = orbits[10 * k + 7];
+    j += a > 0 && e < 1 ? Math.sqrt(gm * a * (1 - e * e)) : 0;
+  }
+  const share = 1.9 * (j / n) / Math.sqrt(gm * aR) - 1.1 - 1.9 * MOON_LOST;
+  return Math.max(0, Math.min(1, share)) * mass;
+}
+
 /** The fluid Roche limit (m) of a world of radius `r` (m) and mass `m` about a body of mass `M` (kg): 2.44 r (M/m)^⅓, inside which tides pull apart a world held together by its own gravity alone. */
 export const ROCHE_FLUID = 2.44;
 export function fluidRoche(r: number, m: number, M: number): number {

@@ -240,7 +240,7 @@ export function encodeWorld(w: LiveWorld): Uint8Array {
     // (the byte after its home: 1 an icy moon; for a world of a generated look, 2 with rings, 4 with its colours turned, the
     // turn a byte after its seed: a link written before either reads as ever)
     const looked = isWorldKind(m.kind), steps = looked && m.hue ? Math.round(m.hue * HUE_STEPS) % HUE_STEPS : 0;
-    if (m.piece && !looked) throw new Error('a piece of a hit is a world of a generated look');
+    if (m.piece && !looked && m.kind !== 'moon') throw new Error('what the simulation made is a world of a generated look or a moon');
     o.uint(m.id - MADE_FIRST_ID); o.u8(KINDS.indexOf(m.kind)); o.text(m.name); o.uint(m.home); o.u8((m.icy ? 1 : 0) | (looked && m.rings ? 2 : 0) | (steps ? 4 : 0) | (m.piece ? 8 : 0));
     if (looked) {
       if (m.seed === undefined) throw new Error('a world of a generated look has no seed');
@@ -423,9 +423,10 @@ function walk(r: Reader, dry: boolean, doubles?: Reader): LiveWorld {
     const kind = KINDS[kindAt], name = r.text(WORLD_LIMITS.name);
     if (!plainName(name)) bad('the name of a world made in it is not plain text');
     const home = r.uint(2 ** 31 - 1), icyAt = r.u8();
-    // (a world of a generated look is never an icy moon: 2 with rings, 4 with its colours turned, 8 a piece of a hit (only with debris);
-    // any other world 0, or 1 an icy moon)
-    if (isWorldKind(kind) ? (icyAt & ~(parts & PART_DEBRIS ? 14 : 6)) !== 0 : icyAt > 1) bad('a world made in it could not be read');
+    // (a world of a generated look is never an icy moon: 2 with rings, 4 with its colours turned; any other world 0, or 1 an icy moon;
+    // and with debris, 8 made by the simulation: a piece of a hit, a world of a generated look, or a moon gathered from a disk)
+    const by = parts & PART_DEBRIS && (isWorldKind(kind) || kind === 'moon') ? 8 : 0;
+    if (isWorldKind(kind) ? (icyAt & ~(6 | by)) !== 0 : (icyAt & ~(1 | by)) !== 0) bad('a world made in it could not be read');
     const piece = (icyAt & 8) === 8;
     const rings = (icyAt & 2) === 2, turned = (icyAt & 4) === 4;
     const seed = isWorldKind(kind) ? r.uint(SEED_MOST - 1) : 0;

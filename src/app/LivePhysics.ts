@@ -1,7 +1,8 @@
 import type { SimClock } from '../core/time';
 import { AU, DAY } from '../core/units';
 import { G } from '../sim/physics';
-import { breakup, type Breakup, type Cloud, fluidRoche, tornApart } from '../sim/Breakup';
+import { Vector3 } from 'three';
+import { breakup, type Breakup, type Cloud, diskRoche, fluidRoche, MOON_AT, MOON_ROCK, moonMass, moonTime, PIECE_LEAST, tornApart } from '../sim/Breakup';
 import { type DebrisRecord, debrisPieces } from '../sim/Debris';
 import { LEFT_OUT, type Meeting, NBody, type NBodyBodies, type NBodySnapshot, type Parting, type SimEvent } from '../sim/NBody';
 import { apply, capture, type Live, liveDate, release, riders, type SimSystem } from '../sim/SystemSim';
@@ -9,7 +10,7 @@ import type { Comet } from '../render/SmallBodies';
 import type { Body, SpaceObject } from '../universe/Body';
 import type { BodyJson, Family } from '../universe/SolarSystem';
 import { COMET_FIRST_ID, CometBody } from './CometBody';
-import { breakTold, dayWords, farWords, listed, type Met, type Orbit, orbitOf, orbitWords, speedWords, stretchWords, the } from './Powers';
+import { breakTold, dayWords, farWords, listed, massWords, type Met, type Orbit, orbitOf, orbitWords, speedWords, stretchWords, the } from './Powers';
 import { COMET_NUMBER_MOST, type LiveWorld, type MadeRecord, SEED_MOST, WORLD_LIMITS, WorldError } from './SceneWorld';
 import { isPiece, type Kind, MADE_FIRST_ID, PIECES_MOST, rocheLimit, schwarzschild } from './WhatIf';
 
@@ -194,6 +195,8 @@ export class LivePhysics {
   private clouds = 0;
   /** when each splash has all come down (TDB Julian), by its number: it is gone then */
   private down = new Map<number, number>();
+  /** when each disk gathers into a moon (TDB Julian), by its number (src/sim/Breakup.ts: moonTime) */
+  private gathers = new Map<number, number>();
   /** the pairs of a world and a heavier body ("world:heavier", by number) that were within its Roche limit when the simulation began: left whole while they stay so */
   private exempt = new Set<string>();
   /** the pairs within a Roche limit now, and since when (the simulation's time, s): a world is torn once it has been in for its own time to fall (`tearTime`) */
@@ -474,11 +477,19 @@ export class LivePhysics {
   follow(clock: SimClock, frameSeconds: number): void {
     const live = this.live;
     if (!live) return;
-    const want = (clock.jdTdb - liveDate(live)) * DAY;
+    // (a moon whose moment has come gathers first, at that moment: the frame before was cut there)
+    if (this.gather(live)) {
+      this.system.update(liveDate(live));
+      this.place(liveDate(live));
+    }
+    const asked = (clock.jdTdb - liveDate(live)) * DAY;
+    if (asked === 0) return;
+    const next = asked > 0 ? Math.min(Infinity, ...this.gathers.values()) : Infinity;
+    const want = Math.min(asked, Math.max(0, (next - liveDate(live)) * DAY));
     if (want === 0) return;
     const budget = Math.max(BUDGET_MIN, Math.min(BUDGET_MAX, BUDGET_SHARE * frameSeconds * 1000));
     // (the rate as it is, whoever sets it: the clock, the ship's own; not for every small change of it)
-    const rate = Math.abs(want) / Math.max(frameSeconds, 1e-3);
+    const rate = Math.abs(asked) / Math.max(frameSeconds, 1e-3);
     if (rate > 2 * this.rate || rate < this.rate / 2) { this.rate = rate; this.slowFor = 0; this.stage = 0; }
     live.sim.railsBelow = live.sim.lightRailsBelow = RAILS_SECONDS[this.stage] * this.rate;
     live.sim.railsCross = RAILS_CROSS[this.stage] ?? this.cross;
@@ -489,7 +500,7 @@ export class LivePhysics {
     clock.jdTdb = liveDate(live);
     this.hear(live);
     this.swallow(live);
-    if (this.tides(live)) {
+    if (this.tides(live) || this.gather(live)) {
       this.system.update(liveDate(live));
       this.place(liveDate(live));
     }
@@ -559,6 +570,7 @@ export class LivePhysics {
     this.carried.clear();
     this.debris.length = 0;
     this.down.clear();
+    this.gathers.clear();
     this.exempt.clear();
     this.near.clear();
     this.system.settle();
@@ -632,6 +644,7 @@ export class LivePhysics {
     this.near = new Map(cp.near);
     this.clouds = cp.clouds;
     this.down.clear();
+    this.gathers.clear();
     for (const c of this.debris) this.landing(c);
     const sim = cp.sim;
     this.live = sim && {
@@ -760,7 +773,8 @@ export class LivePhysics {
     // the clouds of debris go round bodies that are there; the pairs left whole by tides are of bodies that are there
     for (const c of w.debris ?? []) if (!exists(c.center) || gone.has(c.center)) bad('a cloud of debris in it goes round a body that is not here');
     for (const [a, b] of w.exempt ?? []) if (!exists(a) || !exists(b)) bad('it leaves whole a body that is not here');
-    for (const m of w.made) if (m.piece && !(m.kind === 'lava')) bad('a world made in it could not be read');
+    // (made by the simulation: a piece of a hit is a world of molten rock, and a moon gathered from a disk is a moon)
+    for (const m of w.made) if (m.piece && m.kind !== 'lava' && m.kind !== 'moon') bad('a world made in it could not be read');
     // the masses and sizes the simulation has as the bodies have them: the catalogue's, a made world's, or as changed
     const gmOf = (id: number) => made.get(id)?.gm ?? this.realGm(cat(id)!), radiusOf = (id: number) => made.get(id)?.radius ?? this.realRadius(cat(id)!);
     const newly = new Map(w.changed.map(([id, gm, radius]) => [id, { gm, radius }]));
@@ -808,6 +822,7 @@ export class LivePhysics {
     for (const b of this.made) if (w.made.find((m) => m.id === b.id)?.piece) (b.meta.madeAs as { piece?: boolean }).piece = true;
     this.debris.length = 0;
     this.down.clear();
+    this.gathers.clear();
     for (const c of w.debris ?? []) this.debris.push({ ...copyCloud({ id: 0, ...c }), id: ++this.clouds });
     for (const c of this.debris) this.landing(c);
     this.exempt = new Set((w.exempt ?? []).map(([a, b]) => `${a}:${b}`));
@@ -1127,13 +1142,18 @@ export class LivePhysics {
     b.radii = [b.radii[0] * k, b.radii[1] * k, b.radii[2] * k];
   }
 
-  /** A piece's name: "Piece of Earth", then "Piece of Earth 2" and on, never one in use; at most a made world's name long. */
+  /** A piece's name: "Piece of Earth", then "Piece of Earth 2" and on (`madeName`). */
   private pieceName(of: string): string {
+    return this.madeName(`Piece of ${of}`);
+  }
+
+  /** `name`, or with " 2", " 3" and on after it, never one in use; at most a made world's name long. */
+  private madeName(name: string): string {
     const taken = (n: string) => this.system.bodies.some((b) => b.name.toLowerCase() === n.toLowerCase());
     for (let k = 1; ; k++) {
-      const tail = k > 1 ? ` ${k}` : '', room = WORLD_LIMITS.name - 'Piece of '.length - tail.length;
-      const name = `Piece of ${of.length > room ? of.slice(0, room).trim() : of}${tail}`;
-      if (!taken(name)) return name;
+      const tail = k > 1 ? ` ${k}` : '', room = WORLD_LIMITS.name - tail.length;
+      const it = `${name.length > room ? name.slice(0, room).trim() : name}${tail}`;
+      if (!taken(it)) return it;
     }
   }
 
@@ -1144,11 +1164,16 @@ export class LivePhysics {
     this.debris.push(rec);
     this.landing(rec);
     const total = () => this.debris.reduce((n, d) => n + d.count, 0);
-    while (this.debris.length > DEBRIS_MOST || (this.debris.length > 1 && total() > DEBRIS_PIECES_TOTAL)) this.down.delete(this.debris.shift()!.id);
+    while (this.debris.length > DEBRIS_MOST || (this.debris.length > 1 && total() > DEBRIS_PIECES_TOTAL)) {
+      const old = this.debris.shift()!;
+      this.down.delete(old.id);
+      this.gathers.delete(old.id);
+    }
   }
 
-  /** When a splash will all have come down (it is let go then). */
+  /** When a splash will all have come down (it is let go then), and when a disk gathers into a moon. */
   private landing(rec: DebrisRecord): void {
+    if (rec.kind === 'disk') this.gathers.set(rec.id, rec.jd + moonTime(rec.gm, rec.radius) / DAY);
     if (rec.kind !== 'splash') return;
     const p = debrisPieces(rec);
     let last = 0;
@@ -1163,8 +1188,75 @@ export class LivePhysics {
       if (!b || this.system.isGone(b) || (end !== undefined && jd > end)) {
         this.debris.splice(k, 1);
         this.down.delete(c.id);
+        this.gathers.delete(c.id);
       }
     }
+  }
+
+  /** The disks whose moment has come gather into moons (or fall back), at that moment. Whether any body was made. */
+  private gather(live: Live): boolean {
+    const now = liveDate(live);
+    let any = false;
+    for (const [id, at] of [...this.gathers]) {
+      // (within a ten-thousandth of a second: the step was cut at the moment, to within the sum's rounding)
+      if (at > now + 1e-9) continue;
+      this.gathers.delete(id);
+      const k = this.debris.findIndex((c) => c.id === id);
+      if (k < 0) continue;
+      const [rec] = this.debris.splice(k, 1);
+      if (this.gathered(live, rec, now)) any = true;
+    }
+    return any;
+  }
+
+  /**
+   * A disk of debris gathers into a moon (src/sim/Breakup.ts: moonMass, MOON_AT): on a circle at 1.3 Roche limits from what it goes
+   * round, in the disk's plane, the place struck carried round at the moon's own pace since; its mass taken from that body's, which
+   * the disk's was counted with (the rest fell back onto it), their centre of mass and momentum kept. Whether it was made.
+   */
+  private gathered(live: Live, rec: DebrisRecord, jd: number): boolean {
+    const system = this.system, sim = live.sim, p = system.byId.get(rec.center);
+    if (!p || system.isGone(p) || sim.indexOf(p.id) < 0) return false;
+    const pieces = debrisPieces(rec), x = pieces.exact;
+    const kg = moonMass(x, pieces.n, rec.mass, rec.gm, diskRoche(rec.gm, rec.radius));
+    sim.settle();
+    const i = sim.indexOf(p.id), gm = sim.gm[i];
+    if (kg < PIECE_LEAST || G * kg >= 0.5 * gm) {
+      this.tell(jd, `The debris round ${the(p.name)} has fallen back onto it: too little of it went round fast enough to gather into a moon.`);
+      return false;
+    }
+    // the disk's plane: its pieces' poles, together
+    const n = new Vector3(), P = new Vector3(), Q = new Vector3();
+    for (let k = 0; k < pieces.n; k++) n.add(P.set(x[10 * k], x[10 * k + 1], x[10 * k + 2]).cross(Q.set(x[10 * k + 3], x[10 * k + 4], x[10 * k + 5])));
+    n.normalize();
+    const u = new Vector3(...rec.up);
+    u.addScaledVector(n, -u.dot(n));
+    if (u.lengthSq() < 1e-12) u.set(1, 0, 0).addScaledVector(n, -n.x);
+    u.normalize();
+    const a = MOON_AT * diskRoche(gm, sim.radius[i]), w = Math.sqrt(gm / a), turn = (w / a) * (jd - rec.jd) * DAY;
+    const side = new Vector3().crossVectors(n, u);
+    const dir = u.clone().multiplyScalar(Math.cos(turn)).addScaledVector(side, Math.sin(turn));
+    const r = dir.clone().multiplyScalar(a), v = new Vector3().crossVectors(n, dir).multiplyScalar(w);
+    // (the two about their centre of mass as the body alone was)
+    const f = (G * kg) / gm;
+    const xp = new Vector3(sim.pos[3 * i], sim.pos[3 * i + 1], sim.pos[3 * i + 2]).addScaledVector(r, -f);
+    const vp = new Vector3(sim.vel[3 * i], sim.vel[3 * i + 1], sim.vel[3 * i + 2]).addScaledVector(v, -f);
+    const id = this.newId(), radius = Math.cbrt((3 * kg) / (4 * Math.PI * MOON_ROCK));
+    sim.setMass(p.id, gm - G * kg);
+    sim.setState(p.id, xp.toArray(), vp.toArray());
+    sim.add({ id, gm: G * kg, radius, pos: xp.clone().add(r).toArray(), vel: vp.clone().add(v).toArray() });
+    const m: MadeRecord = { id, kind: 'moon', name: this.madeName(`${p.name}'s new moon`), home: p.id, icy: false, kg, gm: G * kg, radius, teff: 0, absMag: 0, piece: true };
+    const b = system.add(this.madeJson ? this.madeJson(m) : pieceJson(m));
+    const k = radius / b.radius;
+    b.gm = b.systemGm = G * kg;
+    b.radii = [k * b.radii[0], k * b.radii[1], k * b.radii[2]];
+    b.radius = radius;
+    (b.meta.madeAs as { piece?: boolean }).piece = true;
+    this.made.push(b);
+    this.asSimulated(live, p);
+    system.update(jd);
+    this.tell(jd, `The debris round ${the(p.name)} has gathered into a moon: ${b.name}, ${massWords(kg)}, ${farWords(a)} from its centre.`);
+    return true;
   }
 
   /** The pairs of a simulated world and a heavier body within its Roche limit (black holes apart: they swallow, `swallow`). */
@@ -1320,11 +1412,11 @@ const tearable = (b: Body) => b.kind !== 'star' && !isHole(b) && !(b instanceof 
 function copyCloud(c: DebrisRecord): DebrisRecord {
   return { ...c, pos: [...c.pos], vel: [...c.vel], up: [...c.up], along: [...c.along] };
 }
-/** A piece described when there is no app to describe it (the checks): a plain world of rock. */
+/** What the simulation made, described when there is no app to describe it (the checks): a plain world of rock, or a moon. */
 function pieceJson(m: MadeRecord): BodyJson {
   return {
-    id: m.id, name: m.name, type: 'planet', parent: m.home === NOTHING ? null : m.home, made: true, radii: [m.radius / 1e3, m.radius / 1e3, m.radius / 1e3], gm: m.gm / 1e9,
-    albedo: 0.12, color: [0.45, 0.32, 0.25], ephem: { kind: 'placed' }, madeAs: { kind: 'lava', kg: m.kg, icy: false, seed: m.seed ?? 0, piece: true },
+    id: m.id, name: m.name, type: m.kind === 'moon' ? 'moon' : 'planet', parent: m.home === NOTHING ? null : m.home, made: true, radii: [m.radius / 1e3, m.radius / 1e3, m.radius / 1e3], gm: m.gm / 1e9,
+    albedo: 0.12, color: [0.45, 0.32, 0.25], ephem: { kind: 'placed' }, madeAs: { kind: m.kind, kg: m.kg, icy: false, ...(m.seed !== undefined ? { seed: m.seed } : {}), piece: true },
   } as BodyJson;
 }
 /** a body worth telling of by name: a star, a planet or a dwarf planet, or a moon whose mass is known */

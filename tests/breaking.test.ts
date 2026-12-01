@@ -150,6 +150,43 @@ describe('breaking apart, in the Solar System', () => {
     expect(s.physics.takeNews().join(' ')).toMatch(/The Moon came within [\d,]+ km of Earth, inside its Roche limit, and was torn apart by its tides/);
   }, 60_000);
 
+  it('a glancing blow slower than escape leaves a disk round the Earth, which in about three months gathers into a new moon there', async () => {
+    const s = await setup();
+    const earth = s.named('Earth'), mars = s.named('Mars');
+    const mass = (earth.gm + mars.gm) / G;
+    // (Mars sent at the Earth from 100,000 km at 2 km/s, aimed 32,000 km to one side of its centre: the Earth's pull bends its path
+    // in, and it meets it a little slower than their escape velocity, at about 45°, as the Moon-forming impact is thought to have)
+    throwMars(s, 2_000, 3.2e7);
+    s.run(JD + 0.5, 0.01);
+    const h = s.physics.takeHits()[0];
+    expect(h.broke!.outcome.regime).toBe('merge');
+    const b = h.broke!.impact;
+    expect(b).toBeGreaterThan(0.6);
+    expect(b).toBeLessThan(0.8);
+    const disk = s.physics.debris.find((c) => c.kind === 'disk')!;
+    expect(disk).toBeDefined();
+    // (a disk of 0.3 b² of Mars: about one and a half Moons; Mars with Phobos and Deimos, which ride on it, as the simulation has it)
+    expect(h.broke!.disk / (0.3 * b * b * (mars.gm / G))).toBeCloseTo(1, 6);
+    // (three months on, the moon has gathered, and the disk is gone)
+    s.run(JD + 100, 0.5);
+    const moon = s.physics.made.find((b) => b.name === "Earth's new moon")!;
+    expect(moon).toBeDefined();
+    expect(moon.kind).toBe('moon');
+    expect(s.physics.debris.some((c) => c.kind === 'disk')).toBe(false);
+    const said = s.physics.takeNews().join(' ');
+    expect(said).toMatch(/The debris round Earth has gathered into a moon: Earth's new moon, [\d.]+ Moons?, [\d,]+ km from its centre\./);
+    // its mass taken from the Earth's, with which the disk's was counted: none lost
+    expect(((earth.gm + moon.gm) / G) / mass).toBeCloseTo(1, 8);
+    expect(moon.gm / G).toBeLessThan(h.broke!.disk);
+    // about 1.3 Roche limits out (Salmon & Canup 2012), going round the Earth
+    const aR = 2.44 * earth.radius * Math.cbrt((earth.gm / G / ((4 / 3) * Math.PI * earth.radius ** 3)) / 3300);
+    const d = moon.pos.distanceTo(earth.pos) / aR;
+    expect(d).toBeGreaterThan(1.1);
+    expect(d).toBeLessThan(1.6);
+    expect(moon.parent).toBe(earth);
+    expect(s.physics.simulated(moon)).toBe(true);
+  }, 120_000);
+
   it('a world already within a Roche limit when the simulation begins is left whole', async () => {
     const s = await setup();
     // (nothing in the Solar System is: the first change leaves the pairs it found, none)

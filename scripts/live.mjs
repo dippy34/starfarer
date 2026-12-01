@@ -1774,7 +1774,12 @@ for (const kind of kinds) {
     const bright = await glowAt(page, 'Earth', 30);
     const hit = await page.evaluate(() => {
       const a = window.app, box = document.querySelector('#hud .hud-impact');
-      return { t: performance.now(), mars: a.findByName('Mars').valid, free: a.hud.freeArea(), card: !box || box.hidden ? null : { head: box.querySelector('b').textContent, body: box.querySelector('span').textContent, small: box.querySelector('small').textContent, close: box.querySelector('[data-impact-close]').getBoundingClientRect().height, whole: getComputedStyle(box.querySelector('span')).display !== 'none' && getComputedStyle(box.querySelector('small')).display !== 'none' } };
+      // (what the hit made of the two, as the simulation has it: src/sim/Breakup.ts)
+      const pieces = a.physics.made.filter((b) => b.meta.madeAs?.piece && !a.physics.system.isGone(b)).map((b) => b.name);
+      return {
+        t: performance.now(), mars: a.findByName('Mars').valid, free: a.hud.freeArea(), pieces, clouds: a.physics.debris.map((c) => c.kind), drawn: a.debrisLayer.counts,
+        card: !box || box.hidden ? null : { head: box.querySelector('b').textContent, body: box.querySelector('span').textContent, small: box.querySelector('small').textContent, close: box.querySelector('[data-impact-close]').getBoundingClientRect().height, whole: getComputedStyle(box.querySelector('span')).display !== 'none' && getComputedStyle(box.querySelector('small')).display !== 'none' },
+      };
     });
     check(on('let go and Watch tapped, Mars falls at the Earth, watched; as the two come near, time slows, and the chip says how slow, so that the last of the fall takes about three seconds'),
       slowed.phase === 'coming' && slowed.watch === 'watching' && slowed.cap < slowed.rate && /^Slowed: [\d.]+ (minutes|hours) a second$/.test(slowed.chip) && hit.t - slowed.t > 2500 && !hit.mars,
@@ -1785,22 +1790,35 @@ for (const kind of kinds) {
     check(on('where they meet a flash shows: the screen round the Earth many times as bright'), !!dim && !!bright && bright.mean > 3 * dim.mean + 20, `${dim?.mean.toFixed(1)} before, ${bright?.mean.toFixed(1)} at the flash (of 255)`);
     await page.screenshot({ path: path.join(outDir, `live-${kind}-hit.png`) });
     const said = await heard(page);
-    check(on('a card says what the hit was, all of it in sight: how fast, the energy against the Sun\'s light and what holds Mars together, a labelled prediction, and that breaking apart is not simulated yet; the toast does not say it again'),
+    // (thrown at it from 40 Earth radii, Mars meets the Earth at some 12 km/s, faster than the escape velocity of the two: the Earth takes
+    // in most of it and grows, two pieces break off, and some of the two flies off as debris; src/sim/Breakup.ts, tests/breaking.test.ts)
+    const pieces = hit.pieces.length, piecesSaid = pieces === 1 ? 'A piece broke off' : `${pieces} pieces broke off`;
+    check(on('a card says what the hit was, all of it in sight: how fast, the energy against the Sun\'s light and what holds Mars together, and what the hit made of them (the Earth grown, the pieces broken off, the debris); the toast does not say it again'),
       !!hit.card && /^Mars hit Earth at \d+(\.\d)? km\/s$/.test(hit.card.head) && /^Energy \d(\.\d)?×10³¹ J: as much as the Sun gives off in [\d.]+ (hours|days)\. [\d.]+ times the energy that holds Mars together\.$/.test(hit.card.body)
-        && /^Prediction, by a rule of thumb \(the energy against what holds each together\): Mars would break apart, Earth would not\. Breaking apart is not simulated yet: the two become one\.$/.test(hit.card.small) && hit.card.close >= 44 && hit.card.whole && !said.some((t) => /Mars hit Earth/.test(t)),
+        && new RegExp(`^Earth took in most of Mars and is [\\d.]+% heavier\\. ${piecesSaid}(, a disk of debris goes round Earth)? and ([\\d.]+%|less than 1%) of the two flew off as debris\\.$`).test(hit.card.small)
+        && hit.card.close >= 44 && hit.card.whole && !said.some((t) => /Mars hit Earth/.test(t)),
       hit.card ? `"${hit.card.head}" / "${hit.card.body}" / "${hit.card.small}"; toasts: "${said.join('" then "')}"` : 'no card');
+    check(on('the hit broke them: the pieces are worlds of their own, named for the Earth, and its debris is drawn, thousands of pieces in a splash, a stream round the Sun'),
+      pieces === 2 && hit.pieces.every((n) => /^Piece of Earth( 2)?$/.test(n)) && hit.clouds.includes('splash') && hit.clouds.includes('stream') && hit.drawn.clouds === hit.clouds.length && hit.drawn.pieces > 2000,
+      `pieces ${JSON.stringify(hit.pieces)}; clouds ${JSON.stringify(hit.clouds)}; drawn ${JSON.stringify(hit.drawn)}`);
     // Undo: Mars as it was before the throw
     await listen(page);
     await liveWay(page, 'undo', (sel) => press(page, sel));
     await frames(page, 2);
     const undone = await page.evaluate((before) => {
       const a = window.app, m = a.findByName('Mars');
-      return { valid: m.valid, gone: a.system.isGone(m), off: Math.hypot(m.pos.x - before.pos[0], m.pos.y - before.pos[1], m.pos.z - before.pos[2]), dv: Math.hypot(m.vel.x - before.vel[0], m.vel.y - before.vel[1], m.vel.z - before.vel[2]), gm: m.gm, jd: a.clock.jdTdb, card: !!document.querySelector('#hud .hud-impact:not([hidden])'), flash: !!a.flash?.showing };
+      return {
+        valid: m.valid, gone: a.system.isGone(m), off: Math.hypot(m.pos.x - before.pos[0], m.pos.y - before.pos[1], m.pos.z - before.pos[2]), dv: Math.hypot(m.vel.x - before.vel[0], m.vel.y - before.vel[1], m.vel.z - before.vel[2]), gm: m.gm, jd: a.clock.jdTdb, card: !!document.querySelector('#hud .hud-impact:not([hidden])'), flash: !!a.flash?.showing,
+        pieces: a.physics.made.filter((b) => b.meta.madeAs?.piece).length, clouds: a.physics.debris.length,
+      };
     }, before);
+    await frames(page, 2);
+    const drawnAfter = await page.evaluate(() => window.app.debrisLayer.counts);
     const told = await heard(page);
-    check(on('Undo brings Mars back, where it was and as it was moving before it was thrown, at that date; the card goes'),
-      undone.valid && !undone.gone && undone.off === 0 && undone.dv === 0 && undone.gm === before.gm && undone.jd === before.jd && !undone.card && !undone.flash && told.includes('Undone: throwing Mars'),
-      `"${told.join('" then "')}"; ${undone.off} m, ${undone.dv} m/s off`);
+    check(on('Undo brings Mars back, where it was and as it was moving before it was thrown, at that date; the card goes, and the pieces and the debris with it'),
+      undone.valid && !undone.gone && undone.off === 0 && undone.dv === 0 && undone.gm === before.gm && undone.jd === before.jd && !undone.card && !undone.flash && told.includes('Undone: throwing Mars')
+        && undone.pieces === 0 && undone.clouds === 0 && drawnAfter.clouds === 0,
+      `"${told.join('" then "')}"; ${undone.off} m, ${undone.dv} m/s off; ${undone.pieces} pieces, ${undone.clouds} clouds, ${drawnAfter.clouds} drawn`);
     await ctx.close();
   }
 
