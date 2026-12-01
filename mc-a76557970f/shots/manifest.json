@@ -1,5 +1,27 @@
 [
  {
+  "id": "20261201-192348-god-mode-at-every-star",
+  "at": "2026-12-01T19:23:48+00:00",
+  "kind": "live",
+  "title": "God mode at every star",
+  "text": "Stars with no planets known, like Sirius, Vega and Betelgeuse, now have Mass, Move, Add and Remove too, and Create makes things round them. Their mass is worked out from how bright they are, and the card says so.",
+  "link": "https://dev.starfarer.pages.dev/?target=Sirius",
+  "pictures": [
+   {
+    "src": "20261201-192348-god-mode-at-every-star-1.jpg",
+    "w": 780,
+    "h": 1688,
+    "caption": "A new world made round Sirius"
+   },
+   {
+    "src": "20261201-192348-god-mode-at-every-star-2.jpg",
+    "w": 780,
+    "h": 1688,
+    "caption": "Sirius's mass, worked out from its light"
+   }
+  ]
+ },
+ {
   "id": "20261201-085901-worlds-that-break",
   "at": "2026-12-01T08:59:01+00:00",
   "kind": "live",
@@ -250,28 +272,6 @@
     "w": 390,
     "h": 844,
     "caption": "Watching, until Stop"
-   }
-  ]
- },
- {
-  "id": "20261126-063740-god-mode-round-other-stars",
-  "at": "2026-11-26T06:37:40+00:00",
-  "kind": "live",
-  "title": "God mode round other stars",
-  "text": "Mass, Move, Throw and Remove now work on the planets of other stars, like TRAPPIST-1, with Undo and Back to reality. Pictures from the test run, before the new tab bar.",
-  "link": "https://dippy34.github.io/starfarer/?target=TRAPPIST-1%20e",
-  "pictures": [
-   {
-    "src": "20261126-063740-god-mode-round-other-stars-1.jpg",
-    "w": 780,
-    "h": 1688,
-    "caption": "TRAPPIST-1 as it really is"
-   },
-   {
-    "src": "20261126-063740-god-mode-round-other-stars-2.jpg",
-    "w": 780,
-    "h": 1688,
-    "caption": "Planet e made 1,000 times heavier: 7.7 days later the inner orbits are thrown about"
    }
   ]
  }
