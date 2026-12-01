@@ -1375,19 +1375,20 @@ export class Flight {
       r.orbitSpeed = r.surfSpeed = ship.vel.length();
       r.vertSpeed = 0;
     }
-    // warnings, most urgent first
+    // warnings, most urgent first, in plain words (1 Dec 2026, "make it simple": they were "TIDAL STRESS 12 g", "EVENT HORIZON
+    // CLOSE", "HULL 1500 K", "HIGH G 7.2", "PROPELLANT EXHAUSTED (I: reactionless drive)"; the numbers are the same)
     const lim = SHIP_SPEC.tidalLimit;
     r.warning = ''; r.warnLevel = 0;
     if (this.ending) { r.warning = this.ending.title; r.warnLevel = 2; }
-    else if (ship.tidal > lim * 0.3) { r.warning = `TIDAL STRESS ${(ship.tidal / G0).toFixed(0)} g`; r.warnLevel = 2; }
-    else if (D && D.rs > 0 && r.altitude < D.rs * 2) { r.warning = 'EVENT HORIZON CLOSE'; r.warnLevel = 2; }
-    else if (ship.hullTemp > SHIP_SPEC.maxHullTemp * 0.75) { r.warning = `HULL ${Math.round(ship.hullTemp)} K`; r.warnLevel = 2; }
-    else if (Number.isFinite(r.tImpact) && r.tImpact < 60 && !core.landed && r.surfSpeed > SHIP_SPEC.crashSpeed && (D?.rs ?? 0) === 0) { r.warning = `IMPACT IN ${Math.ceil(r.tImpact)} s — SLOW DOWN`; r.warnLevel = 2; }
-    else if (ship.tidal > lim * 0.05) { r.warning = `TIDES ${(ship.tidal / G0).toFixed(1)} g`; r.warnLevel = 1; }
-    else if (ship.hullTemp > 1200) { r.warning = 'RE-ENTRY HEATING'; r.warnLevel = 1; }
-    else if (r.gForce > 6) { r.warning = `HIGH G ${r.gForce.toFixed(1)}`; r.warnLevel = 1; }
-    else if (ship.drive === 'torch' && ship.fuel <= 0) { r.warning = 'PROPELLANT EXHAUSTED (I: reactionless drive)'; r.warnLevel = 1; }
-    else if (core.atLimit) { r.warning = `DRIVE AT ITS LIMIT: γ ${fmtGamma(SHIP_SPEC.gammaMax)}`; r.warnLevel = 1; }
+    else if (ship.tidal > lim * 0.3) { r.warning = `Tides tearing at the ship: ${(ship.tidal / G0).toFixed(0)} g`; r.warnLevel = 2; }
+    else if (D && D.rs > 0 && r.altitude < D.rs * 2) { r.warning = 'Close to the black hole\'s edge: turn away'; r.warnLevel = 2; }
+    else if (ship.hullTemp > SHIP_SPEC.maxHullTemp * 0.75) { r.warning = `Hull too hot: ${Math.round(ship.hullTemp - 273.15).toLocaleString('en-US')} °C`; r.warnLevel = 2; }
+    else if (Number.isFinite(r.tImpact) && r.tImpact < 60 && !core.landed && r.surfSpeed > SHIP_SPEC.crashSpeed && (D?.rs ?? 0) === 0) { r.warning = `Crash in ${Math.ceil(r.tImpact)} s: slow down`; r.warnLevel = 2; }
+    else if (ship.tidal > lim * 0.05) { r.warning = `Strong tides: ${(ship.tidal / G0).toFixed(1)} g`; r.warnLevel = 1; }
+    else if (ship.hullTemp > 1200) { r.warning = 'Heating up in the air'; r.warnLevel = 1; }
+    else if (r.gForce > 6) { r.warning = `Pressed hard: ${r.gForce.toFixed(1)} g`; r.warnLevel = 1; }
+    else if (ship.drive === 'torch' && ship.fuel <= 0) { r.warning = 'Out of fuel: switch to the field drive'; r.warnLevel = 1; }
+    else if (core.atLimit) { r.warning = 'Top speed: as close to light as this drive goes'; r.warnLevel = 1; }
   }
 
   /** Distance and time to the selected target, in the ship's time and the universe's. */

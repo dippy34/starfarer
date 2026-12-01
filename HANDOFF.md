@@ -1919,6 +1919,28 @@ twice as heavy (42.4 Suns, its horizon 125 km), taken away, and Back to reality 
 *Next here:* a link to changes round a hole whose own Mass was changed first carries that change as `h` and the system's from its
 own start; the companion pulls on the disk as drawn (it does not); light from the disk for what is made round it.
 
+## Make it simple: the last wordy screens (1 Dec 2026)
+
+The owner's fix list, #4 ("too many words and buttons"): its last screens, each looked at on a 390 x 844 phone first
+(the scratch script takes the same pictures before and after). *More*: How to move folds its help open under its row
+(`.help-fold`; it had a second copy at the foot of More that the row scrolled down to), each switch's caption is one
+short line, and the frame-rate line at the foot shows only with `?stats` in the address (for developers). More went from
+six screens to four. *Search*: the famous first: a small moon or asteroid (under 200 km across) and a star too faint to
+see are put down the list (`SEARCH_FAINT`: a star by its brightness as seen from here, Sirius none), so "Si" gives Sirius,
+not the asteroid Siwa; and every line says what the thing is in words, from the data's own numbers and classes
+(`src/core/plain.ts`): a star's kind from its colour and the size its spectrum gives ("red supergiant · 548 light
+years", not "star · α Ori, 58 Ori"; the name it was found by, when not the one shown, at the end), the catalogue's
+lines likewise ("orange giant", not "K4 III · 0.40 kpc"; a quasar with no mass in the data no longer says 100 million
+Suns). *Lists* never say AU or parsecs (`distanceText` is `distanceWords`: kilometres, millions and billions of them,
+light years). The card's line says the star's kind too ("Red dwarf · 4.25 light years away"). *Explore*: the tour's
+lines fit a phone's row (seven were cut off). *The ship's warnings* are plain words ("Tides tearing at the ship: 12 g",
+"Crash in 8 s: slow down", "Hull too hot: 1,227 °C"), the numbers the same. *Create*: its four lines are short and its
+hint one line. *Live physics*: its first line is shorter, and an empty "What happened" says "Nothing has collided ..."
+(the log's first draw was skipped when there was nothing in it). *Checks:* unit destinations (the new list lines,
+`starKind` on ten real stars, `distanceWords`); flight-phone (the help folds open in sight, and shut), flight-desk (the
+tidal warning's words), live hole and jupiter (the new lines) (docs/notes/testing.md, 1 Dec).
+*Next here:* the Explore and Search lists' other categories at a phone's width; the flight's instruments panel.
+
 ## Next
 
 0. (29 Nov 2026; the owner's fix list is the order) Waiting on the owner: the "release" (the owner's

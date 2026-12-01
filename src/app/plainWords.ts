@@ -6,13 +6,14 @@
  * where the science says a value is estimated or uncertain, the plain line says so too.
  */
 import { EmptySpace } from '../universe/EmptySpace';
-import { C_LIGHT, LY, SUN_ABS_MAG, SUN_RADIUS } from '../core/units';
+import { C_LIGHT, SUN_ABS_MAG, SUN_RADIUS } from '../core/units';
 import { BlackHole } from '../universe/BlackHoles';
 import { Body, type SpaceObject } from '../universe/Body';
 import { ExoPlanet } from '../universe/Planets';
 import { CatalogStar } from '../universe/Stars';
 import type { App } from './App';
 import { describe, distanceText, distanceTo, moonWords } from './destinations';
+import { distanceWords, starKind } from '../core/plain';
 import { the } from './Powers';
 import { wellStudied } from './Systems';
 import { G, M_SUN } from '../sim/physics';
@@ -22,13 +23,9 @@ const G_EARTH = 9.80665;
 const DAY = 86_400;
 const YEAR = 365.25 * DAY;
 
-/** A distance anyone reads: kilometres, millions or billions of them, then light years (never AU or parsecs). */
+/** A distance anyone reads: kilometres, millions or billions of them, then light years (never AU or parsecs: src/core/plain.ts). */
 export function plainDistance(m: number): string {
-  if (m >= 0.01 * LY) return distanceText(m);
-  if (m < 1e3) return `${Math.round(m).toLocaleString('en-US')} m`;
-  if (m < 1e9) return `${Math.round(m / 1e3).toLocaleString('en-US')} km`;
-  if (m < 1e12) return `${sig(m / 1e9)} million km`;
-  return `${sig(m / 1e12)} billion km`;
+  return distanceWords(m);
 }
 
 /**
@@ -67,7 +64,8 @@ export function plainLine(app: App, o: SpaceObject): string {
   // (empty space, in an empty universe: no distance to it, it is where you look)
   if (o instanceof EmptySpace) return 'Nothing here has a mass: make something';
   const away = `${plainDistance(distanceTo(app, o))} away`;
-  if (o instanceof CatalogStar) return `${starColour(o.teff)} star · ${away}${o.distanceUncertain ? ' (distance uncertain)' : ''}`;
+  // (its kind from its colour and the size its spectrum gives: "Red supergiant", "Orange giant", "Red dwarf", "White star", 1 Dec 2026)
+  if (o instanceof CatalogStar) return `${capital(starKind(o.teff, o.spect))} · ${away}${o.distanceUncertain ? ' (distance uncertain)' : ''}`;
   // (real or made up, said first: the owner could not tell a real planet of another star from the app's own)
   // (how far the planet itself is: at it, over its clouds, its star's distance read as the planet's, 28 Nov 2026)
   if (o instanceof ExoPlanet) return `${o.system.real ? 'Real planet' : 'Made-up planet'} of ${o.system.host.name} · ${away}`;
@@ -143,9 +141,6 @@ export function plainFacts(app: App, o: SpaceObject): [string, string][] {
 }
 
 /** A star's colour, from its temperature (as the eye sees a star of it). */
-function starColour(teff: number): string {
-  return teff >= 10_000 ? 'Blue-white' : teff >= 7_500 ? 'White' : teff >= 6_000 ? 'Yellow-white' : teff >= 5_200 ? 'Yellow' : teff >= 3_700 ? 'Orange' : 'Red';
-}
 
 /**
  * A star's light against the Sun's: "23 times as bright", "80% as bright", "1,800 times fainter".

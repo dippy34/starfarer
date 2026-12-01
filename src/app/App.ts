@@ -92,7 +92,8 @@ import { count, LoadProgress } from './Loading';
 import { Input } from './Input';
 import { canvasRatio, leanDevice, touchFirst } from '../core/device';
 import { MOVING_FPS, PHONE_FPS, QUALITY } from '../render/Quality';
-import { describe, distanceText, distanceTo, HOLES, moonWords, objectsOf, pictureOf, starTint, type Category, type Destination, type Picture } from './destinations';
+import { bodyKind, describe, distanceText, distanceTo, HOLES, objectsOf, pictureOf, starTint, type Category, type Destination, type Picture } from './destinations';
+import { starKind } from '../core/plain';
 import { Systems, wellStudied } from './Systems';
 import { VRSupport } from './VR';
 import { FreeFly } from './FreeFly';
@@ -142,6 +143,12 @@ const DATA = `${import.meta.env.BASE_URL}data`;
 const NEAR_STAR_RADIUS = 0.02;
 /** black-hole companions closer than this (pc) are drawn by the near-star layer */
 const COMPANION_RADIUS = 2;
+/**
+ * how far down a search list being hard to see puts a match (in its score: an exact name 0, a name begun 1, a name
+ * containing what was typed 2): a small moon or asteroid this much, a star by how bright it looks from the Solar
+ * System, none for magnitude −1.5 (Sirius) to this much at 6.5 (the faintest the eye sees) and beyond
+ */
+const SEARCH_FAINT = 0.3;
 /** black holes are labelled within this distance (pc) */
 const BH_LABEL_PC = 400;
 /** how far a generated planet's rings reach, in its radii (for what counts as "in view") */
@@ -1440,24 +1447,25 @@ export class App {
   tourItems(): { label: string; detail: string; id: string }[] {
     const lm = (n: string) => this.landmarks.findIndex((l) => l.name === n);
     const idx = (arr: { name: string }[], n: string) => arr.findIndex((o) => o.name === n);
+    // (each line short enough to fit a phone's list whole, 1 Dec 2026: seven were cut off, "the top of the world (real elevati…")
     const items: { label: string; detail: string; id: string }[] = [
       { label: "Inside Saturn's rings", detail: 'float among the ice of the B ring', id: 'place:rings' },
-      { label: 'Mount Everest', detail: 'Earth · the top of the world (real elevation data)', id: `lm:${lm('Mount Everest')}` },
+      { label: 'Mount Everest', detail: 'Earth · the top of the world', id: `lm:${lm('Mount Everest')}` },
       { label: 'Grand Canyon', detail: 'Earth · fly down into the canyon', id: `lm:${lm('Grand Canyon')}` },
-      { label: 'Olympus Mons', detail: 'Mars · the tallest volcano known (real elevation data)', id: `lm:${lm('Olympus Mons')}` },
+      { label: 'Olympus Mons', detail: 'Mars · the tallest volcano known', id: `lm:${lm('Olympus Mons')}` },
       { label: 'Valles Marineris', detail: 'Mars · a canyon 4,000 km long', id: `lm:${lm('Valles Marineris')}` },
       { label: 'Apollo 11 landing site', detail: 'the Moon · where people first landed', id: `lm:${lm('Apollo 11 landing site')}` },
-      { label: 'Walk on the Moon at Apollo 17', detail: this.input.touch ? 'land in the Taurus-Littrow valley and walk (the stick walks, Fly takes off)' : 'land in the Taurus-Littrow valley and walk (B: walk / fly)', id: 'tour:walk17' },
+      { label: 'Walk on the Moon at Apollo 17', detail: this.input.touch ? 'the Moon · land and walk around' : 'the Moon · land and walk (B: walk / fly)', id: 'tour:walk17' },
       { label: 'Shackleton crater', detail: 'the Moon\'s south pole · long shadows', id: `lm:${lm('Shackleton (lunar south pole)')}` },
-      { label: 'A moon\'s shadow on Jupiter', detail: 'jumps to the next shadow transit', id: 'tour:shadow' },
-      { label: 'Total lunar eclipse', detail: '3 March 2026 · the Moon in Earth\'s shadow', id: 'tour:eclipse' },
-      { label: 'The brightest comet now', detail: 'coma, tails and its nucleus up close', id: 'tour:comet' },
+      { label: 'A moon\'s shadow on Jupiter', detail: 'jumps to the next time it happens', id: 'tour:shadow' },
+      { label: 'Total lunar eclipse', detail: 'the Moon turns red · 3 March 2026', id: 'tour:eclipse' },
+      { label: 'The brightest comet now', detail: 'its glowing head and tails up close', id: 'tour:comet' },
       { label: 'Proxima Cen b', detail: 'nearest exoplanet · land on it', id: 'tour:proxima' },
-      { label: 'Sagittarius A*', detail: 'the black hole at the heart of the Milky Way', id: `bh:${idx(this.blackHoles.map((h) => ({ name: h.name })), 'Sagittarius A*')}` },
-      { label: 'M87*', detail: 'the first black hole ever pictured (2019)', id: `bh:${idx(this.blackHoles.map((h) => ({ name: h.name })), 'M87*')}` },
-      { label: 'Cygnus X-1', detail: 'a black hole pulling gas off its giant companion', id: `bh:${idx(this.blackHoles.map((h) => ({ name: h.name })), 'Cygnus X-1')}` },
+      { label: 'Sagittarius A*', detail: 'the black hole at our galaxy\'s heart', id: `bh:${idx(this.blackHoles.map((h) => ({ name: h.name })), 'Sagittarius A*')}` },
+      { label: 'M87*', detail: 'the first black hole ever pictured', id: `bh:${idx(this.blackHoles.map((h) => ({ name: h.name })), 'M87*')}` },
+      { label: 'Cygnus X-1', detail: 'pulling gas off its giant star', id: `bh:${idx(this.blackHoles.map((h) => ({ name: h.name })), 'Cygnus X-1')}` },
       { label: 'Gaia BH1', detail: 'the nearest known black hole', id: `bh:${idx(this.blackHoles.map((h) => ({ name: h.name })), 'Gaia BH1')}` },
-      { label: 'Orion Nebula', detail: 'a star-forming cloud, 1,300 light years', id: `dso:${idx(this.deepSky.objects, 'Orion Nebula')}` },
+      { label: 'Orion Nebula', detail: 'where stars are born · 1,300 light years', id: `dso:${idx(this.deepSky.objects, 'Orion Nebula')}` },
       { label: 'Andromeda Galaxy', detail: '2.5 million light years', id: `gx:${this.galaxies.galaxies.findIndex((g) => g.name.startsWith('Andromeda'))}` },
       { label: 'The Milky Way from outside', detail: 'our galaxy, 100,000 light years across', id: 'mw:0' },
     ];
@@ -3120,9 +3128,13 @@ export class App {
       if (l.includes(n)) return 2 + l.length / 100;
       return -1;
     };
+    // (the famous first, 1 Dec 2026: "Si" listed the asteroid Siwa, the faint star Sika and Jupiter's small moon Sinope before
+    // Sirius. A planet comes first; a small moon or asteroid, under 200 km across, after the stars people see; a star by how bright
+    // it looks from here, the brightest first: SEARCH_FAINT at most, for one too faint to see)
     for (const b of this.system.drawn) {
       const s = this.system.isGone(b) || !b.valid ? -1 : score(b.name);
-      if (s >= 0) out.push({ label: b.name, detail: b.kind === 'moon' ? moonWords(b) : b.kind, id: `body:${b.id}`, score: s - (b.kind === 'planet' ? 0.5 : 0) });
+      const small = (b.kind === 'moon' || b.kind === 'asteroid' || b.kind === 'tno') && b.radius < 100e3;
+      if (s >= 0) out.push({ label: b.name, detail: bodyKind(b), id: `body:${b.id}`, score: s + (b.kind === 'planet' ? -0.5 : small ? SEARCH_FAINT : 0) });
     }
     this.small.cometObjects.forEach((c, i) => {
       const s = this.solar.away.has(c) ? -1 : score(c.name);
@@ -3146,15 +3158,21 @@ export class App {
       for (const st of this.named.list) for (const nm of st.names) if (!this.namedKeys.has(nm)) this.namedKeys.set(nm, normKey(nm));
     }
     for (const st of this.named.list) {
-      let best = -1;
+      let best = -1, by = '';
       for (const nm of st.names) {
         const s = score(nm), ns = this.namedKeys ? scoreKey(this.namedKeys.get(nm)!, keys) : normScore(nm, keys);
         // (the Greek-letter designations a person types spelled out: "eta carinae" finds "η Car")
         const sc = s >= 0 && ns >= 0 ? Math.min(s, ns) : s >= 0 ? s : ns;
-        if (sc >= 0 && (best < 0 || sc < best)) best = sc;
+        if (sc >= 0 && (best < 0 || sc < best)) { best = sc; by = nm; }
       }
-      const planets = best >= 0 ? this.systems.knownPlanets(st.index) : 0;
-      if (best >= 0) out.push({ label: st.names[0], detail: planets ? `star with ${planets} known planet${planets > 1 ? 's' : ''} · ${st.names.slice(1, 3).join(', ')}` : `star · ${st.names.slice(1, 3).join(', ')}`, id: `star:${st.index}`, score: best + (st.proper ? 0 : 0.3) });
+      if (best < 0) continue;
+      // (in words, 1 Dec 2026: "red supergiant · 548 light years", not "star · α Ori, 58 Ori"; the name it was found by, when
+      // that is not the one shown, at the end: "Rigil Kentaurus — yellow star · 4.37 light years · α Cen A")
+      const planets = this.systems.knownPlanets(st.index), d = st.pos.length();
+      const kind = `${starKind(st.teff, st.spect)}${planets ? ` with ${planets} known planet${planets > 1 ? 's' : ''}` : ''}`;
+      const seen = d > 0 ? st.absMag + 5 * Math.log10(d / 10) : -2;
+      const faint = SEARCH_FAINT * Math.min(1, Math.max(0, (seen + 1.5) / 8));
+      out.push({ label: st.names[0], detail: `${kind} · ${distanceText(d * PC)}${by && by !== st.names[0] ? ` · ${by}` : ''}`, id: `star:${st.index}`, score: best + (st.proper ? 0 : 0.3) + faint });
     }
     out.push(...this.systems.search(q, score));
     // a generated planet, "Gl 9848 b": the star's own system, generated (a confirmed planet is found above;
@@ -3170,11 +3188,11 @@ export class App {
     }
     this.deepSky.objects.forEach((o, i) => {
       const sc = Math.min(...[o.name, o.data.simbad, o.data.simbad.replace(/\s+/g, ''), o.kind].map(score).filter((x) => x >= 0));
-      if (Number.isFinite(sc)) out.push({ label: o.name, detail: `${o.data.kind === 'open' || o.data.kind === 'globular' ? `${o.data.kind} cluster` : 'nebula'} · ${Math.round(o.data.distPc * 3.2616).toLocaleString()} ly`, id: `dso:${i}`, score: sc + 0.02 });
+      if (Number.isFinite(sc)) out.push({ label: o.name, detail: `${o.data.kind === 'open' || o.data.kind === 'globular' ? `${o.data.kind} cluster` : 'nebula'} · ${distanceText(o.data.distPc * PC)}`, id: `dso:${i}`, score: sc + 0.02 });
     });
     this.galaxies.galaxies.forEach((g, i) => {
       const sc = Math.min(...[g.name, g.data.simbad, g.data.simbad.replace(/\s+/g, ''), 'galaxy'].map(score).filter((x) => x >= 0));
-      if (Number.isFinite(sc)) out.push({ label: g.name, detail: `galaxy · ${((g.data.distPc * 3.2616) / 1e6).toFixed(g.data.distPc < 3e5 ? 2 : 1)} million ly`, id: `gx:${i}`, score: sc + (g.name === 'Milky Way' ? 0 : 0.05) });
+      if (Number.isFinite(sc)) out.push({ label: g.name, detail: `galaxy · ${distanceText(g.data.distPc * PC)}`, id: `gx:${i}`, score: sc + (g.name === 'Milky Way' ? 0 : 0.05) });
     });
     {
       const s = Math.min(...["Saturn's rings", 'Saturn rings', 'rings', 'B ring'].map(score).filter((x) => x >= 0));

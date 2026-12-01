@@ -669,6 +669,10 @@ body { position: fixed; inset: 0; -webkit-tap-highlight-color: transparent; }
 .switch i::after { content: ''; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; transition: transform 0.18s; }
 .switch[aria-checked='true'] i { background: var(--accent); }
 .switch[aria-checked='true'] i::after { transform: translateX(20px); }
+/* How to move: folded under its row (its chevron turns down when open) */
+.help-row > .icon:last-child { transition: transform 0.15s; }
+.help-row[aria-expanded='true'] > .icon:last-child { transform: rotate(90deg); }
+.help-fold { padding: 0 0 8px; }
 .help { width: 100%; margin: 0 0 6px; border-collapse: collapse; font-size: 14px; }
 .help th { padding: 6px 14px 6px 8px; text-align: left; font-weight: 600; white-space: nowrap; vertical-align: top; }
 .help td { padding: 6px 8px 6px 0; color: var(--dim); }

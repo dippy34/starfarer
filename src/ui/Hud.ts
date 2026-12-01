@@ -249,8 +249,8 @@ const TOUCH_HELP: [string, string][] = [
   ['Twist', 'Roll the view'],
   ['Tap', 'Select what you tapped (its name works too)'],
   ['Double-tap', 'Fly there; on the world you are at, come closer'],
-  ['Fly freely', 'More turns it on: the stick under the left thumb moves you (all the way: ten times faster), Up and Down, drag to look; Done puts it away'],
-  ['In the ship', 'Drag to turn it (a twist rolls it, a pinch zooms) · the lever is the thrust · Engine chooses its power · Stop brakes to rest · Chase / Cockpit switches the view · Pilot controls in More brings back steering and side thrust · tap the instruments for all of them'],
+  ['Fly freely', 'The camera chip at the top turns it on: the stick moves you, Up and Down too; drag to look'],
+  ['In the ship', 'Drag to turn it · the lever is the thrust · Stop brakes · tap the instruments for the rest'],
 ];
 
 const KEY_HELP: [string, string][] = [
@@ -382,11 +382,11 @@ const TEMPLATE = `
           <p class="power-ahead"></p>
         </div>
         <div class="power-panel" data-panel="add" hidden>
-          <button class="row" type="button" data-act="add-moon">${ICON.moon}<span class="row-text"><b>A moon</b><small>A small world going round it, where you are looking</small></span></button>
-          <button class="row" type="button" data-act="add-planet" hidden>${ICON.rocky}<span class="row-text"><b>A planet</b><small>Rocky, icy or gas: you give it any mass, from a speck to a giant</small></span></button>
-          <button class="row" type="button" data-act="add-star" hidden>${ICON.sun}<span class="row-text"><b>A star</b><small>It shines by itself: 0.08 to 150 Suns</small></span></button>
-          <button class="row" type="button" data-act="add-hole" hidden>${ICON.hole}<span class="row-text"><b>A black hole</b><small>Heavier than the Sun, and no light: 1 Sun to 10 billion</small></span></button>
-          <p class="power-hint">It starts where you are looking, with time waiting: tap or drag it where you want it, give it the mass you want, then Done. After that it is moved, made heavier and removed like any other.</p>
+          <button class="row" type="button" data-act="add-moon">${ICON.moon}<span class="row-text"><b>A moon</b><small>A small world going round it</small></span></button>
+          <button class="row" type="button" data-act="add-planet" hidden>${ICON.rocky}<span class="row-text"><b>A planet</b><small>Rocky, icy or gas, any mass</small></span></button>
+          <button class="row" type="button" data-act="add-star" hidden>${ICON.sun}<span class="row-text"><b>A star</b><small>It shines: 0.08 to 150 Suns</small></span></button>
+          <button class="row" type="button" data-act="add-hole" hidden>${ICON.hole}<span class="row-text"><b>A black hole</b><small>No light: 1 to 10 billion Suns</small></span></button>
+          <p class="power-hint">It appears where you are looking: tap where it goes, then Done.</p>
         </div>
         <div class="card-actions">
           <span class="thumb"></span>
@@ -449,35 +449,36 @@ const TEMPLATE = `
         <div class="sheet-head"><h2>${PRODUCT_NAME}</h2><button class="icon-btn" type="button" data-close aria-label="Close">${ICON.close}</button></div>
         <div class="list">
           <button class="row ship-row" type="button" data-act="ship-go">${ICON.ship}<span class="row-text"><b>Fly my ship</b><small>Board it, and fly to what you chose</small></span></button>
-          <button class="row" type="button" data-help>${ICON.help}<span class="row-text"><b>How to move</b><small class="touch-only">Every touch, in the ship too</small><small class="mouse-only">Every key and click</small></span>${ICON.chevron}</button>
+          <button class="row help-row" type="button" data-help aria-expanded="false">${ICON.help}<span class="row-text"><b>How to move</b><small class="touch-only">Every touch, in the ship too</small><small class="mouse-only">Every key and click</small></span>${ICON.chevron}</button>
+          <div class="help-fold" hidden>
+            <table class="help touch-only">${TOUCH_HELP.map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join('')}</table>
+            <table class="help mouse-only">${KEY_HELP.map(([k, v]) => `<tr><th>${k ? `<kbd>${escapeHtml(k)}</kbd>` : ''}</th><td>${v}</td></tr>`).join('')}</table>
+          </div>
           <button class="row" type="button" data-act="share">${ICON.share}<span class="row-text"><b>Share this view</b><small class="touch-only">A link that opens it as it is now</small><small class="mouse-only">Copies a link that opens it as it is now</small></span></button>
           <details class="missions"><summary>${ICON.flag}<span class="row-text"><b>Missions</b><small></small></span>${ICON.chevron}</summary><ul></ul></details>
-          <button class="row" type="button" data-act="empty">${ICON.add}<span class="row-text"><b>Empty universe</b><small>Everything taken away: make your own from nothing</small></span></button>
+          <button class="row" type="button" data-act="empty">${ICON.add}<span class="row-text"><b>Empty universe</b><small>Start from nothing</small></span></button>
           <button class="row" type="button" data-act="menu">${ICON.menu}<span class="row-text"><b>Start menu</b><small>Back to the title screen</small></span>${ICON.chevron}</button>
           <h3>Show</h3>
           <button class="switch" type="button" role="switch" data-act="labels" aria-checked="true"><span><b>Names</b></span><i></i></button>
           <button class="switch" type="button" role="switch" data-act="orbits" aria-checked="true"><span><b>Orbits</b></span><i></i></button>
-          <button class="switch" type="button" role="switch" data-act="minor" aria-checked="false"><span><b>Orbits of asteroids and comets</b></span><i></i></button>
-          <button class="switch" type="button" role="switch" data-act="real-size" aria-checked="false"><span><b>Real size</b><small>Far planets and moons as small as they really look. Off, they are drawn bigger, in their real places, so you can see them</small></span><i></i></button>
-          <button class="switch" type="button" role="switch" data-act="show-me" aria-checked="false"><span><b>Show me what happens</b><small>After you change a world, the watch starts by itself: time speeds up and the view frames what follows, until you stop it</small></span><i></i></button>
+          <button class="switch" type="button" role="switch" data-act="minor" aria-checked="false"><span><b>Asteroid and comet orbits</b></span><i></i></button>
+          <button class="switch" type="button" role="switch" data-act="real-size" aria-checked="false"><span><b>Real size</b><small>Far worlds as small as they really look</small></span><i></i></button>
+          <button class="switch" type="button" role="switch" data-act="show-me" aria-checked="false"><span><b>Show me what happens</b><small>After a change, time speeds up to show it</small></span><i></i></button>
           <h3>Travel</h3>
-          <button class="switch" type="button" role="switch" data-act="ship" aria-checked="false"><span><b>Spaceship</b><small>Physics all the way up: as fast as you like, never faster than light. Go there flies it</small></span><i></i></button>
-          <button class="switch" type="button" role="switch" data-act="pilot-controls" aria-checked="false"><span><b>Pilot controls</b><small>Show every steering, side-thrust and drive setting; off keeps one Engine chip and Hold steering</small></span><i></i></button>
+          <button class="switch" type="button" role="switch" data-act="ship" aria-checked="false"><span><b>Spaceship</b><small>Go there flies your ship</small></span><i></i></button>
+          <button class="switch" type="button" role="switch" data-act="pilot-controls" aria-checked="false"><span><b>Pilot controls</b><small>Every steering and thrust control in the ship</small></span><i></i></button>
           <h3>Camera</h3>
           <button class="row" type="button" data-act="photo">${ICON.photo}<span class="row-text"><b>Photo mode</b><small class="touch-only">Hides everything; tap to bring it back</small><small class="mouse-only">Hides everything; U brings it back</small></span></button>
           <button class="row" type="button" data-act="screenshot">${ICON.camera}<span class="row-text"><b>Save a picture</b><small>The view as a PNG</small></span></button>
           <button class="row" type="button" data-fullscreen hidden>${ICON.fullscreen}<span class="row-text"><b>Full screen</b><small>Without the browser around it</small></span></button>
           <h3>Saved scenes</h3>
-          <button class="row" type="button" data-act="save">${ICON.save}<span class="row-text"><b>Save this scene</b><small>Kept on this device, to open again from here</small></span></button>
+          <button class="row" type="button" data-act="save">${ICON.save}<span class="row-text"><b>Save this scene</b><small>Keep it on this device</small></span></button>
           <div class="save-form" hidden>
             <label class="name-row"><span>Name</span><input class="name-field save-name" type="text" maxlength="60" autocomplete="off" autocapitalize="sentences" spellcheck="false" enterkeyhint="done"/></label>
             <div class="save-acts"><button class="btn" type="button" data-save-cancel>Cancel</button><button class="btn primary" type="button" data-save-name>Save</button></div>
           </div>
           <div class="saves" aria-label="Saved scenes"></div>
-          <h3 class="help-title">How to move</h3>
-          <table class="help touch-only">${TOUCH_HELP.map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join('')}</table>
-          <table class="help mouse-only">${KEY_HELP.map(([k, v]) => `<tr><th>${k ? `<kbd>${escapeHtml(k)}</kbd>` : ''}</th><td>${v}</td></tr>`).join('')}</table>
-          <p class="status"></p>
+          <p class="status" hidden></p>
         </div>
       </section>
     </div>
@@ -537,7 +538,7 @@ export class Hud {
   private hueSliding = false;
   /** what the slingshot's arrow was last drawn as */
   private aimKey = '';
-  private logKey = '';
+  private logKey: string | null = null;
   private leftOutKey = '';
   private thumbs: ThumbSheet | null = null;
   private toastTimer = 0;
@@ -602,6 +603,8 @@ export class Hud {
     this.toastEl = this.$('.hud-toast');
     this.fabs = this.$('.hud-fabs');
     this.coach = this.$('.hud-coach');
+    // (the frame rate and the stars loaded, at the foot of More: for developers, with ?stats in the address; players are not shown it, 1 Dec 2026)
+    if (new URLSearchParams(location.search).has('stats')) this.$('.status').hidden = false;
     // Use offline: its own panel, mounted here and nowhere else in the Hud's logic.
     new OfflinePanel(this.$('.more .list'));
     // a phone or a tablet: touch wording from the start (a finger on the view says so too, see update)
@@ -1248,7 +1251,9 @@ export class Hud {
     setText(this.$('.live-what b'), 'Live');
     setText(this.$('.live-what small'), live.mark);
     this.$('.live-what small').hidden = !live.mark;
-    const what2 = live.where ? `${live.where} and its planets move under their own gravity: each pulls on every other, and none is on its catalogued orbit any more. Everything else stays real.` : 'everything here moves under its own gravity: each world pulls on every other, and nothing is on its catalogued path any more.';
+    // (shorter, 1 Dec 2026: "make it simple"; it was "everything here moves under its own gravity: each world pulls on every other, and
+    // nothing is on its catalogued path any more")
+    const what2 = live.where ? `${live.where} and its planets pull on each other: none follows its recorded orbit any more. Everything else stays real.` : 'every world here pulls on every other: none follows its recorded path any more.';
     setText(this.$('.live-about'), `Since ${live.since} ${what2}${live.rails ? ` Carried on rails while time runs this fast: ${live.rails}.` : ''}`);
     const key = live.log.map((e) => `${e.day}\n${e.text}`).join('\n');
     if (key !== this.logKey) {
@@ -1584,7 +1589,13 @@ export class Hud {
     else if ('noticeClose' in d) this.clearNotice();
     else if ('impactClose' in d) this.impact(null);
     else if ('impactMore' in d) this.$('.hud-impact').classList.remove('brief');
-    else if ('help' in d) this.$('.more .help-title').scrollIntoView({ block: 'start', behavior: 'smooth' });
+    else if ('help' in d) {
+      // (How to move folds open under its row, and shut again: the help no longer waits at the bottom of More, 1 Dec 2026)
+      const fold = this.$('.more .help-fold'), open = fold.hidden;
+      fold.hidden = !open;
+      b.setAttribute('aria-expanded', String(open));
+      if (open) b.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    }
     else if ('massReal' in d) { this.slider.value = '0'; this.host.massHeld(true); this.host.setMass(0); this.host.massHeld(false); }
     else if ('sizeReal' in d) { this.sizeSlider.value = '0'; this.host.sizeHeld(true); this.host.setSize(0); this.host.sizeHeld(false); }
     else if ('live' in d) { if (this.state?.live) { if (this.sheet === 'live') this.closeSheet(); else this.openSheet('live'); } }

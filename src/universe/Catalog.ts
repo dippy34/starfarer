@@ -1,5 +1,6 @@
 import { Vector3 } from 'three';
 import { raDecToVector } from '../core/frames';
+import { distanceWords, starKind } from '../core/plain';
 import { formatDistance, PC, SUN_RADIUS } from '../core/units';
 import { BlackHole } from './BlackHoles';
 import type { SpaceObject } from './Body';
@@ -139,21 +140,41 @@ export class Catalog {
     return this.resolve(`cat:${h.code}:${h.row}`);
   }
 
-  /** One-line description for lists. */
+  /**
+   * One-line description for lists, in plain words (1 Dec 2026, "make it simple"): distances in light years, never
+   * parsecs; a star's kind from its colour and the size its spectrum gives, not its spectral code ("orange giant",
+   * not "K4 III"); what a pulsar, an X-ray binary or a nebula is, in a few words. The card's science keeps the codes.
+   */
   detail(code: CatCode, r: CatalogRecord): string {
     const d = num(r.distPc) ?? 0;
-    const dist = `${formatDistance(d * PC)}${FLAG_NOTE[r.distFlag] ?? ''}`;
+    const dist = d > 0 ? `${distanceWords(d * PC)}${FLAG_NOTE[r.distFlag] ?? ''}` : '';
+    const at = (what: string) => (dist ? `${what} · ${dist}` : what);
     switch (code) {
-      case 's': return `star${r.spect ? ` ${r.spect}` : ''} · ${dist}`;
-      case 'w': return `white dwarf · ${dist}`;
-      case 'd': return `brown dwarf${r.spt ? ` ${r.spt}` : ''} · ${dist}`;
-      case 'p': return `pulsar · ${num(r.periodS) !== null ? `${fmt(num(r.periodS)!)} s period · ` : ''}${dist}`;
-      case 't': return `star with ${r.planets.split(';').length} TESS planet candidate${r.planets.includes(';') ? 's' : ''} · ${dist}`;
-      case 'x': return `${r.class} X-ray binary${r.blackHole === '2' ? ' with a black hole' : r.blackHole === '1' ? ' (black hole candidate)' : ''} · ${dist}`;
-      case 'q': return `quasar, black hole ${fmt(10 ** (num(r.logMassSun) ?? 8) / 1e6, 2)} million Suns · z = ${r.z}`;
-      case 'g': return `galaxy${r.morph ? ` (${r.morph})` : ''} · ${dist}`;
-      case 'c': return `${r.type === 'g' ? 'globular cluster' : r.type === 'm' ? 'moving group' : 'open cluster'}${r.members ? ` · ${r.members} member stars` : ''} · ${dist}`;
-      case 'n': return `${r.kind === 'planetary' ? 'planetary nebula' : r.kind === 'snr' ? 'supernova remnant' : 'H II region'} · ${dist}`;
+      case 's': {
+        // (its colour as its card works it out: from its B−V colour, else its spectral letter; none known, "star")
+        const ci = num(r.ci);
+        return at(starKind(ci !== null ? teffOfBV(ci) : r.spect ? teffOfType(r.spect) : 0, r.spect));
+      }
+      case 'w': return at('white dwarf');
+      case 'd': return at('brown dwarf');
+      case 'p': {
+        const p = num(r.periodS);
+        return at(`pulsar${p === null ? '' : p < 1 ? `, turns ${fmt(1 / p, 3)} times a second` : `, turns once every ${fmt(p, 3)} s`}`);
+      }
+      case 't': {
+        const n = r.planets.split(';').length;
+        return at(`star with ${n} possible planet${n > 1 ? 's' : ''}`);
+      }
+      case 'x': return at(r.blackHole === '2' ? 'a black hole feeding on a star' : r.blackHole === '1' ? 'maybe a black hole, feeding on a star' : 'a dead star feeding on its partner');
+      case 'q': {
+        // (no mass in the catalogue: none said; it had said 100 million Suns for every such quasar)
+        const m = num(r.logMassSun);
+        const mass = m === null ? '' : 10 ** m >= 1e9 ? `: a black hole of ${fmt(10 ** m / 1e9, 2)} billion Suns` : `: a black hole of ${fmt(10 ** m / 1e6, 2)} million Suns`;
+        return dist ? `quasar${mass} · ${dist}` : `quasar${mass}${r.z ? ` · redshift ${r.z}` : ''}`;
+      }
+      case 'g': return at('galaxy');
+      case 'c': return at(`${r.type === 'g' ? 'globular cluster' : r.type === 'm' ? 'moving group' : 'open cluster'}${r.members ? ` of ${r.members} stars` : ''}`);
+      case 'n': return at(r.kind === 'planetary' ? 'nebula round a dying star' : r.kind === 'snr' ? 'what is left of an exploded star' : 'glowing gas where stars are born');
     }
     return dist;
   }

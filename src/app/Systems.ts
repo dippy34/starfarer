@@ -1,6 +1,7 @@
 import { Vector3 } from 'three';
 import { AU, DAY, PC, SUN_ABS_MAG } from '../core/units';
 import { raDecToVector } from '../core/frames';
+import { distanceWords } from '../core/plain';
 import { normKey, queryKeys, scoreKey } from '../universe/CatalogSearch';
 import { ALBEDO, classify, eqTemp, ExoPlanet, generatePlanets, hashKey, type HostMass, lightMass, massFromRadius, PlanetarySystem, type PlanetSpec, REARTH, rng, starProps } from '../universe/Planets';
 import type { BlackHole } from '../universe/BlackHoles';
@@ -281,11 +282,11 @@ export class Systems {
     this.archive.forEach((s, i) => {
       s.planets.forEach((p, k) => {
         const sc = best(p.name, this.nkPlanets[i][k]);
-        if (sc >= 0) out.push({ label: p.name, detail: `real planet of ${s.host} · ${(s.distPc * 3.2616).toFixed(0)} ly`, id: `xp:${i}:${k}`, score: sc + 0.15 });
+        if (sc >= 0) out.push({ label: p.name, detail: `real planet of ${s.host} · ${distanceWords(s.distPc * PC)}`, id: `xp:${i}:${k}`, score: sc + 0.15 });
       });
       // (a host that is a named star of the catalogue is listed as that star, which says it has planets: App.searchItems)
       const sh = this.named.has(i) ? -1 : best(s.host, this.nkHost[i]);
-      if (sh >= 0) out.push({ label: s.host, detail: `star with ${s.planets.length} known planet${s.planets.length > 1 ? 's' : ''}`, id: `xh:${i}`, score: sh + 0.1 });
+      if (sh >= 0) out.push({ label: s.host, detail: `star with ${s.planets.length} known planet${s.planets.length > 1 ? 's' : ''} · ${distanceWords(s.distPc * PC)}`, id: `xh:${i}`, score: sh + 0.1 });
     });
     return out;
   }

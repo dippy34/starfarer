@@ -220,7 +220,7 @@ export class VRMenu {
       const jup = app.findByName('Jupiter'), moon = app.findByName('Moon');
       items = [
         app.findByName("Saturn's rings"),
-        jup ? new TourEvent('shadow', 'Moon shadow on Jupiter', jup, 'jumps to the next shadow transit') : null,
+        jup ? new TourEvent('shadow', 'Moon shadow on Jupiter', jup, 'jumps to the next time it happens') : null,
         moon ? new TourEvent('eclipse', 'Total lunar eclipse', moon, '3 March 2026, the Moon in Earth\'s shadow') : null,
         ...HIGHLIGHTS.map((n) => app.landmarks.find((l) => l.name === n) ?? null),
       ];

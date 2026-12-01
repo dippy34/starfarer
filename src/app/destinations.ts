@@ -1,5 +1,6 @@
 import { Vector3 } from 'three';
-import { formatDistance, LY } from '../core/units';
+import { LY } from '../core/units';
+import { distanceWords, starKind } from '../core/plain';
 import { BlackHole } from '../universe/BlackHoles';
 import { Body, type SpaceObject } from '../universe/Body';
 import { DeepSkyObject } from '../universe/DeepSky';
@@ -100,8 +101,9 @@ export function distanceTo(app: App, o: SpaceObject): number {
 /** One line about an object as seen from where the explorer is: what it is, how far. */
 export function describe(app: App, o: SpaceObject): string {
   const d = distanceTo(app, o);
-  // (in the units the place chip uses: near a star "5.066 million km" or "11.40 AU", not "0.00 light years")
-  if (o instanceof CatalogStar) return `star · ${distanceText(d)}${o.distanceUncertain ? ' (uncertain)' : ''}`;
+  // (in the units the place chip uses: near a star "5.07 million km" or "1.71 billion km", not "0.00 light years", nor AU:
+  // "make it simple", 1 Dec 2026; and the star's kind, as its card says it: "red supergiant")
+  if (o instanceof CatalogStar) return `${starKind(o.teff, o.spect)} · ${distanceText(d)}${o.distanceUncertain ? ' (uncertain)' : ''}`;
   if (o instanceof MilkyWay) return 'our galaxy, from outside';
   if (o instanceof Landmark) return `on ${o.def.body} · ${o.def.about}`;
   if (o instanceof RingSpot) return 'among the ice of the B ring';
@@ -109,21 +111,18 @@ export function describe(app: App, o: SpaceObject): string {
   if (o instanceof DeepSkyObject) return `${o.data.kind === 'open' || o.data.kind === 'globular' ? `${o.data.kind} cluster` : o.kind} · ${distanceText(d)}`;
   if (o instanceof Spacecraft) {
     const au = o.upos.sub(app.system.sun.upos, new Vector3()).length() / 1.495978707e11;
-    return o.isOrbiter ? `Earth orbit · ${formatDistance(d)}` : o.parentObject ? `near Earth · ${formatDistance(d)}` : `${au.toFixed(au > 10 ? 0 : 2)} AU from the Sun`;
+    return o.isOrbiter ? `Earth orbit · ${distanceText(d)}` : o.parentObject ? `near Earth · ${distanceText(d)}` : `${distanceText(au * 1.495978707e11)} from the Sun`;
   }
   if (o instanceof ExoPlanet) {
     const far = o.system.host.upos.sub(app.rig.upos, new Vector3()).length();
-    return `${o.info()[0][1].replace(/^Exoplanet: /, '').replace(/, found.*$/, '')} · ${far < 0.01 * LY ? formatDistance(d) : distanceText(far)}`;
+    return `${o.info()[0][1].replace(/^Exoplanet: /, '').replace(/, found.*$/, '')} · ${distanceText(far < 0.01 * LY ? d : far)}`;
   }
   if (o instanceof BlackHole) {
     const mass = o.massSun >= 1e9 ? `${(o.massSun / 1e9).toPrecision(2)} billion Suns` : o.massSun >= 1e6 ? `${(o.massSun / 1e6).toPrecision(3)} million Suns` : `${o.massSun.toFixed(1)} Suns`;
     return `${mass} · ${distanceText(d)}`;
   }
-  if (o instanceof Body) {
-    const kind = o.kind === 'moon' ? moonWords(o) : o.kind === 'dwarf' ? 'dwarf planet' : o.kind === 'tno' ? 'trans-Neptunian object' : o.kind;
-    return `${kind} · ${formatDistance(d)}`;
-  }
-  return `${o.kind} · ${formatDistance(d)}`;
+  if (o instanceof Body) return `${bodyKind(o)} · ${distanceText(d)}`;
+  return `${o.kind} · ${distanceText(d)}`;
 }
 
 /** Whose moon a moon is, in a line about it; or, where live physics has had it let go (src/app/LivePhysics.ts), what became of it. */
@@ -132,19 +131,22 @@ export function moonWords(b: Body): string {
   return !p ? 'moon, flying free' : p.kind === 'star' ? `moon, round ${the(p.name)} now` : `moon of ${p.name}`;
 }
 
-/** A distance in words anyone reads: metres and kilometres nearby, light years beyond the Solar System. */
+/**
+ * A distance in words anyone reads: metres and kilometres nearby, millions or billions of kilometres
+ * in a planetary system, light years beyond the Solar System; never AU or parsecs (src/core/plain.ts).
+ */
 export function distanceText(m: number): string {
-  return m < 0.01 * LY ? formatDistance(m) : lightYears(m);
+  return distanceWords(m);
 }
 
-/** a distance in light years, in words a list can show */
-function lightYears(m: number): string {
-  const ly = m / LY;
-  if (ly >= 1e9) return `${(ly / 1e9).toFixed(ly < 1e10 ? 1 : 0)} billion light years`;
-  if (ly >= 1e6) return `${(ly / 1e6).toFixed(ly < 1e7 ? 1 : 0)} million light years`;
-  if (ly >= 1e4) return `${Math.round(ly / 1000).toLocaleString('en-US')} thousand light years`;
-  if (ly >= 100) return `${Math.round(ly).toLocaleString('en-US')} light years`;
-  return `${ly.toFixed(ly < 10 ? 2 : 1)} light years`;
+/** What a world of the Solar System (or one made) is, in a list's words: "planet", "moon of Saturn", "icy world beyond Neptune". */
+export function bodyKind(b: Body): string {
+  const made = b.meta.made ? ', made by you' : '';
+  if ((b.meta.madeAs as { kind?: string } | undefined)?.kind === 'hole') return `black hole${made}`;
+  if (b.kind === 'moon') return `${moonWords(b)}${made}`;
+  if (b.kind === 'star') return `${b.name === 'Sun' ? 'our star' : 'star'}${made}`;
+  const kind: Record<string, string> = { dwarf: 'dwarf planet', tno: 'icy world beyond Neptune' };
+  return `${kind[b.kind] ?? b.kind}${made}`;
 }
 
 /** The sections of the Explore sheet, in order. */

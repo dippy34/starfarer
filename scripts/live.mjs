@@ -660,7 +660,7 @@ for (const kind of kinds) {
     await press(page, '#hud .live-left summary');
     const left = await page.evaluate(() => ({ open: document.querySelector('#hud .live-left').open, items: [...document.querySelectorAll('#hud .live-left li')].map((li) => li.textContent) }));
     check(on('a tap on the mark shows what has happened, a second what the simulation leaves out, in plain words'),
-      /^Since 1 October 2026 everything here moves under its own gravity/.test(sheet.about) && sheet.log.some((l) => /Metis hit Jupiter/.test(l) && /October 2026/.test(l)) && left.open && left.items.length >= 5 && left.items.some((t) => /tides/.test(t)) && left.items.some((t) => /rails/.test(t)),
+      /^Since 1 October 2026 every world here pulls on every other: none follows its recorded path any more\./.test(sheet.about) && sheet.log.some((l) => /Metis hit Jupiter/.test(l) && /October 2026/.test(l)) && left.open && left.items.length >= 5 && left.items.some((t) => /tides/.test(t)) && left.items.some((t) => /rails/.test(t)),
       `${sheet.log.length} events; ${left.items.length} things left out`);
     await page.screenshot({ path: path.join(outDir, `live-${kind}-log.png`) });
 
@@ -2392,8 +2392,9 @@ for (const kind of kinds) {
     await page.locator('#hud .card [data-act="add-hole"]').scrollIntoViewIfNeeded();
     await frames(page, 2);
     if (kind === 'phone') await page.screenshot({ path: path.join(outDir, `live-${kind}-hole-add.png`) });
-    check(on('Add at the Sun offers "A black hole": a row a thumb high, "Heavier than the Sun, and no light: 1 Sun to 10 billion"'),
-      !!row && row.h >= 44 && row.name === 'A black hole' && row.line === 'Heavier than the Sun, and no light: 1 Sun to 10 billion', JSON.stringify(row));
+    // (its line shortened, 1 Dec 2026: "make it simple"; it was "Heavier than the Sun, and no light: 1 Sun to 10 billion")
+    check(on('Add at the Sun offers "A black hole": a row a thumb high, "No light: 1 to 10 billion Suns"'),
+      !!row && row.h >= 44 && row.name === 'A black hole' && row.line === 'No light: 1 to 10 billion Suns', JSON.stringify(row));
     // (and Create, from the tab bar, opens the Sun's card at Add with it)
     {
       const c = await open(kind, 'target=Sun&dist=473&el=40');
