@@ -322,3 +322,40 @@ quarter of each for the stepping, on the machine above; a phone has not been mea
 With the Sun and its planets there, Mercury's 88 days set the step (3 days), and a quarter of one
 core is good for about a hundred years a second. Thousands would take the stepping off the main
 thread (the engine is written for a Web Worker; the app does not use one yet) or coarser steps.
+
+## Breaking apart (1 Dec 2026)
+
+The engine still merges two bodies that touch, unless it is given `NBody.breaker`: then, at the moment it would merge two with a
+mass and no horizon, it asks what they become (`Meeting`: both as they are, their speed as they touched, what the heavier goes
+round, where any other body is) and carries on with the answer (`Parting`: the bodies the two are now, the heavier's number for
+its remnant, the lighter's if it flies on, new numbers for new bodies). An answer that is not a state it can take (a number in
+use, a mass, size, place or motion that is not finite) is a merge. It is not kept in a snapshot: whoever makes a simulation gives
+it again (`LivePhysics.arm`).
+
+`src/sim/Collide.ts` is Leinhardt & Stewart (2012), ApJ 745:79, for planets (c* = 1.9, μ̄ = 0.36): Q_R, Q*_RD of equal masses
+and of a mass ratio, the oblique correction (the interacting share α), the universal law of the largest remnant to 1.8 Q'*_RD and
+the super-catastrophic law past it, the second largest of a power law of sizes (β = 2.85, N_slr = 2), merging below the mutual
+escape velocity, the grazing boundary b_crit = R/(R + r), and the reverse impact for what a projectile keeps in a hit and run.
+What the paper calls approximate is so here: the universal law to about 10 % near head on, more for oblique hits; the oblique
+correction to about a factor of two in energy; the grazing boundary abrupt; graze-and-merge left to the simulation (two that part
+slowly fall together again).
+
+`src/sim/Breakup.ts` turns that into bodies and clouds. The moment of touching is found on the pair's two-body orbit (`contact`).
+Assumed, not worked out from the hit: the pieces are thrown off the way the projectile went and upward, 1.6 times their radii
+and the remnant's apart, at 1.25 times their escape speed; in a hit and run the two part where their orbit leaves the sphere they
+touched on, at 0.8 of their speed; the disk is 0.3 b² of the projectile, at most a tenth of the remnant (set by the Moon-forming
+impact: Canup 2004's disks of 1.5 to 2.5 lunar masses); a splash throws up 5 % of the projectile and lets it fall back. Mass and
+momentum are kept, the stream counted at the centre of mass's velocity. The disk's mass stays with the remnant (its pull, seen
+from outside the disk, is there), and a moon gathers from it after 300 orbits at the Roche limit (three months round the Earth:
+"within several months", Wada, Kokubo & Makino 2006, of Ida et al. 1997 and Kokubo et al. 2000; "in a year or less at an average
+distance of ⟨a⟩≈1.3aR", Salmon & Canup 2012) of the mass M_s/M_disk = 1.9 j/√(G M a_R) − 1.1 − 1.9 × 0.05 (Kokubo, Makino & Ida
+2000, as Wada et al. 2006 give it, their eq. 6), a_R = 2.44 R (ρ/3300)^⅓ = 2.9 Earth radii round the Earth.
+
+Tides (`LivePhysics.tides`) tear a world over 300 km across that stays inside a heavier one's fluid Roche limit, 2.44 r (M/m)^⅓,
+for 1/√(Gρ); looked at once a frame, so this one is deterministic only to a frame. A moon gathering is not: the step is cut at
+its moment.
+
+Measured (tests/breakup.test.ts, tests/breaking.test.ts): Mars into the Earth at 13 km/s, b = 0.4: partial accretion, the Earth
+7 % heavier, two pieces of 1.1 × 10²¹ kg, 3 % of the two flies off; at 60 km/s head on, a disruption, a quarter left; at 20 km/s,
+b = 0.95, a hit and run, Mars keeps 97 %; Mars at 9.3 km/s and 45° merges and leaves a disk of 1.3 lunar masses, which gathers into
+a moon of 0.58 lunar masses 24,800 km out. Two Earths at 40 km/s head on: shattered, 4.4 % left.

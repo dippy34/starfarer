@@ -127,7 +127,7 @@ export const LEFT_OUT: readonly string[] = [
   'Every body pulls as if all its mass were at its centre. The giant planets\' bulging equators are counted, but nothing has tides, and nothing spins up or slows down.',
   'Gravity is Newton\'s. Einstein\'s corrections are left out (Mercury\'s orbit turns a little more slowly here than it really does), except close to a black hole.',
   'A world whose mass nobody has measured is pulled by everything and pulls on nothing.',
-  'Two bodies that touch become one at once, with their mass and their motion added up. Nothing breaks apart, melts or throws out debris.',
+  'Two bodies that touch become one at once, with their mass and their motion added up, unless what touches is a world that breaks (said below).',
   'When time runs fast, close families (a planet and its moons) are carried on rails: each moon keeps the oval it was on, nothing else pulls on it until something comes near, and moons whose paths cross pass each other untouched.',
 ];
 

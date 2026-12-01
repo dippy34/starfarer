@@ -1811,6 +1811,43 @@ the Earth, a world by the Moon, a moon by the hole: a link round trip); live exo
 sight, the camera not moved, e pulled off its orbit, Undo), create (at TRAPPIST-1 its own card; a black hole made there, in
 its system), made (on a phone, where the plan's place is out of sight, the world is where the eye looks, on a circle).
 
+## Breaking and hitting (1 Dec 2026)
+
+The owner: "Try adding some like big update ... something that you've been putting away from a long time, or something that you
+think you can't add because you don't have enough like resources on the phone. Like I really want you to challenge yourself."
+Chosen: God mode wave 2's breaking and hitting (the owner's plan after step 1, item 4 of Next).
+*What happens:* two worlds that meet break as the scaling laws of Leinhardt & Stewart 2012 (ApJ 745:79) say (`src/sim/Collide.ts`:
+merge below the mutual escape velocity, partial accretion, erosion, disruption, super-catastrophic, hit and run). The gravity engine
+asks `NBody.breaker` at the moment it would merge two bodies with a mass and no horizon (a star or a black hole still takes in what
+hits it: `LivePhysics.breaking`), and carries on with the answer (`src/sim/Breakup.ts`): the moment of touching found on their
+two-body orbit; the target's remnant keeps its number; the two next largest pieces (over 10¹⁸ kg, at most 12 at once:
+`PIECES_MOST`) are made worlds of molten rock, "Piece of Earth", not counted among the explorer's own (`isPiece`, `App.makings`);
+a grazing hit leaves both flying on, parting at 0.8 of their speed (an assumption); mass and momentum kept, but for the stream,
+which leaves. The clouds (`src/sim/Debris.ts`: splash, disk, stream, tidal) are records of a few numbers, the same pieces on every
+device, kept in checkpoints, saves and links (`SceneWorld` WORLD_FORMAT_PARTS = 4, with a byte of parts), and drawn by
+`src/render/DebrisLayer.ts`: one `Points` per cloud, every piece on its own Kepler orbit solved on the graphics chip (the mean
+anomalies rebased here when the fastest piece has gone a radian), sunlit (shadowed by the centre body) and glowing as molten rock
+cooling from 2,500 K would (the cloud radiating from what it covers), through the stars' point light (`psf.ts`), the most a piece
+gives its surface's light over 12 px. At most 12 clouds and 15,000 pieces (the oldest go); a splash goes once all of it has landed.
+*A moon from the disk:* an oblique hit leaves a disk of 0.3 b² of the projectile (at most a tenth of the remnant; set so that the
+Moon-forming impact leaves about one and a half Moons, as Canup 2004's runs did), its mass counted with the remnant's; 300 orbits at
+its Roche limit later (three months round the Earth) it gathers into a moon of the mass the fit to N-body simulations gives (Kokubo,
+Makino & Ida 2000, as Wada, Kokubo & Makino 2006 eq. 6 give it: M_s/M_disk = 1.9 j/√(G M a_R) − 1.1 − 1.9 × 0.05), at 1.3 Roche
+limits (Salmon & Canup 2012: a_R = 2.9 Earth radii): "Earth's new moon". The step is cut at that moment (`LivePhysics.follow`), so
+a replay gathers it the same.
+*Tides:* a world over 300 km across inside a heavier one's fluid Roche limit (2.44 r (M/m)^⅓) for its own time to fall (1/√(Gρ):
+half an hour for the Moon) is torn into a ring round it, its mass counted with that body's (`LivePhysics.tides`, once a frame:
+determinism to a frame, said in what is left out). Not torn: a pair already inside when the simulation began (exempt while it
+stays so), and Mars falling into the Earth at 14 km/s (it hits first). A black hole's meal is drawn torn too.
+*Words:* the impact card and the news say what the hit made of them (`Powers.outcomeWords`, `breakTold`): "Mars hit Earth at 15.1
+km/s. Earth took in most of Mars and is 5.5% heavier. 2 pieces broke off, a disk of debris goes round Earth and 4.5% of the two flew
+off as debris round the Sun." What is left out: `LivePhysics.BREAKING_LEFT_OUT` (both kinds of live physics).
+*Checks:* unit tests/collide, debris, breakup (the engine with a breaker), breaking (the Solar System: Mars into the Earth, Undo and
+a replay, a save opened elsewhere, a graze, the Moon torn, a disk that gathers into a moon); live.mjs `hit` pins the card's new
+words, the pieces and the clouds drawn, and Undo taking them away. Old checks changed on purpose: docs/notes/testing.md (1 Dec).
+*Next here:* draw the moon's gathering (the disk thinning into it); impacts on the ground seen from the surface; a ring left by
+tides gathering beyond the Roche limit; the debris's pull (it pulls nothing now); breakup round black holes and stars (they absorb).
+
 ## Next
 
 0. (29 Nov 2026; the owner's fix list is the order) Waiting on the owner: the "release" (the owner's
@@ -1833,7 +1870,7 @@ its system), made (on a phone, where the plan's place is out of sight, the world
    only the landmark patches have it), a real cloud layer for Earth; OpenNGC for more deep-sky objects, a sharper galaxy
    impostor from outside.
 3. Unity port planning (the data pipeline outputs are engine-agnostic JSON/JPEG).
-4. Gravity for real, the owner's plan after step 1 (above): things that break and hit, black holes
+4. Gravity for real, the owner's plan after step 1 (above): things that break and hit (done 1 Dec: "Breaking and hitting" above), black holes
    that pull and eat, stars that live and die, deep time, the rest of God mode, a story mode; and
    for step 1 itself the stepping in a Web Worker and the powers in the headset.
 
