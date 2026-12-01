@@ -1049,15 +1049,18 @@ export class LivePhysics {
     sim.read();
     const jd = liveDate(live);
     for (const hole of holes) {
-      for (let i = 0; i < sim.ids.length; i++) {
-        const h = sim.indexOf(hole.id), b = system.byId.get(sim.ids[i]);
-        if (h < 0 || !b || b === hole || isHole(b) || system.isGone(b) || !isWorld(b) || !(sim.gm[i] > 0)) continue;
+      // (the hole's place in the simulation, looked up once, and again after each meal: not once a body)
+      let h = sim.indexOf(hole.id);
+      for (let i = 0; i < sim.ids.length && h >= 0; i++) {
+        const b = system.byId.get(sim.ids[i]);
+        if (!b || b === hole || isHole(b) || system.isGone(b) || !isWorld(b) || !(sim.gm[i] > 0)) continue;
         const d = Math.hypot(sim.pos[3 * i] - sim.pos[3 * h], sim.pos[3 * i + 1] - sim.pos[3 * h + 1], sim.pos[3 * i + 2] - sim.pos[3 * h + 2]);
         if (d >= rocheLimit(sim.radius[i], sim.gm[i] / G, sim.gm[h] / G)) continue;
         this.swallowed(live, hole, b, jd);
         any = true;
         // (the bodies of the simulation are numbered afresh: look again from the start)
         i = -1;
+        h = sim.indexOf(hole.id);
       }
     }
     return any;
@@ -1268,16 +1271,24 @@ export class LivePhysics {
   private inside(live: Live): [Body, Body][] {
     const system = this.system, sim = live.sim, out: [Body, Body][] = [];
     sim.read();
-    for (let i = 0; i < sim.ids.length; i++) {
-      const b = system.byId.get(sim.ids[i]);
-      if (!b || !tearable(b) || system.isGone(b) || !(sim.gm[i] > 0)) continue;
-      for (let j = 0; j < sim.ids.length; j++) {
-        const h = system.byId.get(sim.ids[j]);
-        if (!h || h === b || isHole(h) || system.isGone(h) || !(sim.gm[j] > sim.gm[i])) continue;
+    // (what each body is, looked up once a frame, not once a pair: the lookups in the inner loop cost a frame some milliseconds
+    // on a slow machine, more than the stepping had left to it at a thousand years a second: the live suite, 1 Dec 2026)
+    const n = sim.ids.length, bodies: (Body | undefined)[] = new Array(n), pulls: boolean[] = new Array(n), torn: number[] = [];
+    for (let i = 0; i < n; i++) {
+      const b = system.byId.get(sim.ids[i]), here = !!b && !system.isGone(b);
+      bodies[i] = b;
+      pulls[i] = here && !isHole(b!);
+      if (here && tearable(b!) && sim.gm[i] > 0) torn.push(i);
+    }
+    const pos = sim.pos, gm = sim.gm;
+    for (const i of torn) {
+      const xi = pos[3 * i], yi = pos[3 * i + 1], zi = pos[3 * i + 2], gi = gm[i], k = ROCHE_FLUID * sim.radius[i], k3 = k * k * k;
+      for (let j = 0; j < n; j++) {
+        if (j === i || !pulls[j] || !(gm[j] > gi)) continue;
         // (within fluidRoche: d < 2.44 r (M/m)^⅓, as d³ m < (2.44 r)³ M, for every pair each frame)
-        const dx = sim.pos[3 * i] - sim.pos[3 * j], dy = sim.pos[3 * i + 1] - sim.pos[3 * j + 1], dz = sim.pos[3 * i + 2] - sim.pos[3 * j + 2];
-        const d2 = dx * dx + dy * dy + dz * dz, k = ROCHE_FLUID * sim.radius[i];
-        if (d2 * Math.sqrt(d2) * sim.gm[i] < k * k * k * sim.gm[j]) out.push([b, h]);
+        const dx = xi - pos[3 * j], dy = yi - pos[3 * j + 1], dz = zi - pos[3 * j + 2];
+        const d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 * Math.sqrt(d2) * gi < k3 * gm[j]) out.push([bodies[i]!, bodies[j]!]);
       }
     }
     return out;
