@@ -49,9 +49,15 @@ up, or one of the catalogue of objects, it keeps the view and says so.
 Not every star with planets takes live physics (26 Nov 2026, after the review of 02ce231): 5
 archive systems give no mass for their star and no measured orbit to weigh it by, and 291 of the
 4,743 give a mass that a planet's measured orbit (size and period, both measured) disagrees with by
-more than a fifth less or a quarter more (Kepler-186 at half; `hostMassOf` in `src/app/Systems.ts`,
-`disagree`). The archive gathers its numbers from different papers; live physics from such numbers
-would fling the planet off the orbit drawn. Their powers are off, with the reason in plain words.
+more than a fifth less or a quarter more (`hostMassOf` in `src/app/Systems.ts`). The archive
+gathers its numbers from different papers; live physics from such numbers would fling the planet
+off the orbit drawn. Since 1 Dec 2026 (the owner's fix list, #18) 251 of them are weighed by their
+planets' orbits instead (`reweighed`: Kepler's third law from the innermost, the others agreeing
+with it as closely, within three times the archive's mass), their Mass saying "(from its planets)"
+and "The archive says ..." under the slider; HIP 57274 (the archive 0.29 Suns, its orbits 0.7)
+keeps its three planets on the orbits drawn (tests/exolive.test.ts). The other 40 stay off, with
+the reason in plain words (`disagree`): their orbits disagree among themselves too (Kepler-186: b
+weighs its star at 0.36 Suns, c at 0.23), or weigh it beyond three times the archive's mass.
 Within that bound a planet's orbit, once live, can still settle a little off its drawn line (55 Cnc
 and HR 8799 at about 0.89). Two more for later: the archive's `pl_bmasse` is a minimum mass
 (M sin i) for planets found by radial velocity, and the pipeline does not carry the archive's

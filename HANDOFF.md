@@ -1876,6 +1876,13 @@ same bits elsewhere); everywhere.mjs expects Mass, Move, Add and Remove at Siriu
 each undone to the exact state (docs/notes/testing.md, 1 Dec). Still without powers: belt asteroids (75,565 numbered, no names in
 the data), black holes' Move and Add, galaxies and nebulae. *Next here:* links to changes round a star with no name (the tile must
 be fetched before the link is opened); a white dwarf's photometric mass from the catalogue of objects in place of 0.6.
+*And the systems whose numbers disagree (the fix list, #18):* of the 291 archive systems whose star's mass a planet's measured
+orbit disagrees with (beyond a fifth less or a quarter more), 251 are now weighed by their planets' orbits (`hostMassOf`,
+`reweighed`: Kepler's third law from the innermost measured orbit, the others agreeing with it as closely, the result within three
+times the archive's mass), so that their planets go round on the orbits drawn; their Mass says "(from its planets)" and "The archive
+says 0.29 Suns" under the slider (a line short enough for a phone: the light-weighed stars' too, "Not measured: from how bright it
+is"). HIP 57274 (archive 0.29 Suns, its orbits 0.7) keeps its three planets on their drawn orbits for a year (unit exolive). The
+40 left off: orbits that disagree among themselves (Kepler-186), or weigh the star beyond three times the archive's mass.
 
 ## Next
 
