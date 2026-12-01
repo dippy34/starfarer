@@ -5,6 +5,7 @@ import type { SimSystem } from '../sim/SystemSim';
 import { Body, type SpaceObject } from './Body';
 import type { ExoPlanet, LiveDraw, PlanetarySystem, StarMassSource } from './Planets';
 import { type BodyJson, describeBody, type Family, type GuestLight } from './SolarSystem';
+import type { BlackHole } from './BlackHoles';
 import type { CatalogStar } from './Stars';
 
 /**
@@ -38,7 +39,7 @@ export const SIM_HOST_ID = 800_000_000;
 
 /** A body of another star's system as live physics knows it: standing for what the app draws (`shows`). */
 export class SimBody extends Body {
-  constructor(id: number, name: string, kind: 'star' | 'planet', readonly shows: ExoPlanet | CatalogStar, readonly system: PlanetarySystem) {
+  constructor(id: number, name: string, kind: 'star' | 'planet', readonly shows: ExoPlanet | CatalogStar | BlackHole, readonly system: PlanetarySystem) {
     super(id, name, kind);
     (this as { key: string }).key = `sim:${shows.key}`;
   }
@@ -74,6 +75,8 @@ export class PlanetarySim implements SimSystem, LiveDraw {
   private readonly away = new Set<Body>();
   private readonly of = new Map<SpaceObject, SimBody>();
   private readonly known = new Map<Body, MassKnown>();
+  /** each catalogue body but the centre's rail: where it is from the centre (m) and how it moves (m/s) at a Julian date */
+  private readonly rails = new Map<SimBody, (jd: number, pos: Vector3, vel: Vector3) => void>();
 
   /** the bodies made here, oldest first (each also in `bodies`) */
   private readonly guests: GuestBody[] = [];
@@ -86,9 +89,11 @@ export class PlanetarySim implements SimSystem, LiveDraw {
     star.gm = star.systemGm = G * system.hostMass.kg;
     star.radius = host.radius;
     star.radii = [host.radius, host.radius, host.radius];
-    star.radiusEstimated = !host.measured && !host.shape;
-    star.teff = host.teff;
-    star.absMag = host.absMag;
+    // (a black hole at the centre gives no light of its own: its system is lit by its companion, if it has one)
+    const lit = 'teff' in host ? host : null;
+    star.radiusEstimated = lit ? !lit.measured && !lit.shape : false;
+    star.teff = lit?.teff ?? 0;
+    star.absMag = lit?.absMag ?? Infinity;
     this.join(star, null, starKnown(system.hostMass.from));
     system.planets.forEach((p, k) => {
       const s = p.spec, b = new SimBody(SIM_HOST_ID + 1 + k, s.name, 'planet', p, system);
@@ -99,6 +104,19 @@ export class PlanetarySim implements SimSystem, LiveDraw {
       b.radiusEstimated = !s.real || s.est.includes('radius') || s.method !== 'Transit';
       b.albedo = s.albedo;
       this.join(b, star, !s.real ? 'generated' : s.est.includes('mass') ? 'estimated' : s.est.includes('massMin') ? 'least' : 'measured');
+      this.rails.set(b, (jd, pos, vel) => system.state(s, jd, pos, vel));
+    });
+    // (a black hole's companion: a star on the orbit it is drawn on, its mass the data's)
+    system.companions.forEach((c, k) => {
+      const s = c.star, b = new SimBody(SIM_HOST_ID + 1 + system.planets.length + k, s.name, 'star', s, system);
+      b.gm = b.systemGm = G * c.massKg;
+      b.radius = s.radius;
+      b.radii = [s.radius, s.radius, s.radius];
+      b.radiusEstimated = !s.measured && !s.shape;
+      b.teff = s.teff;
+      b.absMag = s.absMag;
+      this.join(b, star, 'measured');
+      this.rails.set(b, (jd, pos, vel) => c.state(jd, pos, vel));
     });
   }
 
@@ -143,7 +161,7 @@ export class PlanetarySim implements SimSystem, LiveDraw {
     // (the catalogue's bodies: what was made here has no rail, and is where the simulation puts it)
     for (const b of this.bodies) {
       if (!(b instanceof SimBody)) continue;
-      if (b !== star) this.system.state((b.shows as ExoPlanet).spec, jd, b.pos, b.vel);
+      if (b !== star) this.rails.get(b)!(jd, b.pos, b.vel);
       if (this.away.has(b)) continue;
       gm += b.gm;
       mx += b.gm * b.vel.x; my += b.gm * b.vel.y; mz += b.gm * b.vel.z;
@@ -292,6 +310,8 @@ export class PlanetarySim implements SimSystem, LiveDraw {
     for (const b of this.bodies) {
       // (what was made here is drawn as the Solar System's are, where the simulation has it: LivePhysics.place)
       if (b === star || !(b instanceof SimBody)) continue;
+      // (a companion star: drawn where it is, its size its own)
+      if (b.shows.kind === 'star') { b.shows.upos.copy(this.origin).addVec(b.pos); continue; }
       const p = b.shows as ExoPlanet;
       p.rel.copy(b.pos).sub(star.pos);
       p.upos.copy(host.upos).addVec(p.rel);

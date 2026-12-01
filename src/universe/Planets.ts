@@ -3,6 +3,7 @@ import { solveKeplerElliptic } from '../astro/kepler';
 import { AU, DAY, J2000_JD, PC, SUN_ABS_MAG, SUN_RADIUS, SUN_TEFF } from '../core/units';
 import { UPos } from '../core/upos';
 import type { SpaceObject } from './Body';
+import type { BlackHole } from './BlackHoles';
 import type { CatalogStar } from './Stars';
 import { bolometricCorrection } from './StarRadii';
 
@@ -217,7 +218,8 @@ export class ExoPlanet implements SpaceObject {
 
   /** Hill-sphere radius (m), at least 20 planet radii: inside it the camera rides along with the planet */
   get hill(): number {
-    const M = starProps(this.system.host).mass * MSUN;
+    // (a planet is of a star's system: a black hole's has none)
+    const M = starProps(this.system.host as CatalogStar).mass * MSUN;
     return Math.max(this.spec.aM * Math.cbrt(this.spec.massKg / (3 * M)), this.radius * 20);
   }
 
@@ -258,6 +260,16 @@ export class ExoPlanet implements SpaceObject {
 export type StarMassSource = 'measured' | 'orbits' | 'reweighed' | 'generated' | 'light' | 'unknown' | 'disagree';
 
 /** A host star's mass (kg; 0 when unknown) and what it is known from. */
+/**
+ * A star that goes round the centre of a system on the orbit it is drawn on, simulated with it under live physics: a black hole's
+ * companion (src/universe/BlackHoles.ts). `state`: where it is from the centre (m) and how it moves (m/s) at a Julian date.
+ */
+export interface Companion {
+  readonly star: CatalogStar;
+  readonly massKg: number;
+  state(jd: number, pos: Vector3, vel: Vector3): void;
+}
+
 /** `archiveKg`: for a star weighed by its planets' orbits ('reweighed'), the archive's mass, which disagrees with them */
 export interface HostMass { readonly kg: number; readonly from: StarMassSource; readonly archiveKg?: number }
 
@@ -289,14 +301,19 @@ export class PlanetarySystem {
   /** set while live physics runs this system: its star and planets are where the simulation has them */
   live: LiveDraw | null = null;
 
-  constructor(readonly host: CatalogStar, specs: PlanetSpec[], readonly real: boolean, normal: Vector3, hostMass?: HostMass) {
+  /**
+   * `host`: a star, or a black hole (a system for god mode round it: src/app/Systems.ts holeSystem); `companions`: stars that go round
+   * it on fixed orbits as drawn (a black hole's companion), simulated with it under live physics.
+   */
+  constructor(readonly host: CatalogStar | BlackHole, specs: PlanetSpec[], readonly real: boolean, normal: Vector3, hostMass?: HostMass, readonly companions: readonly Companion[] = []) {
     this.n.copy(normal).normalize();
     const ref = Math.abs(this.n.z) < 0.9 ? new Vector3(0, 0, 1) : new Vector3(1, 0, 0);
     this.e1.crossVectors(this.n, ref).normalize();
     this.e2.crossVectors(this.n, this.e1);
     this.planets = specs.map((s, i) => new ExoPlanet(s, this, i));
     // (a generated system's periods were made with the generator's mass for its star: src/universe/Planets.ts generatePlanets)
-    this.hostMass = hostMass ?? (real ? { kg: 0, from: 'unknown' } : { kg: starProps(host).mass * MSUN, from: 'generated' });
+    // (a black hole's is always given: Systems.holeSystem)
+    this.hostMass = hostMass ?? (real ? { kg: 0, from: 'unknown' } : { kg: starProps(host as CatalogStar).mass * MSUN, from: 'generated' });
   }
 
   /** Planet position relative to the star (m) at Julian date `jd`. */

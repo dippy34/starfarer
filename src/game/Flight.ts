@@ -238,6 +238,8 @@ export class Flight {
       out.push(this.starSource(st));
     }
     for (const ps of app.activeSystems) {
+      // (a black hole's system for god mode has no planets: the hole itself is not a star's source here)
+      if (!(ps.host instanceof CatalogStar)) continue;
       const host = this.starSource(ps.host);
       if (!out.includes(host)) out.push(host);
       for (const p of ps.planets) {

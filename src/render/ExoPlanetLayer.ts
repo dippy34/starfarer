@@ -309,6 +309,8 @@ export class ExoPlanetLayer {
     for (const sys of systems) {
       sys.update(jd);
       const host = sys.host;
+      // (a black hole's system for god mode has no planets of its own to draw: its hole and companion are drawn as such)
+      if (!(host instanceof CatalogStar)) continue;
       host.upos.sub(cam, starRel);
       const sc = blackbodyRGB(host.teff);
       const sl = luminance(sc);

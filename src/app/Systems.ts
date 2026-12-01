@@ -3,6 +3,7 @@ import { AU, DAY, PC, SUN_ABS_MAG } from '../core/units';
 import { raDecToVector } from '../core/frames';
 import { normKey, queryKeys, scoreKey } from '../universe/CatalogSearch';
 import { ALBEDO, classify, eqTemp, ExoPlanet, generatePlanets, hashKey, type HostMass, lightMass, massFromRadius, PlanetarySystem, type PlanetSpec, REARTH, rng, starProps } from '../universe/Planets';
+import type { BlackHole } from '../universe/BlackHoles';
 import { absMagForRadius } from '../universe/StarRadii';
 import { CatalogStar, type NamedStars } from '../universe/Stars';
 
@@ -189,6 +190,23 @@ export class Systems {
     return empty;
   }
   private empties = new Map<string, PlanetarySystem>();
+
+  /**
+   * The system god mode works in at a black hole of the catalogue: the hole at its centre, of its measured mass, and its companion
+   * star, if it has one, going round it on the orbit it is drawn on (BlackHole.companionState), of the data's mass; no planets.
+   * Kept once made, as `sandbox`'s are (the owner's fix list, #9: god mode "still missing for black holes").
+   */
+  holeSystem(hole: BlackHole): PlanetarySystem {
+    let sys = this.holes.get(hole.key);
+    if (!sys) {
+      const c = hole.data.companion, star = hole.companion;
+      const companions = c && star ? [{ star, massKg: c.massSun * M_SUN, state: (jd: number, pos: Vector3, vel: Vector3) => { hole.companionState(jd, pos, vel); } }] : [];
+      sys = new PlanetarySystem(hole, [], true, hole.diskNormal.clone(), { kg: hole.data.massSun * M_SUN, from: 'measured' }, companions);
+      this.holes.set(hole.key, sys);
+    }
+    return sys;
+  }
+  private holes = new Map<string, PlanetarySystem>();
 
   /** The planetary system of `star` (cached; null if it has no planets). */
   of(star: CatalogStar): PlanetarySystem | null {

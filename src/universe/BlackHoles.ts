@@ -1,5 +1,6 @@
 import { Vector3 } from 'three';
 import { PC, SUN_RADIUS } from '../core/units';
+import { G as G_SIM } from '../sim/physics';
 import { UPos } from '../core/upos';
 import type { SpaceObject } from './Body';
 import { absMagForRadius } from './StarRadii';
@@ -110,8 +111,10 @@ export class BlackHole implements SpaceObject {
       const name = `${d.name} companion`;
       this.companion = new CatalogStar(`${this.key}:c`, posPc.clone(), absMag, c.teff, c.spType, [name, ...d.aliases], null);
       this.companion.exact = true;
-      // the BH and its companion orbit their barycentre; the BH is kept at the catalogue position
-      this.sepCompanion = c.sepM;
+      // the BH and its companion orbit their barycentre; the BH is kept at the catalogue position. (The orbit's size from its
+      // period by Kepler's third law, with the constant of gravity live physics has, so that it keeps the companion on this circle:
+      // the data's own, worked out with 6.674e-11, set it going 0.009 % fast, a turn behind in eleven thousand, src/app/Systems.ts holeSystem)
+      this.sepCompanion = Math.cbrt((G_SIM * (d.massSun + c.massSun) * MSUN * (c.periodDays * DAY) ** 2) / (4 * Math.PI ** 2));
     }
   }
 
@@ -149,11 +152,25 @@ export class BlackHole implements SpaceObject {
 
   /** Place the companion on its circular orbit for Julian date `jd`. */
   update(jd: number): void {
+    if (!this.companion) return;
+    const off = new Vector3();
+    if (this.companionState(jd, off, new Vector3())) this.companion.upos.copy(this.upos).addVec(off);
+  }
+
+  /**
+   * Where the companion is from the hole (m), and how it moves (m/s), at Julian date `jd`: on the circular orbit it is drawn on
+   * (`update`), at the period the data gives, whose size the data worked out from it by Kepler's third law (with both masses: so
+   * live physics keeps it on that circle, src/app/Systems.ts holeSystem). False for a hole with none.
+   */
+  companionState(jd: number, pos: Vector3, vel: Vector3): boolean {
     const c = this.data.companion;
-    if (!c || !this.companion) return;
-    const phase = (((jd - 2451545.0) * DAY) / (c.periodDays * DAY)) * Math.PI * 2 + hash(this.name + 'p') * Math.PI * 2;
-    const off = this.orbitE1.clone().multiplyScalar(Math.cos(phase) * this.sepCompanion).addScaledVector(this.orbitE2, Math.sin(phase) * this.sepCompanion);
-    this.companion.upos.copy(this.upos).addVec(off);
+    if (!c || !this.companion) return false;
+    const w = (2 * Math.PI) / (c.periodDays * DAY), a = this.sepCompanion;
+    const phase = (jd - 2451545.0) * DAY * w + hash(this.name + 'p') * Math.PI * 2;
+    const cp = Math.cos(phase), sp = Math.sin(phase);
+    pos.copy(this.orbitE1).multiplyScalar(cp * a).addScaledVector(this.orbitE2, sp * a);
+    vel.copy(this.orbitE1).multiplyScalar(-sp * a * w).addScaledVector(this.orbitE2, cp * a * w);
+    return true;
   }
 
   /**

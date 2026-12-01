@@ -543,7 +543,7 @@ describe('a star with no planets known: god mode round it all the same (src/app/
     }
     // a star with planets has its own: Gl 9848's made-up ones
     const gl = generated();
-    expect(systems.sandbox(gl.host)).toBe(gl);
+    expect(systems.sandbox(gl.host as CatalogStar)).toBe(gl);
   });
 
   it('the one table gives Sirius Mass, Move, Add and Remove, its Size saying why not; none while live physics runs round the Sun', () => {
