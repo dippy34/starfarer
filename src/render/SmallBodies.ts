@@ -295,6 +295,9 @@ export class SmallBodiesLayer {
    * out from its orbit alone. With the Sun changed or taken away (live physics) those are paths
    * round something that is no longer there: they are left out, the comets too faint to be found.
    */
+  get present(): boolean {
+    return this.shown;
+  }
   set present(on: boolean) {
     if (on === this.shown) return;
     this.shown = on;

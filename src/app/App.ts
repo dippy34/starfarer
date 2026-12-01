@@ -1631,7 +1631,8 @@ export class App {
     const have = this.beltWorlds.get(i);
     if (have) return have;
     const names = this.beltNames, orbits = this.small.orbits;
-    if (!names || !orbits || !(i >= 0 && i < names.rows.length)) return null;
+    // (none while the belt is not drawn: the Sun changed or taken away, as in an empty universe, where its orbit goes round nothing)
+    if (!names || !orbits || !this.small.present || !(i >= 0 && i < names.rows.length)) return null;
     const { json, estimated } = beltBody(i, orbits, this.small.refEpoch, names);
     const known = this.system.byId.get(json.id);
     if (known) return known;
@@ -3232,7 +3233,7 @@ export class App {
     }
     // (the belt's asteroids by name, once the names have come (they are asked for at the first search): each a small world, put
     // down the list as a small moon is; one that is a world already is listed above, with the Solar System's)
-    if (this.beltNames && this.small.orbits) {
+    if (this.beltNames && this.small.orbits && this.small.present) {
       let listed = 0;
       // (75,000 names a keystroke: each read once, as `score` would read it)
       for (let i = 0; i < this.beltKeys.length && listed < BELT_SEARCH_MOST; i++) {

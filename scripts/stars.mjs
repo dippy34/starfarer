@@ -99,6 +99,15 @@ const measure = (page) => page.evaluate(() => {
   mean /= m;
   inside.sort((p, q) => L[p] - L[q]);
   const at = (f) => { const i = inside[Math.floor(f * (inside.length - 1))]; return [d[4 * i], d[4 * i + 1], d[4 * i + 2]]; };
+  // the colour of the middle of its brightness: the mean of the pixels from 45 to 55 % of the way from its darkest to its brightest.
+  // (It was the one pixel at the exact middle: pixels of that same brightness differ in blue from 15 to 39, and which of them came
+  // there changed from frame to frame as the surface seethes: the flake of "a ball of orange plasma", (221, 90, 36) against
+  // (225, 91, 15), the same luminance; docs/notes/testing.md, 1 Dec 2026)
+  const band = (lo, hi) => {
+    const from = Math.floor(lo * (inside.length - 1)), to = Math.floor(hi * (inside.length - 1)), sum = [0, 0, 0];
+    for (let k = from; k <= to; k++) { const i = inside[k]; sum[0] += d[4 * i]; sum[1] += d[4 * i + 1]; sum[2] += d[4 * i + 2]; }
+    return sum.map((v) => Math.round(v / (to - from + 1)));
+  };
   // rings round the centre: mean colour at a radius (in disk radii; null where the ring is out of the frame)
   const ring = (r) => {
     const s = [0, 0, 0]; let k = 0;
@@ -126,7 +135,7 @@ const measure = (page) => page.evaluate(() => {
   const state = a.debugState();
   return {
     cx, cy, R, mean, burnt: burnt / m, change,
-    dark: at(0.05), median: at(0.5), light: at(0.95), brightest: at(0.998),
+    dark: at(0.05), median: band(0.45, 0.55), light: at(0.95), brightest: at(0.998),
     fine: fine.map((v, q) => Math.sqrt(v / Math.max(count[q], 1)) / mean), coarse: Math.sqrt(coarse / m) / mean,
     middle: lumOf(ring(0.2)), limb: lumOf(ring(0.93)),
     halo: [1.03, 1.08, 1.14, 1.3].map(ring),
