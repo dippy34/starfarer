@@ -312,6 +312,10 @@ const centreOf = async (page, sel) => {
   await settle(page);
   const chipAt = await centreOf(page, '#hud .chip.place');
   await f.tap(chipAt);
+  // (the interface is drawn from the app's state a tenth of a second at a time (App hudTimer): the chip is read once it has
+  // been drawn since the tap, not a frame after it, when on a runner's quick frame it could still be the one before: 46765643238,
+  // 1 Dec 2026, the app moving freely and the chip still "Moon". What is checked of it is unchanged)
+  await page.waitForFunction(() => document.querySelector('#hud .chip.place').getAttribute('aria-pressed') === String(window.app.stay), null, { timeout: 60000 }).catch(() => undefined);
   s0 = await state(page);
   const freed = await page.evaluate(() => ({ stay: window.app.stay, anchor: window.app.rig.anchor?.name ?? null, chip: document.querySelector('#hud .chip.place b').textContent, pressed: document.querySelector('#hud .chip.place').getAttribute('aria-pressed'), pad: !document.querySelector('.free-pad').hidden }));
   await f.drag({ x: mid.x, y: 300 }, { x: mid.x + 70, y: 340 });
