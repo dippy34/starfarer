@@ -1803,16 +1803,16 @@ for (const kind of kinds) {
       !!dimWide && !!glowing && glowing.mean > 2 * dimWide.mean + 5, `${dimWide?.mean.toFixed(1)} as they came near, ${glowing?.mean.toFixed(1)} after the flash (of 255)`);
     await page.screenshot({ path: path.join(outDir, `live-${kind}-hit.png`) });
     const said = await heard(page);
-    // (thrown at it from 40 Earth radii, Mars meets the Earth at some 12 km/s, faster than the escape velocity of the two: the Earth takes
-    // in most of it and grows, two pieces break off, and some of the two flies off as debris; src/sim/Breakup.ts, tests/breaking.test.ts)
-    const pieces = hit.pieces.length, piecesSaid = pieces === 1 ? 'A piece broke off' : `${pieces} pieces broke off`;
-    check(on('a card says what the hit was, all of it in sight: how fast, the energy against the Sun\'s light and what holds Mars together, and what the hit made of them (the Earth grown, the pieces broken off, the debris); the toast does not say it again'),
+    // (flung from 40 Earth radii, Mars meets the Earth at about 9.4 km/s, slower than the escape velocity of the two (11 km/s): they
+    // become one, as Leinhardt & Stewart have it, and the glancing blow throws a disk of debris into orbit round the Earth; a faster hit
+    // breaks them: tests/breaking.test.ts and src/sim/Breakup.ts)
+    check(on('a card says what the hit was, all of it in sight: how fast, the energy against the Sun\'s light and what holds Mars together, and what the hit made of them (slower than escape: one world, a disk of debris round it); the toast does not say it again'),
       !!hit.card && /^Mars hit Earth at \d+(\.\d)? km\/s$/.test(hit.card.head) && /^Energy \d(\.\d)?×10³¹ J: as much as the Sun gives off in [\d.]+ (hours|days)\. [\d.]+ times the energy that holds Mars together\.$/.test(hit.card.body)
-        && new RegExp(`^Earth took in most of Mars and is [\\d.]+% heavier\\. ${piecesSaid}(, a disk of debris goes round Earth)? and ([\\d.]+%|less than 1%) of the two flew off as debris\\.$`).test(hit.card.small)
+        && /^Slower than their escape velocity: Mars is part of Earth now\. A disk of debris goes round Earth\.$/.test(hit.card.small)
         && hit.card.close >= 44 && hit.card.whole && !said.some((t) => /Mars hit Earth/.test(t)),
       hit.card ? `"${hit.card.head}" / "${hit.card.body}" / "${hit.card.small}"; toasts: "${said.join('" then "')}"` : 'no card');
-    check(on('the hit broke them: the pieces are worlds of their own, named for the Earth, and its debris is drawn, thousands of pieces in a splash, a stream round the Sun'),
-      pieces === 2 && hit.pieces.every((n) => /^Piece of Earth( 2)?$/.test(n)) && hit.clouds.includes('splash') && hit.clouds.includes('stream') && hit.drawn.clouds === hit.clouds.length && hit.drawn.pieces > 2000,
+    check(on('the hit made one world of them, no pieces, and its debris is drawn: thousands of pieces, a splash falling back and a disk round the Earth'),
+      hit.pieces.length === 0 && JSON.stringify(hit.clouds) === '["splash","disk"]' && hit.drawn.clouds === 2 && hit.drawn.pieces > 2000,
       `pieces ${JSON.stringify(hit.pieces)}; clouds ${JSON.stringify(hit.clouds)}; drawn ${JSON.stringify(hit.drawn)}`);
     // Undo: Mars as it was before the throw
     await listen(page);
