@@ -754,8 +754,11 @@ const centreOf = async (page, sel) => {
     // (Against a fixed spot of the screen the disk's light, as big as the screen, made a poor contrast: 225 there
     // against 126, wherever the card moved the view.)
     const darkest = (x0, y0) => { let m = 1e9; for (let y = y0 - 10; y <= y0 + 10; y += 2) for (let x = x0 - 10; x <= x0 + 10; x += 2) { const d = g.getImageData(Math.round(Math.max(0, x) * k), Math.round(Math.max(0, y) * k), 4, 4).data; let t = 0; for (let i = 0; i < d.length; i += 4) t += d[i] + d[i + 1] + d[i + 2]; m = Math.min(m, t / (d.length / 4) / 3); } return m; };
-    // and where the hole would be drawn if its sight lines missed the view's offset: the projected point less the offset
-    return { at: best(h.p.x, h.p.y), shadow: darkest(h.p.x, h.p.y), unshifted: darkest(h.p.x - h.cx, h.p.y - h.cy) };
+    // and where the hole would be drawn if its sight lines missed the view's offset: the projected point less the offset, by
+    // the mean of a square as wide as half the shadow there, which a shadow would darken all of and a dark lane of the disk
+    // cannot (its darkest 4 px square found one, 89 where the disk's light is 150 or so: 46724051976, 1 Dec)
+    const mean = (x0, y0, r) => { const d = g.getImageData(Math.round(Math.max(0, x0 - r) * k), Math.round(Math.max(0, y0 - r) * k), Math.round(2 * r * k), Math.round(2 * r * k)).data; let t = 0; for (let i = 0; i < d.length; i += 4) t += d[i] + d[i + 1] + d[i + 2]; return t / (3 * (d.length / 4)); };
+    return { at: best(h.p.x, h.p.y), shadow: darkest(h.p.x, h.p.y), unshifted: mean(h.p.x - h.cx, h.p.y - h.cy, 14) };
   }, h);
   // (here 225, 41 and 150 or so: the shadow is about 55 px across, the centre 147 px off the middle)
   check('a black hole is drawn where it is projected, with the centre well off the middle, at the middle of the clear part: its disk bright about the projected point, its shadow dark on it, and no shadow where it would be if it were drawn without the offset',
