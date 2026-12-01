@@ -399,6 +399,26 @@ for (const place of ['Apollo 17 landing site', 'Valles Marineris', 'Mount Everes
   // (at the Apollo 17 site there are names both under its ground and just over its ridges to be tried)
   const ok = r.wrong.length === 0 && r.lost.length === 0 && (place !== 'Apollo 17 landing site' || (r.under > 0 && r.ridge.length > 0));
   check(`walking at ${place}: no star's name over the ground, none lost over the sky (just over a ridge either)`, ok, JSON.stringify(r));
+  // 5c1. On a mountain's top, on its highest ground: nothing of the ground as drawn within 30 m stands 2 m above the walker's feet
+  // (the fix list, #11, "Everest stands a little low": it came down at the surveyed point, on the slope below the height data's peak)
+  if (place === 'Mount Everest') {
+    const top = await page.evaluate(() => {
+      const a = window.app, T = a.terrain, c = T.current, e = c.orient.elements, V = a.rig.vel.constructor;
+      const rel = a.rig.upos.sub(c.upos, new V());
+      const up = new V(e[0] * rel.x + e[1] * rel.y + e[2] * rel.z, e[4] * rel.x + e[5] * rel.y + e[6] * rel.z, e[8] * rel.x + e[9] * rel.y + e[10] * rel.z).normalize();
+      const g0 = T.groundRadius(up), R = T.owner.radius;
+      const t1 = new V(0, 0, 1).cross(up).normalize(), t2 = up.clone().cross(t1), p = new V();
+      let top = g0, away = 0;
+      for (let i = -30; i <= 30; i++) for (let j = -30; j <= 30; j++) {
+        if (i * i + j * j > 900) continue;
+        p.copy(up).multiplyScalar(g0).addScaledVector(t1, i).addScaledVector(t2, j).normalize();
+        const g = T.groundRadius(p);
+        if (g > top) { top = g; away = Math.hypot(i, j); }
+      }
+      return { standing: +(g0 - R).toFixed(1), highestWithin30m: +(top - R).toFixed(1), above: +(top - g0).toFixed(2), away: +away.toFixed(1) };
+    });
+    check('walking at Mount Everest: on its top, nothing of the ground within 30 m 2 m above the walker\'s feet', top.above < 2, JSON.stringify(top));
+  }
   // 5c2. At night in the valley, the view turned to where the Sun is, under the horizon: the stars stay out.
   // (The eye there is 2.6 km under the Moon's mean radius, and the Moon was counted as hiding nothing from inside
   // its mean ball: the Sun, 7.9 degrees under the horizon, was in sight and took the limit to -16. Which way the

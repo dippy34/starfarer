@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   EYE_STAND, FLOAT_EYE, G_NEWTON, GroundMarks, MAX_DIVE, STEP_UP, STICK_DEAD, STICK_TURN, SWIM_SPEED, TOUCHDOWN_SPEED, airDrag, JUMP_SPEED, SLOPE_LIMIT, WALK_SPEED, WalkBody,
   cadence, cannotWalkReason, descentPlan, descentSeconds, escapeSpeed, gravityAt, gravityWords, jumpSpeed, runSpeed, spring, stickIntent,
-  type GroundFn, type WalkIntent,
+  summitNear, type GroundFn, type WalkIntent,
 } from '../src/app/Walk';
 
 const MOON = { gm: 4.9028e12, r: 1737.4e3 };
@@ -546,5 +546,28 @@ describe('a world\'s gravity in plain words', () => {
     expect(gravityWords(gravityAt(MARS.gm, MARS.r))).toBe("38 % of the Earth's gravity");
     expect(gravityWords(9.80665 * 2.5)).toBe("2.5 times the Earth's gravity");
     expect(gravityWords(gravityAt(MIMAS.gm, MIMAS.r))).toMatch(/^0\.\d+ % of the Earth's gravity$/);
+  });
+});
+
+describe('walking to a mountain\'s top (the owner\'s fix list, #11: "Everest stands a little low")', () => {
+  // (a sharp peak 8,849 m high 60 m north and 35 m east of the point surveyed, on a world the Earth's size, falling 1 m in 1 m)
+  const R = EARTH.r, surveyed = new Vector3(0, 0, 1);
+  const peak = new Vector3(35, 60, R).normalize();
+  const cone: GroundFn = (n) => R + 8849 - R * n.angleTo(peak);
+  it('comes down on the highest ground near the surveyed point, not on its slope below it', () => {
+    expect(cone(surveyed)).toBeLessThan(R + 8849 - 60);
+    const coarse = summitNear(surveyed, 150, 5, cone);
+    expect(R * coarse.angleTo(peak)).toBeLessThan(5);
+    const fine = summitNear(coarse, 30, 1, cone);
+    expect(R * fine.angleTo(peak)).toBeLessThan(1);
+    expect(cone(fine)).toBeGreaterThan(R + 8849 - 1);
+  });
+  it('stays where it is where nothing near is higher, and looks no farther than it is asked', () => {
+    expect(summitNear(peak, 150, 5, cone).distanceTo(peak)).toBeLessThan(1e-12);
+    // (a peak 400 m away is beyond 150 m: the highest within reach is on the way to it, at the edge of the search)
+    const far = new Vector3(0, 400, R).normalize(), farCone: GroundFn = (n) => R + 100 - R * n.angleTo(far);
+    const got = summitNear(surveyed, 150, 5, farCone);
+    expect(R * got.angleTo(surveyed)).toBeLessThan(151);
+    expect(R * got.angleTo(far)).toBeGreaterThan(249);
   });
 });

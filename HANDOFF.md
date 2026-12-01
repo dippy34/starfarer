@@ -1884,6 +1884,19 @@ says 0.29 Suns" under the slider (a line short enough for a phone: the light-wei
 is"). HIP 57274 (archive 0.29 Suns, its orbits 0.7) keeps its three planets on their drawn orbits for a year (unit exolive). The
 40 left off: orbits that disagree among themselves (Kepler-186), or weigh the star beyond three times the archive's mass.
 
+## On the top of the mountain (1 Dec 2026)
+
+The owner's fix list, #11: "Everest stands a little low". A walk to a place came down at its surveyed point; on a mountain that is
+on the slope below the height data's own peak (the data's grid and the survey differ by tens of metres): measured in the app, 51 m
+under Everest's top in the data, 95 m from it, and 134 m under the Matterhorn's, 129 m from it. Standing there, the ground uphill
+stood in front of the stars (the interact check's flake: "Caph" at 50° over the ground). Now a landmark marked `summit` (Everest,
+Kilimanjaro, the Matterhorn, Mauna Kea, Fuji, Denali: `Landmarks.ts`) is come down on at the highest ground of the height data
+near it (`Walk.ts summitNear`: within 150 m from 3 km up, within 30 m from 300 m up), and the walker is held on the highest ground
+within 30 m for a minute as finer ground comes in, taken over to it at 6 m/s, until they first move (Everest's finest tiles came in
+after the touchdown and put its top 18 m off and 14 m higher). Measured again: 0 m under the top on both. Checks: unit walk (a
+peak 69 m off the surveyed point found to within a metre; nothing farther than asked), interact 5c1 (nothing of the ground within
+30 m 2 m above the walker's feet at Everest).
+
 ## Next
 
 0. (29 Nov 2026; the owner's fix list is the order) Waiting on the owner: the "release" (the owner's
