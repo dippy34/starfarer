@@ -356,6 +356,6 @@ for 1/√(Gρ); looked at once a frame, so this one is deterministic only to a f
 its moment.
 
 Measured (tests/breakup.test.ts, tests/breaking.test.ts): Mars into the Earth at 13 km/s, b = 0.4: partial accretion, the Earth
-7 % heavier, two pieces of 1.1 × 10²¹ kg, 3 % of the two flies off; at 60 km/s head on, a disruption, a quarter left; at 20 km/s,
+7 % heavier, two pieces of 5.7 × 10²¹ kg, 3 % of the two flies off; at 60 km/s head on, a disruption, a quarter left; at 20 km/s,
 b = 0.95, a hit and run, Mars keeps 97 %; Mars at 9.3 km/s and 45° merges and leaves a disk of 1.3 lunar masses, which gathers into
 a moon of 0.58 lunar masses 24,800 km out. Two Earths at 40 km/s head on: shattered, 4.4 % left.
