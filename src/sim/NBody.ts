@@ -52,6 +52,44 @@ export interface BodyInit {
   vel: ArrayLike<number>;
 }
 
+/** One of two bodies that meet, as it is at that moment (see `NBody.breaker`). */
+export interface MetBody {
+  id: number;
+  /** G times its mass (m³/s²) and its radius (m) */
+  gm: number;
+  radius: number;
+  /** position (m) and velocity (m/s), in the simulation's frame */
+  pos: [number, number, number];
+  vel: [number, number, number];
+}
+
+/** Two bodies that meet (see `NBody.breaker`): the heavier (`a`, which survives a merge) and the lighter, each as it is then. */
+export interface Meeting {
+  /** the simulation's time (s) */
+  time: number;
+  a: MetBody;
+  b: MetBody;
+  /** their speed against each other as they touched (m/s), and the distance between their centres then (m: their radii) */
+  speed: number;
+  touch: number;
+  /** what the heavier went round when last looked (a body's number; -1 nothing, -2 not yet looked) */
+  around: number;
+  /** where another body is at that moment and how it moves (m, m/s), G times its mass and its radius; null if it is not there */
+  at(id: number): { pos: [number, number, number]; vel: [number, number, number]; gm: number; radius: number } | null;
+}
+
+/** What two bodies that met are now (see `NBody.breaker`). */
+export interface Parting {
+  /**
+   * every body the two are now: one with the heavier's number is it, changed; one with the lighter's is the lighter flying on;
+   * any other number is a new body. One of the two left out is gone (a body left out of the simulation's account: its mass,
+   * and the motion of it, are what `info` says became of them).
+   */
+  bodies: { id: number; gm: number; radius: number; pos: ArrayLike<number>; vel: ArrayLike<number> }[];
+  /** told with the collision event, as it is */
+  info?: unknown;
+}
+
 export type SimEvent =
   /**
    * two bodies met and are one: `survivor` (a black hole, else the heavier) now has their mass,
@@ -62,7 +100,16 @@ export type SimEvent =
    * them, −Gm₁m₂/distance, leaves the simulation's account with the heat: it is the merged body's
    * own binding now.
    */
-  | { kind: 'collision'; time: number; survivor: number; absorbed: number; speed: number; heat: number; distance: number }
+  | {
+    kind: 'collision'; time: number; survivor: number; absorbed: number; speed: number; heat: number; distance: number;
+    /**
+     * what the two are now, by number, when `breaker` had them part otherwise than as one body: the survivor's number (changed),
+     * the absorbed one's if it flies on (a hit and run: then it was not absorbed), and the new bodies'; left out: they are one
+     */
+    parts?: number[];
+    /** what `breaker` said of it, as it said it */
+    info?: unknown;
+  }
   /** two bodies (or families, named by their heaviest member) passed each other on an open orbit */
   | { kind: 'encounter'; time: number; a: number; b: number; distance: number; speed: number }
   /** these bodies (a family, `primary` its heaviest) are no longer bound to the rest and are leaving */
@@ -303,6 +350,13 @@ export class NBody {
   }
   /** an unbound body farther than this (m) from what it left is gone for good; its leaving is an event */
   edge = Infinity;
+  /**
+   * What two bodies that meet become, if not one body: asked when two with a mass and no horizon meet (a black hole always takes
+   * in what it meets), at the moment the simulation makes them one, with each as it is then. Null, or a null answer: they are one,
+   * as always. It must answer from what it is given alone (and the numbers it gives new bodies), for a run to go the same way
+   * again: it is not kept with the simulation (`snapshot`, `bodies`), so whoever makes one again gives it again.
+   */
+  breaker: ((m: Meeting) => Parting | null) | null = null;
   /** the clock the budget of `advance` is measured on (ms) */
   now: () => number = () => performance.now();
   /** two-body solutions that did not settle */
@@ -442,6 +496,11 @@ export class NBody {
   /** A new body, from now on: returns its number. */
   add(b: BodyInit): number {
     this.settle();
+    return this.put(b);
+  }
+
+  /** A new body, at the moment the state is at (`add`, settled first; or bodies that met, as they part). */
+  private put(b: BodyInit): number {
     const s = this.s;
     const id = b.id ?? s.nextId;
     if (this.indexOf(id) >= 0) throw new Error(`a body ${id} is there already`);
@@ -1605,7 +1664,8 @@ export class NBody {
   /**
    * The bodies that met become one each: the heavier survives with the mass and the momentum of
    * both at their centre of mass, and their volumes added (a black hole's horizon grows with its
-   * mass). The energy of the impact is in the event; the simulation has no place for it.
+   * mass). The energy of the impact is in the event; the simulation has no place for it. Unless
+   * `breaker` has them part otherwise: then they are what it says (`part`), told in the event.
    */
   private merge(): void {
     const s = this.s;
@@ -1622,7 +1682,20 @@ export class NBody {
       for (let c = 0; c < 3; c++) {
         w2 += (s.v[3 * j + c] - s.v[3 * i + c]) ** 2;
         d2 += (s.x[3 * j + c] - s.x[3 * i + c]) ** 2;
-        if (gj > 0) {
+      }
+      // (they are made one where the step that brought them together left them, deeper than touching
+      // or already past it: from there to the moment they touched, v² = w² + 2G(m₁ + m₂)(1/touch − 1/d))
+      const d = black ? Math.sqrt(d2) : touch;
+      if (!black) w2 = Math.max(0, w2 + 2 * g * (1 / touch - 1 / Math.sqrt(d2)));
+      const heat = (0.5 * (gi * gj) / g * w2) / G, survivor = s.id[i], absorbed = s.id[j];
+      const part = !black && gi > 0 && gj > 0 && this.breaker ? this.parting(i, j, Math.sqrt(w2), touch) : null;
+      if (part) {
+        const parts = this.part(i, j, part);
+        this.events.push({ kind: 'collision', time: s.at, survivor, absorbed, speed: Math.sqrt(w2), heat, distance: d, parts, info: part.info });
+        continue;
+      }
+      if (gj > 0) {
+        for (let c = 0; c < 3; c++) {
           s.x[3 * i + c] = (gi * s.x[3 * i + c] + gj * s.x[3 * j + c]) / g;
           s.v[3 * i + c] = (gi * s.v[3 * i + c] + gj * s.v[3 * j + c]) / g;
         }
@@ -1630,14 +1703,54 @@ export class NBody {
       if (s.rs[i] > 0) s.rs[i] *= g / gi;
       else if (gj > 0) s.radius[i] = Math.cbrt(s.radius[i] ** 3 + s.radius[j] ** 3);
       s.gm[i] = g;
-      // (they are made one where the step that brought them together left them, deeper than touching
-      // or already past it: from there to the moment they touched, v² = w² + 2G(m₁ + m₂)(1/touch − 1/d))
-      const d = black ? Math.sqrt(d2) : touch;
-      if (!black) w2 = Math.max(0, w2 + 2 * g * (1 / touch - 1 / Math.sqrt(d2)));
-      this.events.push({ kind: 'collision', time: s.at, survivor: s.id[i], absorbed: s.id[j], speed: Math.sqrt(w2), heat: (0.5 * (gi * gj) / g * w2) / G, distance: d });
+      this.events.push({ kind: 'collision', time: s.at, survivor, absorbed, speed: Math.sqrt(w2), heat, distance: d });
       this.drop(j);
     }
     this.met.length = 0;
+  }
+
+  /**
+   * What `breaker` makes of bodies `i` (the heavier) and `j`, meeting at `speed` (m/s) with their centres `touch` (m) apart: null if
+   * it has them merge, or if what it answered is not a state the simulation can take (a number in use, a mass, size, place or motion
+   * that is not a finite number in range): then they merge, as always.
+   */
+  private parting(i: number, j: number, speed: number, touch: number): Parting | null {
+    const s = this.s;
+    const state = (k: number) => ({ pos: [s.x[3 * k], s.x[3 * k + 1], s.x[3 * k + 2]] as [number, number, number], vel: [s.v[3 * k], s.v[3 * k + 1], s.v[3 * k + 2]] as [number, number, number] });
+    const body = (k: number): MetBody => ({ id: s.id[k], gm: s.gm[k], radius: s.radius[k], ...state(k) });
+    const part = this.breaker!({
+      time: s.at, a: body(i), b: body(j), speed, touch, around: s.around[i],
+      at: (id) => { const k = this.indexOf(id); return k < 0 ? null : { ...state(k), gm: s.gm[k], radius: s.radius[k] }; },
+    });
+    if (!part || !part.bodies.length) return null;
+    const seen = new Set<number>(), fin = (x: number) => Number.isFinite(x);
+    for (const b of part.bodies) {
+      if (!Number.isInteger(b.id) || seen.has(b.id)) return null;
+      seen.add(b.id);
+      if (b.id !== s.id[i] && b.id !== s.id[j] && this.indexOf(b.id) >= 0) return null;
+      if (!(b.gm >= 0 && fin(b.gm)) || !(b.radius >= 0 && fin(b.radius)) || b.pos.length < 3 || b.vel.length < 3) return null;
+      for (let c = 0; c < 3; c++) if (!fin(b.pos[c]) || !fin(b.vel[c])) return null;
+    }
+    return part;
+  }
+
+  /** Bodies `i` and `j` are what `p` says now (see `Parting`): the two changed, flying on or gone, the new ones added. Returns the numbers of all of them. */
+  private part(i: number, j: number, p: Parting): number[] {
+    const s = this.s, idI = s.id[i], idJ = s.id[j];
+    let keepI = false, keepJ = false;
+    for (const b of p.bodies) {
+      const k = b.id === idI ? i : b.id === idJ ? j : -1;
+      if (k < 0) continue;
+      if (k === i) keepI = true; else keepJ = true;
+      s.gm[k] = b.gm; s.radius[k] = b.radius; s.free[k] = 0;
+      for (let c = 0; c < 3; c++) { s.x[3 * k + c] = b.pos[c]; s.v[3 * k + c] = b.vel[c]; }
+    }
+    // (new bodies go at the end: the two keep their places until those gone are dropped, the later first)
+    for (const b of p.bodies) if (b.id !== idI && b.id !== idJ) this.put({ id: b.id, gm: b.gm, radius: b.radius, pos: b.pos, vel: b.vel });
+    for (const k of [keepI ? -1 : i, keepJ ? -1 : j].sort((x, y) => y - x)) if (k >= 0) this.drop(k);
+    s.planned = false;
+    s.layout++;
+    return p.bodies.map((b) => b.id);
   }
 
   /**
