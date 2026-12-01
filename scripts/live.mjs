@@ -352,9 +352,11 @@ async function quiet(page) {
   await frames(page, 2);
 }
 
-/** some blocks only, by name (LIVE_ONLY=watch,jupiter: watch, jupiter, sun, moon, made, throw, open, warm, size, hit, side, place, exo, comet, create, hole, holemass, empty); the rest are left out */
+/** some blocks only, by name (LIVE_ONLY=watch,jupiter: watch, jupiter, sun, moon, made, throw, open, warm, size, any, hit, side, place, exo, comet, create, hole, holemass, empty); the rest are left out */
 const only = process.env.LIVE_ONLY ?? '';
-const want = (name) => !only || only.split(',').includes(name);
+/** blocks left out (LIVE_SKIP=hit,place): the other half of a suite split by its blocks runs them (scripts/affected.mjs PARTS) */
+const skip = (process.env.LIVE_SKIP ?? '').split(',').filter(Boolean);
+const want = (name) => (!only || only.split(',').includes(name)) && !skip.includes(name);
 /** on a phone and at a desk, or one of them (LIVE_KINDS=desk) */
 const kinds = (process.env.LIVE_KINDS ?? 'phone,desk').split(',');
 

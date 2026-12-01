@@ -17,6 +17,9 @@ import { execFileSync } from 'node:child_process';
 /** Every browser suite of the deploy checklist (HANDOFF.md "Checks before every deploy"). */
 export const FULL = ['start', 'touch', 'interact', 'verify', 'exposure', 'stars', 'whatif', 'live', 'vr', 'game', 'walk', 'places', 'terrain', 'flight', 'ship', 'share', 'everywhere', 'offline'];
 
+/** the blocks of live.mjs that the second part of its desk half runs (the first runs all the others) */
+const LIVE_DESK_B = 'hit,place,exo,comet,create,hole,holemass,empty';
+
 /**
  * The suites that run in parts at once on GitHub's runners (one job each): the parts together are
  * the whole suite. walk's modes (argument 4), flight's FLIGHT_ONLY and everywhere's places (argument 4)
@@ -27,8 +30,14 @@ export const PARTS = {
   walk: [{ part: 'touch', args: 'touch' }, { part: 'desktop', args: 'desktop' }, { part: 'vr', args: 'vr' }],
   flight: [{ part: 'desk', env: { FLIGHT_ONLY: 'desk' } }, { part: 'phone', env: { FLIGHT_ONLY: 'phone' } }],
   everywhere: [{ part: 'solar', args: 'solar' }, { part: 'stars', args: 'stars' }, { part: 'planets', args: 'planets' }, { part: 'deep', args: 'deep' }],
-  // (live: a phone's half and a desk's, each some 45 minutes: whole, it came to 110 of a job's 120 on busy runners, 28 Nov 2026)
-  live: [{ part: 'phone', env: { LIVE_KINDS: 'phone' } }, { part: 'desk', env: { LIVE_KINDS: 'desk' } }],
+  // (live: a phone's half and a desk's, each some 45 minutes: whole, it came to 110 of a job's 120 on busy runners, 28 Nov 2026.
+  // The desk's half came to 95 minutes with the debris of hits drawn in the runner's software renderer, 1 Dec 2026: it is split
+  // again by its blocks, the second part's named and the first part every other, so that a block added later runs in one of them)
+  live: [
+    { part: 'phone', env: { LIVE_KINDS: 'phone' } },
+    { part: 'desk', env: { LIVE_KINDS: 'desk', LIVE_SKIP: LIVE_DESK_B } },
+    { part: 'desk-b', env: { LIVE_KINDS: 'desk', LIVE_ONLY: LIVE_DESK_B } },
+  ],
 };
 
 /** One job per suite, or per part of a split suite: { name, suite, args, env } (env: KEY=value words). */
