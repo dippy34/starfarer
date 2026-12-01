@@ -1,5 +1,45 @@
 [
  {
+  "id": "20261201-085901-worlds-that-break",
+  "at": "2026-12-01T08:59:01+00:00",
+  "kind": "live",
+  "title": "Worlds that break",
+  "text": "Crash two worlds and they really break: pieces fly off as worlds of their own and thousands of glowing bits of molten rock fly out, each on its own orbit. A glancing blow leaves a disk that turns into a new moon; a moon pushed too close is torn into a ring.",
+  "link": "https://dev.starfarer.pages.dev",
+  "pictures": [
+   {
+    "src": "20261201-085901-worlds-that-break-1.jpg",
+    "w": 960,
+    "h": 600,
+    "caption": "Mars hits the Earth at 15 km/s: a fan of molten rock"
+   },
+   {
+    "src": "20261201-085901-worlds-that-break-2.jpg",
+    "w": 960,
+    "h": 600,
+    "caption": "The splash falls back, the rest flies off round the Sun"
+   },
+   {
+    "src": "20261201-085901-worlds-that-break-3.jpg",
+    "w": 960,
+    "h": 600,
+    "caption": "A glancing blow leaves a glowing disk round the Earth"
+   },
+   {
+    "src": "20261201-085901-worlds-that-break-4.jpg",
+    "w": 960,
+    "h": 600,
+    "caption": "Three months later: Earth's new moon"
+   },
+   {
+    "src": "20261201-085901-worlds-that-break-5.jpg",
+    "w": 960,
+    "h": 600,
+    "caption": "The Moon pushed too close: torn into a ring"
+   }
+  ]
+ },
+ {
   "id": "20261130-113022-name-your-saves",
   "at": "2026-11-30T11:30:22+00:00",
   "kind": "live",
@@ -232,28 +272,6 @@
     "w": 780,
     "h": 1688,
     "caption": "Planet e made 1,000 times heavier: 7.7 days later the inner orbits are thrown about"
-   }
-  ]
- },
- {
-  "id": "20261126-031330-a-slimmer-tab-bar-and-buttons-th",
-  "at": "2026-11-26T03:13:30+00:00",
-  "kind": "live",
-  "title": "A slimmer tab bar and buttons that say what they do",
-  "text": "The cheap team's design: a flat tab bar and one row of keys in plain words (Turning around it, My ship). The keys step aside while a card is open, so they never cover the planet.",
-  "link": "https://dippy34.github.io/starfarer/",
-  "pictures": [
-   {
-    "src": "20261126-031330-a-slimmer-tab-bar-and-buttons-th-1.jpg",
-    "w": 390,
-    "h": 844,
-    "caption": "Before: round buttons stacked, Drag: orbit"
-   },
-   {
-    "src": "20261126-031330-a-slimmer-tab-bar-and-buttons-th-2.jpg",
-    "w": 390,
-    "h": 844,
-    "caption": "After: one row of keys that say what they do"
    }
   ]
  }
