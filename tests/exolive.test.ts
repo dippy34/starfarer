@@ -311,6 +311,33 @@ describe('another star\'s planets under live physics', () => {
     expect(e.pos.clone().sub(u.source.sun.pos).distanceTo(e0.pos.clone().sub(plain.source.sun.pos))).toBeGreaterThan(1e6);
   });
 
+  it('round TRAPPIST-1 worlds that hit break as round the Sun: the pieces are guests lit by TRAPPIST-1, the debris goes round it, and Undo takes them away', () => {
+    const book = new GuestBook();
+    const u = setup(trappist, JD, book);
+    const star = u.source.sun, e = u.source.bodies.find((b) => b.name === 'TRAPPIST-1 e')!, f = u.source.bodies.find((b) => b.name === 'TRAPPIST-1 f')!;
+    // (e sent at f from 50,000 km at 25 km/s, a little off centre: far faster than the two's escape velocity)
+    const out = f.pos.clone().sub(star.pos).normalize(), side = out.clone().cross(f.vel.clone().sub(star.vel)).normalize();
+    u.physics.move(e, f.pos.clone().addScaledVector(out, 5e7).addScaledVector(side, 3e6).toArray(), f.vel.clone().addScaledVector(out, -25e3).toArray(), JD);
+    const cp = u.physics.checkpoint(JD);
+    u.run(JD + 0.1, 0.005);
+    const hits = u.physics.takeHits();
+    expect(hits.length).toBe(1);
+    expect(['disruption', 'super', 'erosion', 'partial']).toContain(hits[0].broke!.outcome.regime);
+    const pieces = u.physics.made.filter((b) => (b.meta.madeAs as { piece?: boolean }).piece);
+    expect(pieces.length).toBe(2);
+    for (const p of pieces) {
+      expect(p).toBeInstanceOf(GuestBody);
+      expect(book.guests.get(p)!(p)).toBe(star);
+      expect(u.physics.simulated(p)).toBe(true);
+    }
+    expect(u.physics.debris.find((c) => c.kind === 'stream')!.center).toBe(star.id);
+    // Undo: no pieces, no debris, nothing drawn of them
+    u.physics.restore(cp);
+    expect(u.physics.made.length).toBe(0);
+    expect(u.physics.debris.length).toBe(0);
+    expect(book.guests.size).toBe(0);
+  });
+
   it('round TRAPPIST-1 a moon made by a planet goes round that planet, a world by the star round the star; Undo takes them out of the simulation and the drawing, Back to reality too', () => {
     const book = new GuestBook();
     const { source, physics, clock } = setup(trappist, JD, book);
