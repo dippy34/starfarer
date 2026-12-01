@@ -1743,7 +1743,7 @@ export class App {
       : like
       ? newTwin(like, this.bodies.textureKey(like), body, eye, this.made.filter((m) => m.twinOf === like).length, id, zones)
       : isWorldKind(kind)
-        ? newWorld(kind, body, eye, this.made.filter((m) => (m.meta.madeAs as BodyJson['madeAs'])?.kind === kind).length, id, seed, this.lookOf(kind, seed), zones)
+        ? newWorld(kind, body, eye, this.made.filter((m) => (m.meta.madeAs as BodyJson['madeAs'])?.kind === kind && !isPiece(m)).length, id, seed, this.lookOf(kind, seed), zones)
         : newMoon(body, eye, sun ? body.pos.distanceTo(sun.pos) : Infinity, this.made.filter((m) => this.physics.system.homeOf(m) === body).length, id, zones);
     // (where the explorer is looking, the camera staying where it is: the plan's place, between what it is given to and the eye,
     // if that is in sight; else beside what it was given to if that is, else in front of the eye, on a circle round whatever holds
@@ -1929,7 +1929,7 @@ export class App {
     const like = isCopyKind(kind) ? this.system.byId.get(TWIN_OF[kind])! : null, twins = like ? this.made.filter((m) => m.twinOf === like).length : 0;
     const plan = kind === 'hole' ? newHole(nothing, eye, this.made.filter((m) => madeHole(m)).length, id)
       : like ? newTwin(like, this.bodies.textureKey(like), nothing, eye, twins, id)
-        : newWorld(kind as WorldKind, nothing, eye, this.made.filter((m) => (m.meta.madeAs as BodyJson['madeAs'])?.kind === kind).length, id, seed, this.lookOf(kind as WorldKind, seed));
+        : newWorld(kind as WorldKind, nothing, eye, this.made.filter((m) => (m.meta.madeAs as BodyJson['madeAs'])?.kind === kind && !isPiece(m)).length, id, seed, this.lookOf(kind as WorldKind, seed));
     // (a star made from nothing is a new star, as a planet is a new world: not "Sun 2", there being no Sun in an empty universe)
     const json: BodyJson = { ...plan.json, parent: null, ...(kind === 'sun' ? { name: `New star${twins > 0 ? ` ${twins + 1}` : ''}` } : {}) };
     // (in the clear part as it will be while it is put in place: over the card for making it, Hud.makingArea)
