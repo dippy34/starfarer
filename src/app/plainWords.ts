@@ -14,6 +14,7 @@ import { CatalogStar } from '../universe/Stars';
 import type { App } from './App';
 import { describe, distanceText, distanceTo, moonWords } from './destinations';
 import { distanceWords, starKind } from '../core/plain';
+import { ORBIT_CLASS_WORDS } from '../universe/Belt';
 import { the } from './Powers';
 import { wellStudied } from './Systems';
 import { G, M_SUN } from '../sim/physics';
@@ -75,7 +76,9 @@ export function plainLine(app: App, o: SpaceObject): string {
     if (o.kind === 'star') return `${o.name === 'Sun' ? 'Our star' : 'Star'}${made} · ${away}`;
     if (o.kind === 'moon') return `${capital(o.parent && o.parent.kind !== 'star' ? `${o.parent.name}'s moon` : moonWords(o))}${made} · ${away}`;
     const kind: Record<string, string> = { planet: 'Planet', dwarf: 'Dwarf planet', asteroid: 'Asteroid', tno: 'Icy world beyond Neptune', comet: 'Comet' };
-    return `${kind[o.kind] ?? capital(o.kind)}${made} · ${away}`;
+    // (an asteroid by its kind of orbit, JPL's class: "Main-belt asteroid", "Near-Earth asteroid", "Jupiter Trojan")
+    const cls = o.kind === 'asteroid' && typeof o.meta.orbitClass === 'string' ? ORBIT_CLASS_WORDS[o.meta.orbitClass] : undefined;
+    return `${cls ? cls[0] : kind[o.kind] ?? capital(o.kind)}${made} · ${away}`;
   }
   // (a black hole's line as the lists have it gave its distance in AU)
   if (o instanceof BlackHole) return `Black hole · ${blackHoleMass(o.massSun)} · ${away}`;
@@ -136,11 +139,14 @@ export function plainFacts(app: App, o: SpaceObject): [string, string][] {
     if (hours) rows.push(['Spins once in', hours < 48 ? `${sig(hours)} hours` : `${sig(hours / 24)} days`]);
     if (o.kind === 'star' && o.teff) rows.push(['Surface', `about ${celsiusWords(o.teff)}`]);
     if (o.parent && o.kind === 'moon') rows.push(['Goes round', the(o.parent.name)]);
+    // (an asteroid: where its orbit takes it, JPL's class in words, and how long it takes round the Sun)
+    const cls = o.kind === 'asteroid' && typeof o.meta.orbitClass === 'string' ? ORBIT_CLASS_WORDS[o.meta.orbitClass] : undefined;
+    if (cls) rows.push(['Its orbit', cls[1]]);
+    const year = o.kind === 'asteroid' ? app.system.meanPeriod(o) : null;
+    if (year) rows.push(['Goes round the Sun in', `${sig(year.days / 365.25)} years`]);
   }
   return rows;
 }
-
-/** A star's colour, from its temperature (as the eye sees a star of it). */
 
 /**
  * A star's light against the Sun's: "23 times as bright", "80% as bright", "1,800 times fainter".

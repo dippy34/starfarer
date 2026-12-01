@@ -1941,6 +1941,34 @@ hint one line. *Live physics*: its first line is shorter, and an empty "What hap
 tidal warning's words), live hole and jupiter (the new lines) (docs/notes/testing.md, 1 Dec).
 *Next here:* the Explore and Search lists' other categories at a phone's width; the flight's instruments panel.
 
+## The belt's asteroids, one at a time (1 Dec 2026)
+
+The owner's fix list, #9: god mode "still missing for belt asteroids". The 75,565 numbered asteroids brighter than H 15
+stay points moved on the graphics chip (src/render/SmallBodies.ts), and the one tapped, or found by its name, becomes a
+world of its own, as Vesta or Eros is in the catalogue (`App.beltWorld`, `src/universe/Belt.ts`): a body of the Solar
+System on its catalogued orbit (`SolarSystem.add` with a Kepler ephemeris from its row: id 20,000,000 + its number, as
+JPL's SPK-IDs), with its card (its kind of orbit in words, JPL's classes: "Near-Earth asteroid", "comes near Earth's
+orbit from outside, without crossing it (an Amor)"; its size; its year), its orbit line, and the powers of a world whose
+mass was never measured: Move, Throw and Remove (Mass, Size and Add say why not). Its point is not drawn while it is a
+world (`SmallBodiesLayer.hideAsteroid`: its H set out of sight in the buffer), and the world stands where the point was
+(the two agree to a ten-millionth of their distance from the Sun, two years on: unit belt). At most 24 are worlds at once
+(`BELT_WORLDS_MOST`); past that the earliest not in use goes back to a point (never while live physics is on).
+*Data*: `pipeline/build_asteroids.py` (one SBDB query, run on its own or by build_solar_system.py) writes
+asteroids.bin as before and asteroid-names.json in the same order: number, name (17,315 have one), provisional
+designation, and the diameter and albedo where measured (50,101, most by NEOWISE); an asteroid never measured gets
+its size from its brightness, D = 1329 km / √p · 10^(−H/5), with the median measured albedo of its orbit class (in the
+file), and the card says "(estimated)". The names (0.9 MB compressed) are fetched 15 s after the start, or at the first
+search or tap on the belt (`App.loadBeltNames`); a tap before they come is chosen when they come.
+*Picking*: a tap finds the asteroid whose point is nearest, as drawn (`SmallBodiesLayer.pickAsteroid`: the shader's own
+mean motion and Kepler's equation on the CPU, its brightness with the far belt's boost, against the eye's limit), by the
+stars' measure: the belt's points are seen when the eye is not dazzled by the Sun (looking at the belt with the Sun out
+of the frame); with the Sun in view none is drawn, and none is picked. *Search* lists the belt's asteroids by name
+(at most 40, put down the list as small moons are). *Links and saves* keep an asteroid that is a world (the selection,
+or one changed in live physics): opening one makes it a world again first (`App.beltIn`, `find`).
+*Checks:* unit belt (5); everywhere, solar, Eros: 8 of 8 (search, card, Go there, a tap, the powers, Move undone to the
+exact state, a link reopened to it). *Next here:* a picture of a belt asteroid up close in its own colours (it is drawn
+with the generic lumpy rock of the small worlds); the many unnumbered asteroids fainter than H 15 are not in the data.
+
 ## Next
 
 0. (29 Nov 2026; the owner's fix list is the order) Waiting on the owner: the "release" (the owner's

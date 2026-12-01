@@ -94,6 +94,7 @@ import { canvasRatio, leanDevice, touchFirst } from '../core/device';
 import { MOVING_FPS, PHONE_FPS, QUALITY } from '../render/Quality';
 import { bodyKind, describe, distanceText, distanceTo, HOLES, objectsOf, pictureOf, starTint, type Category, type Destination, type Picture } from './destinations';
 import { starKind } from '../core/plain';
+import { BELT_ID_BASE, BELT_WORLDS_MOST, beltBody, beltName, ORBIT_CLASS_WORDS, BELT_CLASSES, BELT_STRIDE, type BeltNameRow, type BeltNames } from '../universe/Belt';
 import { Systems, wellStudied } from './Systems';
 import { VRSupport } from './VR';
 import { FreeFly } from './FreeFly';
@@ -149,6 +150,10 @@ const COMPANION_RADIUS = 2;
  * System, none for magnitude −1.5 (Sirius) to this much at 6.5 (the faintest the eye sees) and beyond
  */
 const SEARCH_FAINT = 0.3;
+/** the belt's names are fetched this long after the start (ms), unless a tap or a search asks for them first */
+const BELT_NAMES_AFTER = 15_000;
+/** the most asteroids of the belt a search lists (of the 75,000; the list shows 14 in all) */
+const BELT_SEARCH_MOST = 40;
 /** black holes are labelled within this distance (pc) */
 const BH_LABEL_PC = 400;
 /** how far a generated planet's rings reach, in its radii (for what counts as "in view") */
@@ -318,6 +323,15 @@ export class App {
   deepSky!: DeepSkyLayer;
   /** the searchable catalogue of ~200,000 real objects (universe/Catalog.ts, public/data/catalog) */
   objCatalog: Catalog | null = null;
+  /** the belt's asteroids that are worlds of their own now (src/universe/Belt.ts), by their index in the belt, the earliest first */
+  private readonly beltWorlds = new Map<number, Body>();
+  /** the belt's names (null until they have come: loadBeltNames), each asteroid's index by its number, and its name as search reads it */
+  private beltNames: BeltNames | null = null;
+  private beltNamesLoad: Promise<BeltNames | null> | null = null;
+  private beltByNumber = new Map<number, number>();
+  private beltKeys: string[] = [];
+  /** an asteroid tapped before the names had come: chosen as soon as they come */
+  private beltWaiting: number | null = null;
   /** real spacecraft (JPL Horizons trajectories) */
   craft!: SpacecraftLayer;
   /** close-up map tiles for the body being approached */
@@ -668,6 +682,8 @@ export class App {
     void fetch(`${DATA}/textures/thumbs.json`).then((r) => r.json())
       .then((t: { cols: number; rows: number; bodies: Record<string, [number, number]> }) => this.hud.setThumbs({ url: `${DATA}/textures/thumbs.jpg`, ...t }))
       .catch((e) => console.warn('thumbnails', e));
+    // the belt's names (0.9 MB), for a tap on an asteroid or a search: after the rest of the start
+    setTimeout(() => void this.loadBeltNames(), BELT_NAMES_AFTER);
   }
 
   // ------------------------------------------------------------------ setup
@@ -913,6 +929,8 @@ export class App {
 
   /** Something a link names, found: a body by its number, else anything by its name (the catalogue of real objects last; null if nothing). */
   private async find(n: Named): Promise<SpaceObject | null> {
+    // (an asteroid of the belt is made a world again, as it was when the link was written)
+    if (n.id !== null && n.id >= BELT_ID_BASE && n.id < BELT_ID_BASE + 1e7 && !this.system.byId.has(n.id)) await this.beltWorldOf(n.id - BELT_ID_BASE);
     // (a world of the Solar System, or one made round another star, drawn with them: SolarSystem.drawn)
     const b = n.id !== null ? this.system.byId.get(n.id) ?? this.system.drawn.find((x) => x.id === n.id) : undefined;
     if (b && b.name === n.name) return b.valid ? b : null;
@@ -966,6 +984,8 @@ export class App {
       const live = 'physics' in target ? target.physics : target;
       // (all of it checked against the catalogue before the universe here is let go for it: one that cannot be made
       // again leaves the scene as it was)
+      // (the asteroids of the belt it changed are worlds before it is checked, as they were when it was written)
+      if (world.system === undefined) await this.beltIn(world);
       try {
         live.checkWorld(world);
       } catch (e) {
@@ -1580,6 +1600,80 @@ export class App {
     this.selection = obj;
     this.orbits.selected = obj instanceof Body ? obj : null;
     if (obj instanceof CatalogStar) { obj.resolve(this.named, () => undefined); obj.gradeDistance(() => undefined); obj.describeTemperature(() => undefined); }
+  }
+
+  // ------------------------------------------------------------------ the belt's asteroids as worlds (src/universe/Belt.ts)
+  /** The belt's names (public/data/solar/asteroid-names.json), fetched at the first asking; an asteroid tapped meanwhile is chosen when they come. */
+  loadBeltNames(): Promise<BeltNames | null> {
+    return (this.beltNamesLoad ??= fetch(`${DATA}/solar/asteroid-names.json`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j: { rows: BeltNameRow[]; albedoMedian: Record<string, number> } | null) => {
+        if (!j) return null;
+        this.beltNames = { rows: j.rows, albedoMedian: j.albedoMedian };
+        this.beltByNumber = new Map(j.rows.map((r, i) => [r[0], i]));
+        this.beltKeys = j.rows.map((r) => beltName(r).toLowerCase());
+        this.hud.refreshSearch();
+        const waiting = this.beltWaiting;
+        this.beltWaiting = null;
+        const b = waiting !== null ? this.beltWorld(waiting) : null;
+        if (b) this.select(b);
+        return this.beltNames;
+      })
+      .catch((e) => { console.warn('asteroid names', e); return null; }));
+  }
+
+  /**
+   * Asteroid `i` of the belt as a world of its own, as Vesta or Eros is (made at the first asking: src/universe/Belt.ts): its card,
+   * its orbit line, and the powers of a world whose mass was never measured (Move, Throw, Remove). Its point is no longer drawn.
+   * Null before the belt's names have come. At most BELT_WORLDS_MOST at once: the earliest not in use goes back to a point.
+   */
+  beltWorld(i: number): Body | null {
+    const have = this.beltWorlds.get(i);
+    if (have) return have;
+    const names = this.beltNames, orbits = this.small.orbits;
+    if (!names || !orbits || !(i >= 0 && i < names.rows.length)) return null;
+    const { json, estimated } = beltBody(i, orbits, this.small.refEpoch, names);
+    const known = this.system.byId.get(json.id);
+    if (known) return known;
+    this.letGoBelt();
+    const b = this.system.add(json);
+    if (estimated) b.radiusEstimated = true;
+    this.beltWorlds.set(i, b);
+    this.small.hideAsteroid(i, true);
+    // (where it is now, not from the next frame: the card and the camera may be handed to it at once)
+    const jd = this.solar.live ? liveDate(this.solar.live) : this.clock.jdTdb;
+    this.system.update(jd);
+    if (this.solar.live) this.solar.place(jd);
+    this.bodies.changed();
+    return b;
+  }
+
+  /** The belt's asteroid of a number in the catalogue ("433": Eros) as a world, once the names have come; null for one not in the belt. */
+  async beltWorldOf(number: number): Promise<Body | null> {
+    if (!(await this.loadBeltNames())) return null;
+    const i = this.beltByNumber.get(number);
+    return i === undefined ? null : this.beltWorld(i);
+  }
+
+  /** Past the most, the earliest of the belt's worlds not in use (chosen, flown to, or in live physics: none while it is on) goes back to a point. */
+  private letGoBelt(): void {
+    if (this.beltWorlds.size < BELT_WORLDS_MOST || this.solar.live) return;
+    for (const [i, b] of this.beltWorlds) {
+      if (b === this.selection || b === this.rig.target || b === this.rig.anchor) continue;
+      this.system.remove(b);
+      this.orbits.forget(b);
+      this.trails.forget(b);
+      this.bodies.changed(b);
+      this.small.hideAsteroid(i, false);
+      this.beltWorlds.delete(i);
+      if (this.beltWorlds.size < BELT_WORLDS_MOST) return;
+    }
+  }
+
+  /** The bodies of a changed world (a link's or a save's) that are asteroids of the belt: made worlds first, so that it can be made again. */
+  private async beltIn(w: LiveWorld): Promise<void> {
+    const ids = new Set<number>([...w.sim.ids, ...w.gone, ...w.changed.map((c) => c[0]), ...w.carried.flatMap(([h, m]) => [h, ...m]), ...(w.exempt ?? []).flat(), ...w.made.map((m) => m.home)]);
+    for (const id of ids) if (id >= BELT_ID_BASE && id < BELT_ID_BASE + 1e7 && !this.system.byId.has(id)) await this.beltWorldOf(id - BELT_ID_BASE);
   }
 
   // ------------------------------------------------------------------ what if (src/app/WhatIf.ts)
@@ -3136,6 +3230,20 @@ export class App {
       const small = (b.kind === 'moon' || b.kind === 'asteroid' || b.kind === 'tno') && b.radius < 100e3;
       if (s >= 0) out.push({ label: b.name, detail: bodyKind(b), id: `body:${b.id}`, score: s + (b.kind === 'planet' ? -0.5 : small ? SEARCH_FAINT : 0) });
     }
+    // (the belt's asteroids by name, once the names have come (they are asked for at the first search): each a small world, put
+    // down the list as a small moon is; one that is a world already is listed above, with the Solar System's)
+    if (this.beltNames && this.small.orbits) {
+      let listed = 0;
+      // (75,000 names a keystroke: each read once, as `score` would read it)
+      for (let i = 0; i < this.beltKeys.length && listed < BELT_SEARCH_MOST; i++) {
+        const k = this.beltKeys[i];
+        if (!k.includes(n) || this.beltWorlds.has(i)) continue;
+        const s = k === n ? 0 : k.startsWith(n) ? 1 + k.length / 100 : 2 + k.length / 100;
+        const cls = BELT_CLASSES[this.small.orbits[i * BELT_STRIDE + 7]] ?? 'AST';
+        out.push({ label: beltName(this.beltNames.rows[i]), detail: (ORBIT_CLASS_WORDS[cls]?.[0] ?? 'Asteroid').toLowerCase(), id: `belt:${i}`, score: s + SEARCH_FAINT });
+        listed++;
+      }
+    } else if (q.trim().length >= 2) void this.loadBeltNames();
     this.small.cometObjects.forEach((c, i) => {
       const s = this.solar.away.has(c) ? -1 : score(c.name);
       if (s >= 0) out.push({ label: c.name, detail: 'comet', id: `comet:${i}`, score: s + 0.2 });
@@ -3226,6 +3334,8 @@ export class App {
     if (kind === 'xh' || kind === 'bhc') return { shape: 'star', tint: starTint(0) };
     if (kind === 'xp') return { shape: 'world', tint: [0.55, 0.66, 0.78] };
     if (kind === 'cat') return undefined; // (a catalogue entry becomes an object only when it is chosen)
+    // (nor does an asteroid of the belt: a rock's grey)
+    if (kind === 'belt') return { shape: 'world', tint: [0.6, 0.58, 0.55] };
     const o = this.resolveSearchId(id);
     return o ? pictureOf(o) : undefined;
   }
@@ -3252,6 +3362,7 @@ export class App {
     // (a world of the Solar System, or one made round another star: drawn with them, SolarSystem.drawn)
     if (kind === 'body') return this.system.byId.get(Number(v)) ?? this.system.drawn.find((b) => b.id === Number(v)) ?? null;
     if (kind === 'comet') return this.small.cometObjects[Number(v)] ?? null;
+    if (kind === 'belt') return this.beltWorld(Number(v));
     if (kind === 'bh') return this.blackHoles[Number(v)] ?? null;
     if (kind === 'mw') return this.milkyWay;
     if (kind === 'bhc') return this.blackHoles[Number(v)]?.companion ?? null;
@@ -3998,6 +4109,16 @@ export class App {
       const sc = ds + 0.4 * m;
       if (sc < bestScore) { bestScore = sc; bestProc = star; }
     });
+    // (an asteroid of the belt, drawn as a point: by the stars' measure, nearer and brighter first; it becomes a world of its own)
+    const ast = this.small.pickAsteroid(this.rig.upos, this.clock.jdTdb, mLim, cx, cy, (m) => starReach(reach, m), (r) => this.project(r));
+    if (ast && ast.score < bestScore) {
+      const b = this.beltWorld(ast.index);
+      if (b) return b;
+      // (its name has not come yet: it is chosen when it comes)
+      this.beltWaiting = ast.index;
+      void this.loadBeltNames();
+      return null;
+    }
     if (bestProc) return (bestProc as () => SpaceObject)();
     if (!bestRef) return null;
     return this.getStar(bestRef.cat, bestRef.node, bestRef.slot);

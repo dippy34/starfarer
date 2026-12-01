@@ -33,17 +33,22 @@ name of its own (`App.keepable`): round one of the catalogue's millions with non
 up, or one of the catalogue of objects, it keeps the view and says so. And a black hole of the
 catalogue has one too (`Systems.holeSystem`, 1 Dec 2026): the hole at its centre and its companion
 star on its drawn orbit; Move, Add and Remove there (S at Sagittarius A* and Cygnus X-1, U), its
-own Mass unchanged until live physics runs round it, then through it.
+own Mass unchanged until live physics runs round it, then through it. And an asteroid of the belt
+(the 75,000 points the graphics chip moves) becomes a world of its own when it is tapped or found by
+its name (`App.beltWorld`, `src/universe/Belt.ts`, 1 Dec 2026): its card, its orbit line, Move,
+Throw and Remove, its mass never measured (S at Eros: Move undone to the exact state, a link
+reopened to it), its point no longer drawn while it is a world; its name, size and orbit agree with
+JPL's (U). A comet is carried as a stand-in with no mass (`CometBody`, task/comet-powers).
 
 | Power | Solar System body | Sun | real exoplanet | generated planet | other star | black hole | comet / belt asteroid | galaxy / nebula |
 |---|---|---|---|---|---|---|---|---|
-| Move | yes (S) | yes (S) | yes (L) | yes (L) | its star: yes (L) | no | no | no |
-| Throw | yes (C) | yes (C) | yes (C) | yes (C) | its star: yes (C) | no | no | no |
-| Mass | yes (S) | yes (S) | yes (L, U) | yes, marked generated (L) | its star: yes, marked as known (L) | yes, a tenth to ten times, no live physics (L, U) | no | no |
-| Size | yes where the radius is measured (S) | no, by design | measured in transit only (L) | no: generated | no, by design | no | no | no |
-| Add | yes: anything (a moon, a planet, a star, a black hole) by anything with a mass, placed where the camera looks (S) | yes (S) | yes, in that star's own system (L, U) | yes, in that star's own system (U) | its star: yes (L, U) | no | no | no |
-| Remove | yes (S) | yes (S) | yes (U) | yes (C) | its star: yes (C) | no | no | no |
-| Undo, Back to reality | yes (S) | yes (S) | yes (L, U) | yes (U) | yes (C) | n/a | n/a | n/a |
+| Move | yes (S) | yes (S) | yes (L) | yes (L) | its star: yes (L) | yes, round it (S, U) | yes (S) | no |
+| Throw | yes (C) | yes (C) | yes (C) | yes (C) | its star: yes (C) | yes (C) | yes (C) | no |
+| Mass | yes (S) | yes (S) | yes (L, U) | yes, marked generated (L) | its star: yes, marked as known (L) | yes, a tenth to ten times, through live physics once it runs round it (L, U) | no: never measured | no |
+| Size | yes where the radius is measured (S) | no, by design | measured in transit only (L) | no: generated | no, by design | no: set by its mass | no: no mass | no |
+| Add | yes: anything (a moon, a planet, a star, a black hole) by anything with a mass, placed where the camera looks (S) | yes (S) | yes, in that star's own system (L, U) | yes, in that star's own system (U) | its star: yes (L, U) | yes, round it (L, U) | no: no mass | no |
+| Remove | yes (S) | yes (S) | yes (U) | yes (C) | its star: yes (C) | yes (U) | yes (S: comet; C: asteroid) | no |
+| Undo, Back to reality | yes (S) | yes (S) | yes (L, U) | yes (U) | yes (C) | yes (S, U) | yes (S) | n/a |
 | Watch, Replay, Impacts, future path | yes (S/C) | yes (C) | yes (seen in the owner's pictures; C) | yes (C) | yes (C) | no | no | no |
 | Live temperature | bodies with a measured Bond albedo (C) | n/a | no | no | no | no | no | no |
 | Share the view | yes (S) | yes (S) | yes (fixed, share.mjs) | yes (fixed, share.mjs) | yes (S) | yes (S) | yes (S) | yes (S) |

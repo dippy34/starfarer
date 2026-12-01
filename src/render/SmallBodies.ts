@@ -5,6 +5,8 @@ import {
 import type { CometRow } from '../astro/comet';
 import { OBLIQUITY_J2000 } from '../core/frames';
 import { AU } from '../core/units';
+
+const DEG = Math.PI / 180;
 import { UPos } from '../core/upos';
 import type { SpaceObject } from '../universe/Body';
 import type { SolarSystem } from '../universe/SolarSystem';
@@ -138,7 +140,13 @@ export class SmallBodiesLayer {
   readonly cometObjects: Comet[] = [];
   /** artistic brightness multiplier for distant asteroids so belts read like SpaceEngine (1 = physical) */
   boost = 3e5;
-  private refEpoch = 0;
+  /** the belt's orbits as downloaded (eight numbers each: src/universe/Belt.ts), and the date their mean anomalies are for */
+  orbits: Float32Array | null = null;
+  refEpoch = 0;
+  /** the boost the belt is drawn with now (from `boost`, by where the eye is: update) */
+  private boostNow = 1;
+  /** the asteroids not drawn as points (each is a world of its own now: src/universe/Belt.ts), with their own brightness H */
+  private hidden = new Map<number, number>();
   private worker: Worker | null = null;
   private busy = false;
   private cometPos: Float32Array | null = null;
@@ -166,6 +174,7 @@ export class SmallBodiesLayer {
 
   build({ refEpochJd, orbits: data, comets: rows }: SmallBodyData): void {
     this.refEpoch = refEpochJd;
+    this.orbits = data;
     const ib = new InterleavedBuffer(data, 8);
     const geo = new BufferGeometry();
     geo.setAttribute('aOrb0', new InterleavedBufferAttribute(ib, 4, 0));
@@ -294,6 +303,83 @@ export class SmallBodiesLayer {
   }
   private shown = true;
 
+  /**
+   * Asteroid `i`'s point is drawn (`hidden` false) or not (true: it is a world of its own now, src/universe/Belt.ts): its H is
+   * set out of sight in the buffer the graphics chip moves the belt from, and put back.
+   */
+  hideAsteroid(i: number, hidden: boolean): void {
+    const data = this.orbits, pts = this.asteroids;
+    if (!data || !pts || hidden === this.hidden.has(i)) return;
+    const k = i * 8 + 6;
+    if (hidden) { this.hidden.set(i, data[k]); data[k] = 99; } else { data[k] = this.hidden.get(i)!; this.hidden.delete(i); }
+    const ib = (pts.geometry.getAttribute('aOrb0') as InterleavedBufferAttribute).data;
+    ib.addUpdateRange(i * 8, 8);
+    ib.needsUpdate = true;
+  }
+
+  /** Asteroid `i`'s own H (its brightness at 1 AU from the Sun and the eye), drawn or not. */
+  ownH(i: number): number {
+    return this.hidden.get(i) ?? this.orbits![i * 8 + 6];
+  }
+
+  /**
+   * Where asteroid `i` is at `jd` (TDB), from the Sun, in AU, in the ICRF's axes: worked out as the graphics chip works out its
+   * point (ASTEROID_VERT: its mean anomaly at the reference epoch, the Gaussian mean motion, Kepler's equation), so that what is
+   * tapped is what is drawn.
+   */
+  asteroidAt(i: number, jd: number, out: Vector3): Vector3 {
+    const d = this.orbits!, o = i * 8;
+    const a = d[o], e = d[o + 1], inc = d[o + 2] * DEG, node = d[o + 3] * DEG, peri = d[o + 4] * DEG;
+    const n = 0.98560766 / (a * Math.sqrt(a));
+    let M = (((d[o + 5] + n * (jd - this.refEpoch)) % 360) + 360) % 360 * DEG;
+    if (M > Math.PI) M -= 2 * Math.PI;
+    let E = M + e * Math.sin(M);
+    for (let k = 0; k < 6; k++) E -= (E - e * Math.sin(E) - M) / (1 - e * Math.cos(E));
+    const px = a * (Math.cos(E) - e), py = a * Math.sqrt(1 - e * e) * Math.sin(E);
+    const cO = Math.cos(node), sO = Math.sin(node), ci = Math.cos(inc), si = Math.sin(inc), cw = Math.cos(peri), sw = Math.sin(peri);
+    out.set(
+      (cO * cw - sO * sw * ci) * px + (-cO * sw - sO * cw * ci) * py,
+      (sO * cw + cO * sw * ci) * px + (-sO * sw + cO * cw * ci) * py,
+      sw * si * px + cw * si * py,
+    );
+    return out.applyMatrix3(this.eclToEqu);
+  }
+
+  /**
+   * The asteroid whose point is nearest a place on the screen, of those drawn bright enough to be seen there (`mLim`: the
+   * faintest magnitude drawn; the far belt is drawn brighter than it is, by the boost, and is picked as drawn): `project`
+   * takes a camera-relative place (m) to the screen (null: behind or off it), `reach` how far from the place a point is found
+   * (px; a fainter one nearer). Its index, and its score as the stars' (distance on the screen + 0.4 × its magnitude), or null.
+   */
+  pickAsteroid(cam: UPos, jd: number, mLim: number, cx: number, cy: number, reach: (m: number) => number,
+    project: (rel: Vector3) => { x: number; y: number } | null): { index: number; score: number } | null {
+    const d = this.orbits;
+    if (!d || !this.asteroids || !this.shown) return null;
+    const sunRel = this.system.sun.upos.sub(cam, new Vector3());
+    const helio = new Vector3(), rel = new Vector3();
+    let best: { index: number; score: number } | null = null;
+    const count = d.length / 8;
+    for (let i = 0; i < count; i++) {
+      if (this.hidden.has(i)) continue;
+      this.asteroidAt(i, jd, helio);
+      rel.copy(helio).multiplyScalar(AU).add(sunRel);
+      const r = helio.length(), delta = rel.length() / AU;
+      const cosA = helio.dot(rel) / AU / Math.max(r * delta, 1e-12);
+      const t = Math.tan(Math.acos(Math.min(1, Math.max(-1, cosA))) / 2);
+      const phi = 0.85 * Math.exp(-3.33 * t ** 0.63) + 0.15 * Math.exp(-1.87 * t ** 1.22);
+      const s = Math.min(1, Math.max(0, (delta - 0.05) / 0.45)), boost = 1 + (this.boostNow - 1) * s * s * (3 - 2 * s);
+      const m = d[i * 8 + 6] + 5 * Math.log10(r * Math.max(delta, 1e-9)) - 2.5 * Math.log10(Math.max(phi, 1e-6)) - 2.5 * Math.log10(boost);
+      if (m > mLim) continue;
+      const p = project(rel);
+      if (!p) continue;
+      const ds = Math.hypot(p.x - cx, p.y - cy);
+      if (ds > reach(m)) continue;
+      const score = ds + 0.4 * m;
+      if (!best || score < best.score) best = { index: i, score };
+    }
+    return best;
+  }
+
   update(cam: UPos, jd: number): void {
     if (!this.shown) return;
     const sunRel = this.system.sun.upos.sub(cam, new Vector3());
@@ -306,7 +392,7 @@ export class SmallBodiesLayer {
       // would cover it with a grain of false stars: physical there (most are far below the eye's limit)
       const rc = sunRel.length() / AU, zc = Math.abs(sunRel.clone().applyMatrix3(this.eclToEqu.clone().transpose()).z) / AU;
       const t = Math.min(1, Math.max(0, (Math.max(rc, 3 * zc) - 1.6) / 2.4));
-      u.uBoost.value = Math.pow(this.boost, t * t * (3 - 2 * t));
+      u.uBoost.value = this.boostNow = Math.pow(this.boost, t * t * (3 - 2 * t));
     }
     if (this.comets) {
       const u = (this.comets.material as ShaderMaterial).uniforms;

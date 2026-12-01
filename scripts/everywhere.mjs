@@ -30,6 +30,9 @@ const POWERS = {
   host: ['Mass', 'Move', 'Add', 'Remove'],
   // a comet can be taken away, moved and thrown (task/comet-powers); Mass, Size and Add stay off, each with its reason
   comet: ['Move', 'Remove'],
+  // an asteroid of the belt, found by its name, is a world of its own (1 Dec 2026, src/universe/Belt.ts): no mass measured, so
+  // Move (and Throw) and Remove; Mass, Size and Add stay off, each with its reason
+  belt: ['Move', 'Remove'],
   // a black hole of the catalogue: its Mass changes the hole itself (task/hole-mass); since 1 Dec 2026 Move, Add and Remove too, through
   // live physics round it with its companion star (src/app/Systems.ts holeSystem; it was Mass alone); Size stays off, with its reason
   hole: ['Mass', 'Move', 'Add', 'Remove'],
@@ -46,6 +49,7 @@ const PLACES = [
   { part: 'solar', label: 'Jupiter', query: 'Jupiter', rows: ['Jupiter'], powers: POWERS.planet },
   { part: 'solar', label: 'Ceres', query: 'Ceres', rows: ['Ceres'], powers: POWERS.dwarf },
   { part: 'solar', label: 'Halley', query: 'Halley', rows: ['1P/Halley'], fallback: '1P/Halley', powers: POWERS.comet },
+  { part: 'solar', label: 'Eros (an asteroid of the belt)', query: 'Eros', rows: ['Eros'], detail: /^near-earth asteroid$/, powers: POWERS.belt },
   // a star with no planets known has the powers of one with planets since 1 Dec 2026, its mass worked out from its light
   // (src/app/Systems.ts sandbox; the owner's "God mode does not work on everything yet"): it was none, each with its reason
   { part: 'stars', label: 'Sirius', query: 'Sirius', rows: ['Sirius'], powers: POWERS.host, massWords: LIGHT_MASS },

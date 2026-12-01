@@ -13,16 +13,17 @@ Sources (all downloaded, nothing typed in from memory):
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import re
-import struct
 import urllib.parse
 
 import numpy as np
 import requests
 from PIL import Image
 
+import build_asteroids
 from common import AU_KM, OUT, RAW, UA, download, html_tables, write_json
 
 DEST = OUT / "solar"
@@ -72,7 +73,9 @@ def num(s: str):
 def sbdb(fields: list[str], params: dict) -> list[dict]:
     q = {"fields": ",".join(fields), "full-prec": "true", **params}
     url = SBDB + "?" + urllib.parse.urlencode(q)
-    cache = RAW / ("sbdb_" + re.sub(r"[^a-z0-9]+", "_", json.dumps(params).lower())[:80] + ".json")
+    # (named by the query's fields and its filter: the same filter asked for other fields is another query)
+    key = json.dumps([fields, params], sort_keys=True)
+    cache = RAW / ("sbdb_" + re.sub(r"[^a-z0-9]+", "_", json.dumps(params).lower())[:60] + "_" + hashlib.sha1(key.encode()).hexdigest()[:10] + ".json")
     if not cache.exists():
         r = requests.get(url, headers=UA, timeout=600)
         r.raise_for_status()
@@ -563,31 +566,8 @@ def main() -> None:
     write_json(DEST / "system.json", system)
     print(f"  {len(bodies)} bodies ({n_big} large asteroids/TNOs), approx elements for {list(approx)}")
 
-    # ---- numbered asteroid point cloud (GPU-propagated)
-    rows = sbdb(["spkid", "a", "e", "i", "om", "w", "ma", "epoch", "H", "class"],
-                {"sb-kind": "a", "sb-ns": "n", "sb-cdata": json.dumps({"AND": ["H|LT|15"]})})
-    classes = ["MBA", "IMB", "OMB", "MCA", "APO", "ATE", "AMO", "IEO", "TJN", "CEN", "TNO", "HYA", "PAA", "AST"]
-    ref = 2461000.5
-    K = 0.01720209895 * 180 / math.pi  # Gaussian gravitational constant -> deg/day for a in AU
-    buf = bytearray()
-    n = 0
-    big_ids = {str(r["spkid"]) for r in big.values()}
-    for r in rows:
-        a, e = f(r["a"]), f(r["e"])
-        if str(r["spkid"]) in big_ids:
-            continue  # rendered as a full body
-        if a is None or e is None or e >= 1 or a <= 0:
-            continue
-        nmot = K / a ** 1.5
-        m_ref = (f(r["ma"]) + nmot * (ref - f(r["epoch"]))) % 360.0
-        cls = classes.index(r["class"]) if r["class"] in classes else len(classes) - 1
-        buf += struct.pack("<8f", a, e, f(r["i"]), f(r["om"]), f(r["w"]), m_ref, f(r["H"]), cls)
-        n += 1
-    (DEST / "asteroids.bin").write_bytes(bytes(buf))
-    write_json(DEST / "asteroids.json", {"count": n, "refEpochJd": ref, "stride": 8,
-                                          "layout": ["a_au", "e", "i_deg", "node_deg", "peri_deg", "M_at_ref_deg", "H", "class"],
-                                          "classes": classes, "frame": "ecliptic J2000, heliocentric",
-                                          "source": "JPL SBDB Query API: numbered asteroids with H < 15"})
+    # ---- numbered asteroid point cloud (GPU-propagated), and the names that go with it (build_asteroids.py)
+    n = build_asteroids.build(sbdb, {str(r["spkid"]) for r in big.values()})
     print(f"  {n} asteroids in point cloud")
 
     # ---- comets
