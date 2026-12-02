@@ -144,6 +144,8 @@ const DATA = `${import.meta.env.BASE_URL}data`;
 const NEAR_STAR_RADIUS = 0.02;
 /** black-hole companions closer than this (pc) are drawn by the near-star layer */
 const COMPANION_RADIUS = 2;
+/** the most (pc) the near stars reach out to a double star's partner's catalogue place (its partner's parallax may put it thousands of AU off) */
+const NEAR_PAIR_MOST = 0.2;
 /**
  * how far down a search list being hard to see puts a match (in its score: an exact name 0, a name begun 1, a name
  * containing what was typed 2): a small moon or asteroid this much, a star by how bright it looks from the Solar
@@ -452,6 +454,10 @@ export class App {
     this.physics = this.solar = this.armed(new LivePhysics(system, { left: (b, into) => this.bodyLeft(b, into), dropped: (b) => this.bodies.changed(b) }));
     this.solar.cometOf = (n) => this.small?.cometObjects.find((c) => c.row[11] === n);
     this.mover = new Mover(this);
+    // (a double star's other star, by its first name: src/app/Systems.ts pairOf)
+    const firsts = new Map<string, { node: number; slot: number }>();
+    for (const st of named.list) if (!firsts.has(st.names[0])) firsts.set(st.names[0], st);
+    systems.starNamed = (n) => { const st = firsts.get(n); return st ? this.getStar(this.catalog, st.node, st.slot) : null; };
     orbits.simulated = (b) => this.solar.simulated(b) || !!this.exoSim?.physics.simulated(b);
     // (with the orbit lines: what hides them hides these)
     orbits.group.add(this.trails.group, this.futures.group);
@@ -1868,6 +1874,8 @@ export class App {
     if (known === 'reweighed') return { words: ' (from its planets)', says: `The archive says ${starMassWords(b.system.hostMass.archiveKg ?? 0)}` };
     if (known === 'generated') return { words: ' (generated)', says: 'A made-up system: its masses are generated' };
     if (known === 'light') return { words: ' (estimated from its light)', says: 'Not measured: from how bright it is' };
+    // (a double star: the pair weighed by its orbit, shared between its two stars as their light shares it: Systems.ts pairOf)
+    if (known === 'pair') return { words: ' (from its pair\'s orbit)', says: 'The pair\'s orbit weighs both; their light shares it out' };
     return { words: '', says: '' };
   }
 
@@ -3672,7 +3680,7 @@ export class App {
       if (d < nearestNamed) nearestNamed = d;
     }
     const near = this.catalogs
-      .flatMap((c) => c.nearest(this.camPc, Math.max(NEAR_STAR_RADIUS, Math.min(1, nearestNamed)), 12))
+      .flatMap((c) => c.nearest(this.camPc, Math.max(this.nearReach, Math.min(1, nearestNamed)), 12))
       .sort((a, b) => a.dist - b.dist)
       .slice(0, 12);
     const nearestCat = near.length ? near[0].dist : Infinity;
@@ -3684,7 +3692,7 @@ export class App {
     this.nearestStarDist = Math.min(nearestNamed, nearestCat) * PC;
     const list: CatalogStar[] = [];
     for (const { ref, dist } of near) {
-      if (dist > NEAR_STAR_RADIUS) break;
+      if (dist > this.nearReach) break;
       const cs = this.getStar(ref.catalog, ref.node.id, ref.slot);
       list.push(cs);
       // nearest star surface distance
@@ -3766,8 +3774,16 @@ export class App {
       else if ((o instanceof CatalogStar || o instanceof BlackHole) && o.upos.sub(this.rig.upos, new Vector3()).length() < 0.5 * PC) sys = this.systemAt(o);
       if (sys && !act.includes(sys)) act.push(sys);
     }
+    // (a double star's partner is drawn on its orbit while its system is in use, and back at its catalogue place after: and while it
+    // is, the near stars reach as far as that catalogue place, so that the star field does not draw it there too: Companion.onOrbit)
+    for (const sys of this.activeSystems) if (!act.includes(sys)) sys.rest();
     this.activeSystems = act;
+    let reach = NEAR_STAR_RADIUS;
+    for (const sys of act) for (const c of sys.companions) if (c.onOrbit) reach = Math.max(reach, Math.min(NEAR_PAIR_MOST, c.star.posPc.distanceTo(this.camPc) * 1.05));
+    this.nearReach = reach;
   }
+  /** how far (pc) the near stars reach from the eye, the star field leaving them out: NEAR_STAR_RADIUS, or more beside a double star */
+  private nearReach = NEAR_STAR_RADIUS;
 
   /**
    * Fraction of the view a sphere covers, from angles: for bodies so close that their centre may be
@@ -4760,7 +4776,7 @@ export class App {
     this.bodies.lightExposure.value = xLight;
     for (const c of this.catalogs) c.update(this.camPc, mLim, this.fieldMinDistPc);
     HITCH.lap('catalogs');
-    for (const f of this.starFields) f.update(this.camPc, NEAR_STAR_RADIUS);
+    for (const f of this.starFields) f.update(this.camPc, this.nearReach);
     HITCH.lap('starFields');
     this.procStars.update(this.camPc, mLim, NEAR_STAR_RADIUS, this.vr.active ? 2 : 4);
     HITCH.lap('procStars');

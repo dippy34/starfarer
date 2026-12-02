@@ -1969,6 +1969,35 @@ or one changed in live physics): opening one makes it a world again first (`App.
 exact state, a link reopened to it). *Next here:* a picture of a belt asteroid up close in its own colours (it is drawn
 with the generic lumpy rock of the small worlds); the many unnumbered asteroids fainter than H 15 are not in the data.
 
+## Double stars: the partner pulls (2 Dec 2026)
+
+The owner's fix list, #9: god mode was "still missing for ... a double star's partner pulling". A double star whose orbit was
+measured and whose two stars the app has by name is now one system for both (`Systems.pairOf`): the primary at its centre and
+the secondary going round it on the published orbit, as a black hole's companion goes round the hole (`PlanetarySystem.companions`).
+*Data*: `pipeline/build_binaries.py`, from the Sixth Catalog of Orbits of Visual Binary Stars (ORB6, US Naval Observatory,
+kept at Georgia State University): orbits graded 1 to 3 of pairs A-B whose primary is a named star by its HD (or Hipparcos)
+number, and whose secondary is too, by its Gliese name ("Gl 244A": "Gl 244B") or else as the named star seen within three
+apoastra at the secondary's brightness: 83 pairs (Sirius and Sirius B, Rigil Kentaurus and Toliman, Procyon and Procyon B,
+Porrima, 70 Oph, ξ Boo, Kruger 60 and more), in `public/data/stars/binaries.json` with each orbit's reference code. *The orbit*
+(`src/universe/Binaries.ts`): Campbell's elements through the Thiele-Innes constants, the separation's arcseconds made
+lengths by the primary's distance (an arcsecond at a parsec is an AU); it agrees with ORB6's own ephemeris to its last
+figure (position angle to 0.05°, separation to 0.0005″, at 2026.0 and 2028.0, once that ephemeris' angles are carried from
+its date's equinox to 2000's). Along the line of sight a visual orbit cannot tell which way round it goes unless the
+stars' speeds towards us were measured (ORB6 marks the node known to be ascending): otherwise the partner may be the mirror
+image through the sky's plane, said in the code. *Masses*: the pair's by Kepler's third law from its orbit at the primary's
+distance, with the simulation's G (Sirius and B 3.07 Suns, Alpha Centauri A and B 2.06, at the app's distances: the mass grows as the cube of the
+distance taken), shared between the two as their light shares it (`lightMass`), and the card says "(from
+its pair's orbit)". *Drawn*: the partner's catalogue place comes from another parallax than its star's (Sirius B's is 6,850 AU
+behind Sirius); while its system is in use (chosen, flown to, or live) it is drawn on its orbit instead (`Companion.onOrbit`,
+`PlanetarySystem.update`, back with `rest`), the near stars reaching as far as its catalogue place so that the star field
+does not draw it there too (`App.nearReach`). Not before its catalogue place is final: the app moves an explorer parked by a
+star along with that last correction (`App.getStar`), and a partner already on its orbit beside the explorer took it the
+6,850 AU back (found in a hand trial at Sirius). *Checks:* unit binaries (the famous pairs, the ephemeris, the masses, the
+state's velocity and vis-viva), pairsim (one system from either star, drawn on its orbit and back, a whole orbit of Sirius B
+in live physics to 1e-5); everywhere at Sirius and Alpha Centauri: their Mass says "(from its pair's orbit)" (docs/notes/testing.md).
+*Next here:* the pairs whose secondary is not a named star (the catalogue's other stars), triples (Alpha Centauri's Proxima:
+ORB6's AC orbit is graded 5); a pair with planets of its own keeps its planets' system, the partner not in it.
+
 ## Next
 
 0. (29 Nov 2026; the owner's fix list is the order) Waiting on the owner: the "release" (the owner's

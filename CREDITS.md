@@ -43,7 +43,8 @@ All from NASA/JPL or NASA PDS (U.S. Government works, freely available):
   motions; Pluto's, which they leave out, is the sidereal period of **NASA's Pluto fact sheet**
   (NSSDCA, 90,560 days) — <https://nssdc.gsfc.nasa.gov/planetary/factsheet/plutofact.html>
 * **JPL Horizons API** — state vectors and osculating elements used to calibrate and validate moon orbits, and as test reference data — <https://ssd.jpl.nasa.gov/horizons/>
-* **JPL Small-Body Database Query API** — osculating elements and physical data of asteroids, TNOs and comets — <https://ssd-api.jpl.nasa.gov/doc/sbdb_query.html>
+* **JPL Small-Body Database Query API** — osculating elements and physical data of asteroids, TNOs and comets, and the names, diameters and albedos of the numbered asteroids of the belt — <https://ssd-api.jpl.nasa.gov/doc/sbdb_query.html>
+* **Sixth Catalog of Orbits of Visual Binary Stars** (ORB6; W. I. Hartkopf, B. D. Mason, R. A. Matson, US Naval Observatory, kept at Georgia State University) — the orbits of the double stars whose partner pulls in god mode (grades 1 to 3), each with its own reference code — <http://www.astro.gsu.edu/wds/orb6.html>
   Comet comas and tails (`src/render/CometTails.ts`) are a model driven by each comet's total-magnitude
   parameters M1 and K1 from this database: the coma radius grows with the comet's brightness at its
   distance from the Sun (about 10^5 km for a bright comet near 1 AU), the ion tail points away from the

@@ -41,6 +41,8 @@ const POWERS = {
 
 // a star with no planets known is weighed by its light, and its Mass says so (src/app/App.ts massMark)
 const LIGHT_MASS = /^[\d.,]+ Suns? \(estimated from its light\)$/;
+// a star of a double star with a measured orbit (ORB6) is weighed by the pair's orbit, its share by its light (src/app/Systems.ts pairOf)
+const PAIR_MASS = /^[\d.,]+ Suns? \(from its pair's orbit\)$/;
 
 const PLACES = [
   { part: 'solar', label: 'Earth', query: 'Earth', rows: ['Earth'], powers: POWERS.planet },
@@ -52,12 +54,13 @@ const PLACES = [
   { part: 'solar', label: 'Eros (an asteroid of the belt)', query: 'Eros', rows: ['Eros'], detail: /^near-earth asteroid$/, powers: POWERS.belt },
   // a star with no planets known has the powers of one with planets since 1 Dec 2026, its mass worked out from its light
   // (src/app/Systems.ts sandbox; the owner's "God mode does not work on everything yet"): it was none, each with its reason
-  { part: 'stars', label: 'Sirius', query: 'Sirius', rows: ['Sirius'], powers: POWERS.host, massWords: LIGHT_MASS },
+  // (since 1 Dec 2026 Sirius and Sirius B are one system, B going round on its measured orbit: its mass is the pair's orbit's share)
+  { part: 'stars', label: 'Sirius', query: 'Sirius', rows: ['Sirius'], powers: POWERS.host, massWords: PAIR_MASS },
   { part: 'stars', label: 'Betelgeuse', query: 'Betelgeuse', rows: ['Betelgeuse'], powers: POWERS.host, massWords: LIGHT_MASS },
   // Alpha Centauri is the system name people type; today's catalogue calls its two stars Rigil
   // Kentaurus and Toliman. Either real catalogue entry is a valid answer to that name.
   // (Rigil Kentaurus is within 10 pc and has no planets in the archive: a star people know gets no made-up ones)
-  { part: 'stars', label: 'Alpha Centauri', query: 'Alpha Centauri', rows: ['Rigil Kentaurus', 'Toliman', 'Alpha Centauri'], fallback: 'Rigil Kentaurus', powers: POWERS.host, massWords: LIGHT_MASS },
+  { part: 'stars', label: 'Alpha Centauri', query: 'Alpha Centauri', rows: ['Rigil Kentaurus', 'Toliman', 'Alpha Centauri'], fallback: 'Rigil Kentaurus', powers: POWERS.host, massWords: PAIR_MASS },
   { part: 'stars', label: 'TRAPPIST-1 (the star)', query: 'TRAPPIST-1', rows: ['TRAPPIST-1'], powers: POWERS.host },
   { part: 'planets', label: 'Proxima Cen b', query: 'Proxima Cen b', rows: ['Proxima Cen b'], powers: POWERS.exoplanet },
   { part: 'planets', label: 'TRAPPIST-1 e', query: 'TRAPPIST-1 e', rows: ['TRAPPIST-1 e'], powers: POWERS.transiting },

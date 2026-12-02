@@ -257,7 +257,7 @@ export class ExoPlanet implements SpaceObject {
  * less: live physics from such numbers would fling that planet off the orbit drawn, so its planets
  * are not simulated either.
  */
-export type StarMassSource = 'measured' | 'orbits' | 'reweighed' | 'generated' | 'light' | 'unknown' | 'disagree';
+export type StarMassSource = 'measured' | 'orbits' | 'reweighed' | 'generated' | 'light' | 'pair' | 'unknown' | 'disagree';
 
 /** A host star's mass (kg; 0 when unknown) and what it is known from. */
 /**
@@ -267,6 +267,14 @@ export type StarMassSource = 'measured' | 'orbits' | 'reweighed' | 'generated' |
 export interface Companion {
   readonly star: CatalogStar;
   readonly massKg: number;
+  /** how its mass is known, for its card (measured unless said: 'pair', a double star's, from the pair's orbit: src/universe/Binaries.ts) */
+  readonly known?: StarMassSource;
+  /**
+   * drawn on its orbit about the host while the system is in use (`update`; `rest` puts it back): a double star's partner, whose
+   * catalogue place comes from another parallax than its star's, thousands of AU off along the line of sight. (A black hole's
+   * companion is drawn on its orbit by the hole.)
+   */
+  readonly onOrbit?: boolean;
   state(jd: number, pos: Vector3, vel: Vector3): void;
 }
 
@@ -353,8 +361,22 @@ export class PlanetarySystem {
       this.position(p.spec, jd, p.rel);
       p.upos.copy(this.host.upos).addVec(p.rel);
     }
+    for (const c of this.companions) {
+      // (not before its catalogue place is final: the app moves an explorer parked by a star along with that last correction,
+      // App.getStar, and a partner put on its orbit beside the explorer took it the thousands of AU back to that place)
+      if (!c.onOrbit || !c.star.exact) continue;
+      c.state(jd, ON_ORBIT, ON_ORBIT_VEL);
+      c.star.upos.copy(this.host.upos).addVec(ON_ORBIT);
+    }
+  }
+
+  /** A double star's partner back at its catalogue place, once its system is no longer in use (see Companion.onOrbit). */
+  rest(): void {
+    for (const c of this.companions) if (c.onOrbit) c.star.upos.set(c.star.posPc.x * PC, c.star.posPc.y * PC, c.star.posPc.z * PC);
   }
 }
+
+const ON_ORBIT = new Vector3(), ON_ORBIT_VEL = new Vector3();
 
 /** Light from the host at distance d (m): irradiance in engine units (Sun at 1 AU = π). */
 export function hostIrradiance(absMag: number, dM: number): number {

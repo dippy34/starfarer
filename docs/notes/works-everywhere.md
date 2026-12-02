@@ -39,6 +39,11 @@ its name (`App.beltWorld`, `src/universe/Belt.ts`, 1 Dec 2026): its card, its or
 Throw and Remove, its mass never measured (S at Eros: Move undone to the exact state, a link
 reopened to it), its point no longer drawn while it is a world; its name, size and orbit agree with
 JPL's (U). A comet is carried as a stand-in with no mass (`CometBody`, task/comet-powers).
+And a double star whose orbit was measured (ORB6) and whose two stars the app has by name (83:
+Sirius and Sirius B, Rigil Kentaurus and Toliman, Procyon and Procyon B among them) is one system for
+both (`Systems.pairOf`): the primary at its centre, the secondary going round it on the published orbit
+(drawn there while the system is in use), the pair weighed by its orbit and shared by their light (U:
+the orbit against ORB6's own ephemeris to its last figure, a whole orbit of Sirius B in live physics).
 
 | Power | Solar System body | Sun | real exoplanet | generated planet | other star | black hole | comet / belt asteroid | galaxy / nebula |
 |---|---|---|---|---|---|---|---|---|

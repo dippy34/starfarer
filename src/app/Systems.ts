@@ -7,6 +7,8 @@ import { ALBEDO, classify, eqTemp, ExoPlanet, generatePlanets, hashKey, type Hos
 import type { BlackHole } from '../universe/BlackHoles';
 import { absMagForRadius } from '../universe/StarRadii';
 import { CatalogStar, type NamedStars } from '../universe/Stars';
+import { type BinaryOrbit, loadBinaries, pairMassKg, partnerState } from '../universe/Binaries';
+import { G as G_SIM } from '../sim/physics';
 
 /** One system from public/data/exoplanets.json (pipeline/build_exoplanets.py). */
 export interface ArchiveSystem {
@@ -76,8 +78,15 @@ export class Systems {
     this.archive.forEach((s, i) => {
       for (const n of [s.host, ...s.ids]) this.byName.set(norm(n), i);
     });
+    // (the double stars whose both stars are named, with their orbits: a missing file leaves each star alone, as before)
+    this.binaries = await loadBinaries(base).catch(() => new Map<string, BinaryOrbit>());
     this.loaded = true;
   }
+
+  /** each star of a double star with a measured orbit, by its name (src/universe/Binaries.ts) */
+  binaries = new Map<string, BinaryOrbit>();
+  /** the app's own object for a named star, by its first name (set by the app): a double star's other star */
+  starNamed: (name: string) => CatalogStar | null = () => null;
 
   /** Match archive hosts to named catalogue stars by designation (HD, HIP, Gliese, proper names...). */
   indexNamed(named: NamedStars): void {
@@ -181,6 +190,9 @@ export class Systems {
   sandbox(star: CatalogStar): PlanetarySystem | null {
     const own = this.of(star);
     if (own || !this.loaded) return own;
+    // (a double star with a measured orbit: one system for its two stars, its primary at the centre and its partner going round)
+    const pair = this.pairOf(star);
+    if (pair) return pair;
     let empty = this.empties.get(star.key);
     if (!empty) {
       const r = rng(hashKey(star.key + '/plane'));
@@ -191,6 +203,36 @@ export class Systems {
     return empty;
   }
   private empties = new Map<string, PlanetarySystem>();
+
+  /**
+   * The system of a double star whose both stars the app has by name and whose orbit was measured (ORB6, src/universe/Binaries.ts):
+   * the primary at its centre, the secondary going round it on the published orbit (drawn there while the system is in use:
+   * Companion.onOrbit), each star of the pair finding the same one. The pair's mass is the one its orbit gives by Kepler's third
+   * law, at the primary's distance, with the simulation's G (so that the partner keeps to the orbit it is drawn on); it is shared
+   * between the two as their light shares it (Planets.ts lightMass), and the card says so ('pair'). Null for a star of no such pair,
+   * or one with planets of its own (`of`: its system is the planets').
+   */
+  private pairOf(star: CatalogStar): PlanetarySystem | null {
+    const o = this.binaries.get(star.name);
+    if (!o) return null;
+    const primary = star.name === o.primary ? star : this.starNamed(o.primary);
+    const secondary = star.name === o.secondary ? star : this.starNamed(o.secondary);
+    if (!primary || !secondary || primary === secondary || this.of(primary) || this.of(secondary)) return null;
+    let sys = this.pairs.get(primary.key);
+    if (!sys) {
+      const distPc = primary.posPc.length(), dir = primary.posPc.clone().normalize();
+      const total = pairMassKg(o, distPc, G_SIM), lA = lightMass(primary), lB = lightMass(secondary), share = lA / (lA + lB);
+      const state = (jd: number, pos: Vector3, vel: Vector3) => partnerState(o, true, dir, distPc, jd, pos, vel);
+      // (things made there go round in the pair's own plane)
+      const p = new Vector3(), v = new Vector3();
+      state(o.T + (o.P * 365.25) / 4, p, v);
+      sys = new PlanetarySystem(primary, [], true, p.cross(v).normalize(), { kg: total * share, from: 'pair' },
+        [{ star: secondary, massKg: total * (1 - share), known: 'pair', onOrbit: true, state }]);
+      this.pairs.set(primary.key, sys);
+    }
+    return sys;
+  }
+  private pairs = new Map<string, PlanetarySystem>();
 
   /**
    * The system god mode works in at a black hole of the catalogue: the hole at its centre, of its measured mass, and its companion

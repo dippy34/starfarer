@@ -64,7 +64,7 @@ export interface GuestBook {
 
 /** How a body's mass is known, for the card: measured; estimated (the archive's mark); from a planet's orbit (a star the archive gives no mass for); generated; or not at all. */
 /** how a world's mass is known; 'least': only the least it can be (the star's wobble alone, the orbit's tilt unknown: the archive's "Msini") */
-export type MassKnown = 'measured' | 'estimated' | 'least' | 'orbits' | 'reweighed' | 'generated' | 'light' | 'unknown';
+export type MassKnown = 'measured' | 'estimated' | 'least' | 'orbits' | 'reweighed' | 'generated' | 'light' | 'pair' | 'unknown';
 
 export class PlanetarySim implements SimSystem, LiveDraw {
   readonly bodies: Body[] = [];
@@ -108,7 +108,7 @@ export class PlanetarySim implements SimSystem, LiveDraw {
       this.join(b, star, !s.real ? 'generated' : s.est.includes('mass') ? 'estimated' : s.est.includes('massMin') ? 'least' : 'measured');
       this.rails.set(b, (jd, pos, vel) => system.state(s, jd, pos, vel));
     });
-    // (a black hole's companion: a star on the orbit it is drawn on, its mass the data's)
+    // (a black hole's companion, or a double star's partner: a star on the orbit it is drawn on, its mass the data's or the pair's)
     system.companions.forEach((c, k) => {
       const s = c.star, b = new SimBody(SIM_HOST_ID + 1 + system.planets.length + k, s.name, 'star', s, system);
       b.gm = b.systemGm = G * c.massKg;
@@ -117,7 +117,7 @@ export class PlanetarySim implements SimSystem, LiveDraw {
       b.radiusEstimated = !s.measured && !s.shape;
       b.teff = s.teff;
       b.absMag = s.absMag;
-      this.join(b, star, 'measured');
+      this.join(b, star, c.known === 'pair' ? 'pair' : 'measured');
       this.rails.set(b, (jd, pos, vel) => c.state(jd, pos, vel));
     });
   }
