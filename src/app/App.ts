@@ -102,7 +102,7 @@ import { FreeFly } from './FreeFly';
 import { cannotWalkReason, isGasWorld, Walk } from './Walk';
 import { PERF } from '../perf/Perf';
 import { GalaxyLive } from './GalaxyLive';
-import { futureWords, GALAXY_LEFT_OUT, GalaxyGod } from './GalaxyGod';
+import { futureWords, GALAXY_LEFT_OUT, GalaxyGod, yearsWords } from './GalaxyGod';
 import { GalaxySwarm } from '../render/GalaxySwarm';
 import { loadGalaxyMasses, type MassEntry } from '../universe/GalaxyMass';
 import { MADE_KINDS } from '../universe/MadeGalaxy';
@@ -337,6 +337,8 @@ export class App {
   readonly galaxyMasses = new Map<string, MassEntry>();
   /** the galaxies' masses loaded (a link of galaxies waits for them) */
   private galaxyMassesReady: Promise<void> = Promise.resolve();
+  /** while a link's galaxies are gone through again, the galaxy the camera rides with (it ends where the link's camera was) */
+  private replayRide: SpaceObject | null = null;
   /** god mode at the galaxies, the app's side: their powers, their clock and their watch */
   galaxyGod!: GalaxyGod;
   /** nebulae and star clusters (SIMBAD) */
@@ -1096,6 +1098,10 @@ export class App {
       else this.rig.upos.set(v.camera[0], v.camera[1], v.camera[2]);
       this.rig.target = at;
       this.rig.setAnchor(at ? this.anchorFor(at) : null);
+      // (a link's galaxies gone through again from their start: the camera rides with the galaxy it is at, so that it
+      // ends where the link's was; let go the frame after it ends, src/app/App.ts tickGalaxies)
+      this.replayRide = null;
+      if (at && this.galaxyGod.replaying && this.galaxyGod.isGalaxy(at)) { this.rig.setAnchor(at); this.replayRide = at; }
       this.rig.quat.set(v.turn[0], v.turn[1], v.turn[2], v.turn[3]).multiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -this.rig.aim));
       this.rig.fov = v.fov;
     }
@@ -1106,7 +1112,8 @@ export class App {
     const lost = missing.length ? ` ${listed(missing.map((m) => `"${m}"`))} could not be found here.` : '';
     const holesNote = (v.holes?.length ? ` Black hole mass changed: ${listed(v.holes.map(([n]) => n))}.` : '') + (holesMissing.length ? ` ${listed(holesMissing)} could not be found here.` : '');
     const changed = world ? ` Changed with live physics${this.physics !== this.solar && this.exoSim ? ` round ${this.exoSim.source.system.host.name}` : ''} since ${dayWords(world.jd0)}.` : '';
-    const galaxiesNote = galaxies ? ` Galaxies changed with god mode${galaxies.t > 0 ? `, ${this.galaxyGod.when()}` : ''}.` : '';
+    // (how long on as the link has it: a replay's clock begins at its start)
+    const galaxiesNote = galaxies ? ` Galaxies changed with god mode${galaxies.t > 0 ? `, ${yearsWords(galaxies.t)} on` : ''}.` : '';
     this.hud.notice(`${world || galaxies ? word.scene : word.view}: ${what}, ${when}, ${time}.${changed}${galaxiesNote}${holesNote}${lost}`);
   }
 
@@ -1350,6 +1357,7 @@ export class App {
         if (galaxy && this.galaxyFuture(galaxy)) { gg.watch(galaxy); return true; }
         return false;
       case 'watch-stop': case 'watch-close': if (gg.on) { gg.stop(); return true; } return false;
+      case 'watch-skip': if (gg.replaying) { gg.skipReplay(); return true; } return false;
       case 'undo': if (gg.on) { gg.undo(); this.leaveUnmade(); return true; } return false;
       case 'reality': case 'now': case 'today': if (gg.on) { gg.reality(); this.leaveUnmade(); return true; } return false;
       case 'pause': if (gg.on) { gg.togglePause(); return true; } return false;
@@ -3590,6 +3598,9 @@ export class App {
   }
 
   private chooseAnchor(): void {
+    // (a link's galaxies gone through again: the camera rides with the galaxy it is at, to end where the link's was; until
+    // the frame after the replay ends, so that its last step is ridden too: let go in tickGalaxies)
+    if (this.replayRide && this.rig.target === this.replayRide && !this.game.active) { this.rig.setAnchor(this.replayRide); return; }
     // (the toggle decides, and nothing else: staying, what the camera is on. The ship keeps its own way)
     if (!this.game.active) {
       let t = this.rig.target;
@@ -4666,6 +4677,11 @@ export class App {
    */
   private tickGalaxies(rawDt: number): void {
     const live = this.galaxyLive;
+    // (a replay over: the camera, which rode with its galaxy to the end, stays where it is)
+    if (this.replayRide && !this.galaxyGod?.replaying) {
+      if (this.rig.anchor === this.replayRide) this.rig.setAnchor(null);
+      this.replayRide = null;
+    }
     // (galaxies made and taken away again: gone for good)
     const unmade = this.galaxyGod?.unmade;
     if (!live?.on) {
@@ -4688,6 +4704,8 @@ export class App {
     }
     for (const r of live.riders) if (!r.host.centre.on && r.obj !== this.milkyWay) { this.galaxies.hidden.add(r.obj as Galaxy); this.galaxies.gone.add(r.obj as Galaxy); }
     if (unmade) for (const g of unmade) if (g instanceof Galaxy) { this.galaxies.gone.add(g); this.galaxies.hidden.add(g); }
+    // (galaxies a replay makes later on: not there until their moment comes)
+    for (const g of live.waiting) if (g instanceof Galaxy) { this.galaxies.gone.add(g); this.galaxies.hidden.add(g); }
   }
 
   frame(): void {
@@ -5200,7 +5218,8 @@ export class App {
       era: galaxiesOn ? { when: gg.when(), line: '' } : null,
       realAgain: !this.physics.on && this.realAgain > 0 && this.history.size > 0,
       holeUndo: this.holeAgain > 0 && this.hasHoleStep(),
-      watch: galaxiesOn ? (gg.watching || gg.rate > 0 ? { text: `Watching: ${gg.speed()}`, ended: false } : gg.offered ? { text: 'Watch what it does', ended: false, offer: true } : null)
+      watch: galaxiesOn ? (gg.replaying ? { text: `Replaying: ${gg.replayWords()}`, ended: false, skip: true }
+        : gg.watching || gg.rate > 0 ? { text: `Watching: ${gg.speed()}`, ended: false } : gg.offered ? { text: 'Watch what it does', ended: false, offer: true } : null)
         : future ? { text: 'Watch its future', ended: false, offer: true }
         : this.watch.state === 'idle' ? null
         : this.watch.state === 'offered' ? { text: 'Watch what it does', ended: false, offer: true }

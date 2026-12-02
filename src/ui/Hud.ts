@@ -59,7 +59,7 @@ export type HudAction =
   | 'size-link'
   // undo the last change; watching what a change does (src/app/Watch.ts): start it, stop, watch it again, put the offer away;
   // whether a change starts its watch by itself
-  | 'undo' | 'watch-start' | 'watch-stop' | 'replay' | 'watch-close' | 'show-me'
+  | 'undo' | 'watch-start' | 'watch-stop' | 'replay' | 'watch-close' | 'watch-skip' | 'show-me'
   // a link to the scene as it is now: the share sheet on a phone, copied at a desk (src/app/SceneLink.ts); the scene kept on this device (src/app/Saves.ts)
   | 'share' | 'save';
 
@@ -190,7 +190,7 @@ export interface HudState {
    * and if so whether it can be watched again (Replay); `offer`: the watch can be started (Watch).
    * Null: no watch, nothing offered.
    */
-  watch: { text: string; ended: boolean; replay?: boolean; offer?: boolean } | null;
+  watch: { text: string; ended: boolean; replay?: boolean; offer?: boolean; skip?: boolean } | null;
   /** a change starts its watch by itself: time speeds up and the camera frames what follows (the switch in More) */
   showMe: boolean;
   /** far worlds drawn their real size (the switch in More): off, the big look draws them larger (src/render/Bodies.ts) */
@@ -328,6 +328,7 @@ const TEMPLATE = `
         <span class="watch-text"></span>
         <button class="watch-start" type="button" data-act="watch-start">${ICON.play}<span>Watch what it does</span></button>
         <button class="watch-stop" type="button" data-act="watch-stop">${ICON.stop}Stop</button>
+        <button class="watch-skip" type="button" data-act="watch-skip">Skip</button>
         <button class="watch-replay" type="button" data-act="replay">${ICON.replay}Replay</button>
         <button class="watch-close" type="button" data-act="watch-close" aria-label="Close">${ICON.close}</button>
       </div>
@@ -1217,6 +1218,8 @@ export class Hud {
     if (!w) return;
     chip.classList.toggle('ended', w.ended);
     chip.classList.toggle('offer', !!w.offer);
+    // (a link's galaxies gone through again: how far, and Skip)
+    chip.classList.toggle('skip', !!w.skip);
     setText(this.$('.watch-text'), w.text);
     // (offered: the button says what it shows, "Watch what it does", or a galaxy's "Watch its future")
     setText(this.$('.watch-start span'), w.offer ? w.text : 'Watch what it does');

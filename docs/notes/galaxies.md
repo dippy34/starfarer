@@ -110,14 +110,25 @@ simulation has it: where (Galactocentric kpc) and how it moves (kpc/Gyr) to the 
 own, whether it is still there (merged or taken away), whether it is drawn as stars and whether they have been set going;
 what has happened (closest approaches and mergers); and how each pair is watched for what happens next (whether they were
 closing in, how long they have been within 5 kpc), so that a merger under way is told when it comes, as on the page that
-sent it. Not each star: opened, the group is begun again from the galaxy
-that began it, the made galaxies made again under their own numbers, each centre put as kept, and the stars laid out
-afresh about their galaxies (set going where they were). So from there the galaxies go on exactly as on the page that
-sent it (their centres feel only one another); the stars of a galaxy set going are a new draw of the same model. Time
-waits, Watch offered; nothing to undo. Galaxies made on the opening page before are taken away for good (they never join
-a simulation again: `GalaxyLive.away`).
+sent it. It also keeps what was changed and when (the journal: each change is made while the galaxies' clock stands, so
+at one moment; for each, the members it left otherwise, as it left them), so that the page that opens it can go through
+it all again. Not each star.
 
-It is read as a stranger's: every count capped (16 galaxies made, 64 members, 32 lines of what happened), every number in
+Opened, where stars had been set going (pulled out of their places by another galaxy's tide), it is gone through again
+from its start: the group begun as it began, each change made again at its moment, each galaxy made joining when it was
+made, at speed (a few tens of milliseconds of stepping a frame; a few seconds for the first billion years of a collision,
+more for longer), the watch chip saying how far ("Replaying: 1.2 of 3.4 billion years") with Skip. The stars are drawn
+as the sender's were (the same samples, where the two pages draw as many: a phone fewer than a computer), so they go
+through the same tides and are flung into the same tails: in the unit check nearly every star ends where the sender's is.
+At its end every centre, the clock, what has happened and how each pair is watched are put as kept, to the bit. Where
+nothing had been set going there is nothing to go through: it is put at once, the stars laid out about their galaxies.
+Skip (or any change made meanwhile) puts it at once too, the stars laid out afresh there, set going where they were. So
+from there the galaxies go on exactly as on the page that sent it (their centres feel only one another). Time waits,
+Watch offered; nothing to undo; what was changed goes on into the page's own links. Galaxies made on the opening page
+before are taken away for good (they never join a simulation again: `GalaxyLive.away`).
+
+It is read as a stranger's: every count capped (16 galaxies made, 64 members, 32 lines of what happened, 64 changes:
+more and none is kept, and it is put at once), every number in
 range (a place within 100 Mpc, a speed below light's, the clock within 100 Gyr, a mass within Mass's range), every name of
 a known form, each galaxy once; a galaxy it names that this app has not got, or a group that does not come out as it says,
 refuses the link in a few plain words and leaves the page as it was.
@@ -126,8 +137,8 @@ refuses the link in a few plain words and leaves the page as it was.
 
 Each galaxy's dark matter keeps its shape (it pulls as a whole and is slowed, but is not torn); the stars pull nothing;
 gas, dust and the new stars a collision lights up; the expansion of the universe; small galaxies with no mass in our data
-ride along; which way a galaxy turns where not measured; a link or a save keeps each galaxy, where it is and how it
-moves, not each star: opened, their stars are laid out afresh about them.
+ride along; which way a galaxy turns where not measured; a link or a save keeps each galaxy and every change made, not
+each star: opened, it is played again from the start, the stars drawn afresh (Skip lays them out afresh at the end).
 
 Newer measurements (Sawala et al. 2025, arXiv:2408.00064, with Gaia DR3 and HST) give M31 a larger sideways speed
 (most likely 76 km/s, against van der Marel et al.'s 17 to 28): with them a merger within 10 Gyr is about as likely as

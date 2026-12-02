@@ -290,6 +290,8 @@ body { position: fixed; inset: 0; -webkit-tap-highlight-color: transparent; }
 #hud .hud-watch.offer .watch-start { padding: 0 16px 0 12px; background: var(--live-fill); color: var(--live); }
 #hud .hud-watch:not(.ended, .offer) :is(.watch-start, .watch-replay, .watch-close), #hud .hud-watch.ended :is(.watch-start, .watch-stop),
 #hud .hud-watch.offer :is(.watch-stop, .watch-replay) { display: none; }
+#hud .hud-watch:not(.skip) .watch-skip, #hud .hud-watch.skip .watch-stop { display: none; }
+#hud .hud-watch .watch-skip { padding: 0 16px; }
 
 .hud-slot { min-width: 0; display: flex; flex-direction: column; gap: 8px; container-type: inline-size; }
 .hud-slot > * { pointer-events: auto; }

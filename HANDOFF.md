@@ -3096,5 +3096,41 @@ there bit for bit, the log too; shared 0.4 Gyr into a merger, the merger told on
 a page's own made galaxies let go and the next numbered after the link's; refusals and 2,000 random
 damages; unknown or missing members refused; the link's `g`), madegalaxy (nothing said at the first step), share galaxies (phone, desk: made through the card, watched,
 shared, opened in a fresh browser to the bit, the same selection and camera, the note, Watch on from there; at a desk
-saved and opened after the page is closed). *Next here:* the stars themselves in a link (they are a fresh draw now; a seed
-would do it); a link of a galaxy made, selected while no simulation runs (it is gone then: Back to reality took it).
+saved and opened after the page is closed). *Next here:* a link of a galaxy made, selected while no simulation runs (it
+is gone then: Back to reality took it). The stars: see the next section.
+
+## Shared galaxy collisions replayed (2 Dec 2026)
+
+A link keeps each galaxy's centre, not each star, so a collision shared mid-way opened as fresh discs in the right places.
+Now it also keeps what was changed and when, and the page that opens it goes through it all again, its stars with it.
+The journal (`GalaxyLive.journal`): a change is made while the galaxies' clock stands (`GalaxyGod.change` marks it,
+`GalaxyLive.markChange`: the members as they are); when time goes on, or the next change begins, what it did goes in as
+an entry (`settleMark`: when, and each member it left otherwise, by its place, with its centre, scale and whether there;
+`joined` for a galaxy made). Undo keeps it straight (`GalaxyState.journal` and `.mark`: the changes undone are not kept,
+the one under way then is again); Back to reality clears it. In the link (`GalaxyScene.journal`, after the pair watch: a
+byte kept or not, then each entry's time and members; capped at 64 entries, more and none is kept; read as a stranger's:
+places in range, members named once each and in order, `joined` only for a galaxy made and once, times in order and within
+the clock). Opened (`GalaxyGod.adopt`): where stars had been set going and the journal is whole (every galaxy made but the
+one that began it joins with a change), `startReplay`: the galaxies made later wait (`GalaxyLive.waiting`: no members,
+not drawn) and the group begins as it began (the same members as the link's but those), then `frame` goes through it
+(`stepReplay`: 28 ms of stepping a frame on a phone, 36 on a computer; each change made again at its moment,
+`replayChange`, a galaxy made joining with `GalaxyLive.join` and the swarm rebuilt; `GalaxyLive.putCentre` puts a centre and
+moves its stars set going with it); at its end `putCentres` puts every centre as kept, the stars the sender's tides set
+going and these by a hair did not are set going, and `ended` puts the clock, the log, the pair watch and the journal.
+Otherwise, and on Skip (`skipReplay`: the chip's Skip, Stop, or any change made meanwhile: every power skips it first),
+`putFinal`: as before, at once. Steps in a replay are cut only at the changes' moments, not by the frame budget, so it
+goes the same however fast the page is. Same budget (a phone's, or a computer's), same samples: the stars come out as the
+sender's (the unit check: half to a billionth of a kpc, 98 % within 50 pc; a few that passed close to a centre went their
+own way). While it goes on, a link written is the one it opened (`scene`), and the camera rides with the galaxy it is at
+(`App.replayRide`, kept by `chooseAnchor` and let go the frame after it ends) so that it ends where the link's was. The
+chip: "Replaying: 498 of 537 million years" and Skip (`Hud` watch `skip`, the `watch-skip` action). The note says the link's
+clock ("Galaxies changed with god mode, 537 million years on."). *Checks:* unit galaxyscene (12: the journal of a sender's
+changes, each at its moment; opened, the replay begun with the dwarf made later waiting, a link written meanwhile the one it
+opened, at its end every centre and the log the sender's to the bit and the stars where the sender's are, reaching as far
+(the spiral's tails 117 kpc, laid out afresh 7); Skip, and a change meanwhile skipping it; put at once with nothing set
+going or no journal kept, and a page opened without one keeping none until Back to reality; Undo and the journal; the
+journal's refusals), share galaxies (phone and desk: the sender watched until stars are set going; opened, the chip seen
+counting with Skip and then Watch offered, the stars reaching as far as the sender's within 2 %, the camera where it was;
+on a phone slowed to a quarter second a frame, Skip tapped mid-way, every galaxy to the bit). *Next here:* a replay of
+many billions of years with a computer's stars takes long (about 30 s for 7 Gyr of the Local Group here): faster star
+steps (a worker, or the graphics chip) would help.

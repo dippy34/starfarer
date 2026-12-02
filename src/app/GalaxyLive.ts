@@ -75,6 +75,20 @@ export interface Member {
 /** How a pair of members is watched for what happens (`GalaxyLive.notice`): see `GalaxyLive.pairWatch`. */
 export interface PairWatch { closing: boolean; merged: boolean; last: number; lastApart: number }
 
+/** A member's centre as a change left it (galactocentric kpc and kpc/Gyr), by its place among the members; `joined`: it joined with that change (a galaxy made). */
+export interface ChangedCentre { i: number; joined: boolean; pos: Vec; vel: Vec; scale: number; on: boolean }
+
+/**
+ * A change, as a link replays it (src/app/GalaxyGod.ts): when (the galaxies' clock stands while a change is made, so
+ * each is made at one moment), and the members it left otherwise than it found them.
+ */
+export interface JournalEntry { t: number; changed: ChangedCentre[] }
+
+/** a member's centre as it stands (to tell later what a change did to it) */
+interface CentreNow { pos: Vec; vel: Vec; scale: number; on: boolean }
+const nowOf = (m: Member): CentreNow => ({ pos: [...m.centre.pos] as Vec, vel: [...m.centre.vel] as Vec, scale: m.scale, on: m.centre.on });
+const same3 = (a: Vec, b: Vec) => a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
+
 /** What a galaxy simulation was at one moment (GalaxyLive.snapshot), to go back to. */
 export interface GalaxyState {
   readonly t: number;
@@ -83,6 +97,9 @@ export interface GalaxyState {
   readonly vel: Float64Array;
   readonly log: number;
   readonly pairs: readonly [string, { lastApart: number; merged: boolean; last: number; closing: boolean }][];
+  /** the journal's length, and the change under way (see `GalaxyLive.journal`) */
+  readonly journal: number;
+  readonly mark: { t: number; centres: readonly CentreNow[] } | null;
 }
 
 /** A galaxy not weighed that keeps its place relative to the member that pulls it most. */
@@ -155,6 +172,17 @@ export class GalaxyLive {
   acted: GalaxyObj | null = null;
   /** galaxies taken away for good (made, and taken away again: src/app/GalaxyGod.ts): never members, never riders */
   readonly away = new Set<GalaxyObj>();
+  /** galaxies a replay makes later on (src/app/GalaxyGod.ts, a link's): not members until they join */
+  readonly waiting = new Set<GalaxyObj>();
+  /**
+   * What was changed and when, oldest first (each change at one moment: the clock stands while it is made): what a
+   * link replays, so that the stars of the page that opens it go through what they went through here.
+   */
+  readonly journal: JournalEntry[] = [];
+  /** the change under way: the members as they were before it, and when (into the journal as time goes on) */
+  private mark: { t: number; centres: CentreNow[] } | null = null;
+  /** whether the journal holds every change since it began (one opened from a link that kept none does not: its own links then keep none) */
+  journalKept = true;
   private pairs = new Map<string, { merging: Merging; last: number; closing: boolean }>();
 
   constructor(readonly world: GalaxyWorld) {}
@@ -171,7 +199,7 @@ export class GalaxyLive {
   begin(acted: GalaxyObj, budget: number, drawn?: (m: Member) => boolean): void {
     this.end();
     this.acted = acted;
-    const all: GalaxyObj[] = [this.world.milkyWay, ...this.world.galaxies].filter((o) => !this.away.has(o));
+    const all: GalaxyObj[] = [this.world.milkyWay, ...this.world.galaxies].filter((o) => !this.away.has(o) && !this.waiting.has(o));
     const at = galactocentric(acted);
     const near = all.filter((o) => len(sub(galactocentric(o), at)) <= GROUP_REACH);
     for (const o of near) {
@@ -267,6 +295,7 @@ export class GalaxyLive {
   join(obj: Galaxy, near: Member | null, budget: number): Member | null {
     const had = this.member(obj);
     if (had) return had;
+    this.waiting.delete(obj);
     const e = this.world.masses.get(obj.name);
     if (!e) return null;
     const w = weigh(e, shapeOf(this.world.model(obj), obj));
@@ -311,6 +340,8 @@ export class GalaxyLive {
    */
   advance(dt: number, budgetMs = Infinity): number {
     const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
+    // (time goes on: the change made while it stood is what it is)
+    this.settleMark();
     let done = 0;
     const cs = this.members.map((m) => m.centre);
     // (however little is asked, it is gone through: a step of what is left, never none)
@@ -429,6 +460,56 @@ export class GalaxyLive {
     if (m.stars?.awake) for (let i = m.stars.from; i < m.stars.to; i++) for (let k = 0; k < 3; k++) this.pos[3 * i + k] += d[k];
   }
 
+  /** A member's centre put where, and moving as, a change left it (a link's replay: galactocentric kpc and kpc/Gyr), its stars with it if set going. */
+  putCentre(m: Member, pos: Vec, vel: Vec): void {
+    const dp = sub(pos, m.centre.pos), dv = sub(vel, m.centre.vel);
+    m.centre.pos = [pos[0], pos[1], pos[2]];
+    m.centre.vel = [vel[0], vel[1], vel[2]];
+    if (m.stars?.awake) for (let i = m.stars.from; i < m.stars.to; i++) for (let k = 0; k < 3; k++) { this.pos[3 * i + k] += dp[k]; this.vel[3 * i + k] += dv[k]; }
+  }
+
+  // ---- what was changed, and when (a link replays it) ----
+
+  /** A change begins (the clock standing): the members as they are, to tell what it did when time goes on or the next begins. */
+  markChange(): void {
+    this.settleMark();
+    this.mark = { t: this.t, centres: this.members.map(nowOf) };
+  }
+
+  /** the change under way into the journal, if it changed anything */
+  private settleMark(): void {
+    const e = this.pending();
+    this.mark = null;
+    if (e) this.journal.push(e);
+  }
+
+  /** the change under way as the journal would have it (null: none, or it changed nothing) */
+  private pending(): JournalEntry | null {
+    const k = this.mark;
+    if (!k) return null;
+    const changed: ChangedCentre[] = [];
+    this.members.forEach((m, i) => {
+      const was = k.centres[i], c = m.centre;
+      if (was && same3(was.pos, c.pos) && same3(was.vel, c.vel) && was.scale === m.scale && was.on === c.on) return;
+      changed.push({ i, joined: !was, pos: [...c.pos] as Vec, vel: [...c.vel] as Vec, scale: m.scale, on: c.on });
+    });
+    return changed.length ? { t: k.t, changed } : null;
+  }
+
+  /** The journal as a link had it (null: it kept none), to go on from (src/app/GalaxyGod.ts, adopt). */
+  keepJournal(j: readonly JournalEntry[] | null): void {
+    this.journal.length = 0;
+    this.mark = null;
+    this.journalKept = !!j;
+    if (j) for (const e of j) this.journal.push({ t: e.t, changed: e.changed.map((c) => ({ ...c, pos: [...c.pos] as Vec, vel: [...c.vel] as Vec })) });
+  }
+
+  /** The journal as a link writes it: what was changed and when, the change under way with it. */
+  journalNow(): JournalEntry[] {
+    const e = this.pending();
+    return e ? [...this.journal, e] : [...this.journal];
+  }
+
   /** Throw: the member's velocity as `v` (kpc/Gyr) relative to the Milky Way, its stars with it */
   throwAt(m: Member, v: Vec): void {
     const a = this.anchor();
@@ -488,6 +569,7 @@ export class GalaxyLive {
       centres: this.members.map((m) => ({ pos: [...m.centre.pos] as Vec, vel: [...m.centre.vel] as Vec, on: m.centre.on, scale: m.scale, awake: !!m.stars?.awake })),
       pos: this.pos.slice(), vel: this.vel.slice(), log: this.log.length,
       pairs: [...this.pairs].map(([k, p]) => [k, { lastApart: p.merging.lastApart, merged: p.merging.merged, last: p.last, closing: p.closing }]),
+      journal: this.journal.length, mark: this.mark,
     };
   }
 
@@ -519,6 +601,9 @@ export class GalaxyLive {
       merging.lastApart = p.lastApart; merging.merged = p.merged;
       this.pairs.set(k, { merging, last: p.last, closing: p.closing });
     }
+    // (what was changed as it was then: the changes since, undone, are not replayed; one under way then is again)
+    this.journal.length = Math.min(this.journal.length, s.journal);
+    this.mark = s.mark ? { t: s.mark.t, centres: [...s.mark.centres] } : null;
   }
 
   /** The members in this order (all of them, each once), their light with them: as a link has them (src/app/GalaxyGod.ts, adopt). */
@@ -561,6 +646,9 @@ export class GalaxyLive {
   /** Back to reality: every galaxy where it was, nothing simulated */
   end(): void {
     this.acted = null;
+    this.journal.length = 0;
+    this.mark = null;
+    this.journalKept = true;
     for (const m of this.members) m.obj.upos.copy(m.was);
     for (const r of this.riders) r.obj.upos.copy(r.was);
     this.members = [];

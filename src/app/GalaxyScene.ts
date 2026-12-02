@@ -4,8 +4,8 @@
  * their kind, catalogue entry and stars), the galaxies' clock, and each member's centre: where it is, how
  * it moves, its mass as a multiple of its own, whether it is there, whether its stars are drawn and set going;
  * what has happened (the live sheet's log), and how each pair is watched for what happens next (so that it is
- * told as it would have been). Not each star: a link opened lays them out afresh about their galaxies
- * (src/app/GalaxyGod.ts, adopt), set going where they were.
+ * told as it would have been); and what was changed and when (the journal), so that the page that opens it
+ * can go through it all again, its stars with it (src/app/GalaxyGod.ts, adopt: a replay). Not each star.
  *
  * Bytes as the changed universe's (src/app/SceneWorld.ts: its Writer and Reader), the form's version first.
  * Read as a stranger's: every count and length capped, every number finite and in range, every name and key
@@ -13,7 +13,7 @@
  */
 import { HOLE_FACTOR } from '../universe/BlackHoles';
 import { MADE_KINDS, type MadeKind } from '../universe/MadeGalaxy';
-import type { PairWatch } from './GalaxyLive';
+import type { JournalEntry, PairWatch } from './GalaxyLive';
 import { bad, Reader, Writer } from './SceneWorld';
 
 export const GALAXY_FORMAT = 1;
@@ -21,8 +21,8 @@ export const GALAXY_FORMAT = 1;
 /** a member's key: the Milky Way, a catalogued galaxy by its name, a galaxy made by its place among those made */
 export const MEMBER_KEY = /^(mw|name:[^\u0000-\u001f\u007f-\u009f]{1,80}|made:\d{1,2})$/;
 
-/** what a reading may hold at most: galaxies made, members, lines of the log */
-export const GALAXY_LIMITS = { made: 16, members: 64, log: 32 } as const;
+/** what a reading may hold at most: galaxies made, members, lines of the log, changes in the journal (more: none kept, and no replay) */
+export const GALAXY_LIMITS = { made: 16, members: 64, log: 32, journal: 64 } as const;
 
 /** A galaxy made, as it is made again: its kind, its number among those ever made (its name), beside which galaxy, its catalogue entry, its stars. */
 export interface MadeScene {
@@ -57,6 +57,8 @@ export interface GalaxyScene {
   log: { t: number; i: number; j: number; r: number | null }[];
   /** how each pair of `centres` (i < j, in order) is watched for what happens (src/app/GalaxyLive.ts, pairWatch; null: not looked at yet) */
   pairs: (PairWatch | null)[];
+  /** what was changed and when (src/app/GalaxyLive.ts, journal: the members by their place in `centres`), to be replayed; null: not kept */
+  journal: JournalEntry[] | null;
 }
 
 /** the ranges: a place within 100 Mpc (kpc), a speed below light's (kpc/Gyr), the galaxies' clock within 100 Gyr */
@@ -104,6 +106,19 @@ export function encodeGalaxies(g: GalaxyScene): Uint8Array {
     o.u8(PAIR.seen | (p.closing ? PAIR.closing : 0) | (p.merged ? PAIR.merged : 0) | (last ? PAIR.last : 0) | (apart ? PAIR.apart : 0));
     if (last) o.f64(p.last);
     if (apart) o.f64(p.lastApart);
+  }
+  o.u8(g.journal ? 1 : 0);
+  if (g.journal) {
+    o.uint(g.journal.length);
+    for (const e of g.journal) {
+      o.f64(e.t);
+      o.uint(e.changed.length);
+      for (const c of e.changed) {
+        o.uint(c.i); o.u8((c.joined ? 1 : 0) | (c.on ? 2 : 0));
+        o.f64(c.scale);
+        for (const x of [...c.pos, ...c.vel]) o.f64(x);
+      }
+    }
   }
   return o.done();
 }
@@ -180,7 +195,42 @@ export function decodeGalaxies(bytes: Uint8Array): GalaxyScene {
       if (real) { within(last, 0, 4 * PLACE_MOST, 'how far apart two galaxies were'); within(lastApart, 0, t, 'when two galaxies were last apart'); }
       pairs.push({ closing: !!(flags & PAIR.closing), merged: !!(flags & PAIR.merged), last, lastApart });
     }
-    return { acted, made, t, centres, log, pairs };
+    const kept = r.u8();
+    if (kept > 1) bad('its record of changes is of a form this app does not know');
+    let journal: JournalEntry[] | null = null;
+    if (kept) {
+      journal = [];
+      const joined = new Set<number>();
+      let before = 0;
+      const nJournal = r.uint(GALAXY_LIMITS.journal);
+      for (let k = 0; k < nJournal; k++) {
+        const et = f();
+        const nChanged = r.uint(GALAXY_LIMITS.members);
+        if (nChanged < 1 || nChanged > nCentres) bad('a change in it changed none of its galaxies');
+        const changed: JournalEntry['changed'] = [];
+        let prev = -1;
+        for (let q = 0; q < nChanged; q++) {
+          const i = r.uint(GALAXY_LIMITS.members);
+          if (!(i > prev && i < nCentres)) bad('a change in it names none of its galaxies');
+          prev = i;
+          const flags = r.u8();
+          if (flags > 3) bad('a change in it is of no kind this app knows');
+          const isJoin = !!(flags & 1);
+          if (isJoin && (!centres[i].key.startsWith('made:') || joined.has(i))) bad('a galaxy in it joined that was not made, or joined twice');
+          if (isJoin) joined.add(i);
+          const scale = f(), v = [f(), f(), f(), f(), f(), f()];
+          if (real) {
+            within(scale, HOLE_FACTOR[0] * 0.999999, HOLE_FACTOR[1] * 1.000001, 'the mass of a galaxy changed');
+            for (let d = 0; d < 3; d++) within(v[d], -PLACE_MOST, PLACE_MOST, 'where a galaxy changed was put');
+            if (!(Math.hypot(v[3], v[4], v[5]) < SPEED_MOST)) bad('a galaxy in it was thrown faster than light');
+          }
+          changed.push({ i, joined: isJoin, pos: [v[0], v[1], v[2]], vel: [v[3], v[4], v[5]], scale, on: !!(flags & 2) });
+        }
+        if (real) { within(et, before, t, 'when a change was made'); before = et; }
+        journal.push({ t: et, changed });
+      }
+    }
+    return { acted, made, t, centres, log, pairs, journal };
   };
   const first = new Reader(bytes);
   pass(first, false);

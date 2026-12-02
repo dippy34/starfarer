@@ -23,11 +23,11 @@ import { FLICK_SLOWEST, fingerVelocity, onPlane, type FingerAt } from './Powers'
 import { G, KMS, type Vec } from '../sim/GalaxyDynamics';
 import { Galaxy, type GalaxyData } from '../universe/Galaxies';
 import { MADE_STARS, madeEntry, madeGalaxyData, madeMass, madeRadius, type MadeKind } from '../universe/MadeGalaxy';
-import type { GalaxyScene } from './GalaxyScene';
+import { GALAXY_LIMITS, type GalaxyScene } from './GalaxyScene';
 import { bad } from './SceneWorld';
 import type { MilkyWay } from '../universe/MilkyWay';
 import type { SpaceObject } from '../universe/Body';
-import { galDir, galOfIcrf, type GalaxyLive, type GalaxyObj, type GalaxyState, type Member } from './GalaxyLive';
+import { galDir, galOfIcrf, type GalaxyLive, type GalaxyObj, type GalaxyState, type JournalEntry, type Member } from './GalaxyLive';
 import type { GalaxySwarm } from '../render/GalaxySwarm';
 import type { GalaxiesLayer } from '../render/GalaxiesLayer';
 import type { CameraRig } from './CameraRig';
@@ -51,6 +51,20 @@ export interface GalaxyApp {
 
 /** the stars drawn for the galaxies in all: a phone's or a headset's, a computer's */
 const STARS_LEAN = 14_000, STARS = 36_000;
+/** a replay steps this long each frame (ms): a phone's, a computer's (the frame goes slower meanwhile: a few seconds) */
+const REPLAY_MS_LEAN = 28, REPLAY_MS = 36;
+/** a change is made again once the replay's clock is within this of its moment (Gyr: a year) */
+const REPLAY_EPS = 1e-9;
+
+/** a link's simulation as it is gone through again: the link, the next change, the galaxies made again, and how it begins */
+interface Replay {
+  s: GalaxyScene;
+  next: number;
+  made: Galaxy[];
+  acted: GalaxyObj;
+  budget: number;
+  drawn: (m: Member) => boolean;
+}
 /** a watch goes at a pace at which the closest two galaxies cross the distance between them in this many seconds */
 const WATCH_CROSS = 10;
 /** the slowest and fastest the galaxies' clock goes (Gyr a second) */
@@ -70,7 +84,7 @@ export const GALAXY_LEFT_OUT: readonly string[] = [
   'The expansion of the universe: far galaxies stay where they are',
   'Small galaxies with no mass in our data ride along with the big one they are near',
   "Which way a galaxy turns, where it is not measured (it is for the Milky Way, M31 and M33)",
-  'A link or a save keeps each galaxy, where it is and how it moves, not each star: opened, their stars are laid out afresh about them',
+  'A link or a save keeps each galaxy and every change made, not each star: opened, it is played again from the start, the stars drawn afresh (Skip lays them out afresh at the end)',
 ];
 
 /** A stretch of the galaxies' time in words: "4.1 billion years", "350 million years", "20,000 years". */
@@ -167,6 +181,8 @@ export class GalaxyGod {
   private change(begun = false): void {
     this.undos.push(begun ? 'begun' : this.live.snapshot());
     if (this.undos.length > UNDO_MOST) this.undos.shift();
+    // (what it changes goes into the journal when time goes on: a link replays it)
+    this.live.markChange();
     this.watching = false;
     this.rate = 0;
     this.offered = true;
@@ -174,6 +190,7 @@ export class GalaxyGod {
 
   /** Mass: the slider from a tenth of its mass to ten times it (`factor`) */
   setMass(o: GalaxyObj, factor: number): void {
+    this.skipReplay();
     const m = this.member(o, true);
     if (!m || factor === m.scale) { if (this.began && !this.massHolding) this.reality(true); return; }
     if (!this.massHolding) this.change(this.began);
@@ -183,12 +200,14 @@ export class GalaxyGod {
   /** a finger on the mass slider: one change from when it comes down until it lifts */
   massHolding = false;
   massHeld(o: GalaxyObj, held: boolean): void {
+    this.skipReplay();
     if (held && !this.massHolding && this.member(o, true)) this.change(this.began);
     this.massHolding = held;
   }
 
   /** Remove: the galaxy taken away, its stars and the small ones riding with it */
   remove(o: GalaxyObj): void {
+    this.skipReplay();
     const m = this.member(o, true);
     if (!m || !m.centre.on) return;
     this.change(this.began);
@@ -203,6 +222,7 @@ export class GalaxyGod {
    * the stars it is made with; it joins the simulation (or begins it). Returns it, or null.
    */
   make(kind: MadeKind, near: GalaxyObj): Galaxy | null {
+    this.skipReplay();
     if (!this.weighed(near) || this.elsewhere(near) || this.live.gone(near)) return null;
     const n = ++this.madeNumber;
     const place = this.besidePlace(near, madeRadius(kind, MADE_STARS[kind]) * KPC);
@@ -276,6 +296,8 @@ export class GalaxyGod {
   /** The simulation as a link keeps it: what began it, the galaxies made, the clock, each member's centre, what has happened (null: none runs). */
   scene(): GalaxyScene | null {
     const live = this.live;
+    // (while a link's is gone through again: that link's, as it was shared)
+    if (this.replay) return this.replay.s;
     if (!this.on || !live.acted) return null;
     const made = this.alive().map(({ g, near, n }) => {
       const d = g.data, e = live.world.masses.get(g.name);
@@ -292,15 +314,19 @@ export class GalaxyGod {
       const [kind, i, j, r] = e.text.split(':');
       return { t: e.t, i: Number(i), j: Number(j), r: kind === 'closest' ? Number(r) : null };
     });
-    return { acted: this.keyOf(live.acted), made, t: live.t, centres, log, pairs: live.pairWatch() };
+    const journal = live.journalKept ? live.journalNow() : null;
+    return { acted: this.keyOf(live.acted), made, t: live.t, centres, log, pairs: live.pairWatch(), journal: journal && journal.length <= GALAXY_LIMITS.journal ? journal : null };
   }
 
   /**
-   * A simulation a link keeps, made again: the galaxies made, made again (their names their own numbers);
-   * the group begun from the galaxy that began it, the made ones not in it joining; each member's centre,
-   * mass and state as it has them, the clock, what has happened; the stars laid out afresh about their
-   * galaxies, set going where they were (a link keeps each galaxy, not each star). Time waits, Watch
-   * offered; nothing to undo. Throws WorldError, with a few plain words, if it cannot be made again here.
+   * A simulation a link keeps, made again: the galaxies made, made again (their names their own numbers), and
+   * what began it. Where it has stars set going and keeps what was changed and when (its journal), it is gone
+   * through again from its start, at speed, a frame at a time (`replaying`), each change made at its moment and
+   * each galaxy made joining when it was made, so that its stars go through what they went through on the page
+   * that sent it (statistically: they are drawn afresh); at its end every centre is put as kept, to the bit.
+   * Otherwise (or on Skip) it is put at once: each centre, the clock and what has happened as it has them, the
+   * stars laid out afresh about their galaxies, set going where they were. Time then waits, Watch offered;
+   * nothing to undo. Throws WorldError, with a few plain words, if it cannot be made again here.
    */
   adopt(s: GalaxyScene): void {
     this.reality(true);
@@ -324,35 +350,153 @@ export class GalaxyGod {
     const budget = this.app.lean ? STARS_LEAN : STARS;
     // (drawn as stars where it says: which galaxies are depends on what there was when it began, not on what there is now)
     const withStars = new Set(s.centres.filter((c) => c.stars).map((c) => c.key));
-    this.live.begin(acted, budget, (m) => withStars.has(this.keyOf(m.obj)));
-    for (const [k, g] of made.entries()) if (!this.live.member(g)) this.live.join(g, this.live.member(this.made[this.made.length - made.length + k].near) ?? null, budget);
-    // (each member as it names it, in its order: a member it does not name, or one it names that is not one, cannot be made again)
-    const byKey = new Map(this.live.members.map((m) => [this.keyOf(m.obj), m]));
-    if (byKey.size !== s.centres.length || s.centres.some((c) => !byKey.has(c.key))) {
-      this.reality(true);
-      bad('its galaxies could not be made again here');
-    }
-    this.live.reorder(s.centres.map((c) => byKey.get(c.key)!));
-    for (const [k, c] of s.centres.entries()) {
-      const m = this.live.members[k];
-      m.centre.pos = [...c.pos];
-      m.centre.vel = [...c.vel];
-      m.centre.on = c.on;
-      this.live.setScale(m, c.scale);
-    }
-    this.live.t = s.t;
-    for (const e of s.log) this.live.log.push({ t: e.t, text: e.r === null ? `merged:${e.i}:${e.j}` : `closest:${e.i}:${e.j}:${e.r}` });
-    // (and what happens next told as it would have been: how each pair was watched)
-    this.live.setPairWatch(s.pairs);
-    for (const [k, c] of s.centres.entries()) if (c.awake) this.live.wakeStars(this.live.members[k]);
-    // (each galaxy where its centre is from now, not from the next frame: a link's camera is put from the galaxy it was at)
-    this.live.place();
-    this.app.swarm.build(this.live, (x) => this.app.galaxies.modelOf(x));
+    const plan: Replay = { s, next: 0, made, acted, budget, drawn: (m) => withStars.has(this.keyOf(m.obj)) };
     this.undos = [];
     this.watching = false;
     this.rate = 0;
-    this.offered = true;
     this.moving = null;
+    if (this.startReplay(plan)) return;
+    this.putFinal(plan);
+  }
+
+  /**
+   * The replay begun, if there is one to show and it can be: stars set going by the end, the journal kept, every
+   * galaxy made but the one that began it joining with a change, and the group it begins with the link's but those.
+   */
+  private startReplay(r: Replay): boolean {
+    const { s, made } = r;
+    if (!s.journal || !s.centres.some((c) => c.awake)) return false;
+    const joins = new Set(s.journal.flatMap((e) => e.changed.filter((c) => c.joined).map((c) => s.centres[c.i].key)));
+    const later = made.filter((_, k) => `made:${k}` !== s.acted);
+    if (joins.has(s.acted) || made.some((_, k) => `made:${k}` !== s.acted && !joins.has(`made:${k}`))) return false;
+    for (const g of later) this.live.waiting.add(g);
+    this.live.begin(r.acted, r.budget, r.drawn);
+    const keys = this.live.members.map((m) => this.keyOf(m.obj)).sort().join('|');
+    const want = s.centres.map((c) => c.key).filter((k) => !joins.has(k)).sort().join('|');
+    if (keys !== want) { this.live.end(); this.live.waiting.clear(); return false; }
+    this.replay = r;
+    this.offered = false;
+    this.live.place();
+    this.app.swarm.build(this.live, (x) => this.app.galaxies.modelOf(x));
+    return true;
+  }
+
+  /** The link's simulation put at once (or at the end of a skipped replay): see `adopt`. */
+  private putFinal(r: Replay): void {
+    const { s, made, budget } = r;
+    this.replay = null;
+    this.live.waiting.clear();
+    this.live.begin(r.acted, budget, r.drawn);
+    for (const g of made) if (!this.live.member(g)) this.live.join(g, this.live.member(this.made.find((x) => x.g === g)?.near ?? g) ?? null, budget);
+    // (each member as it names it, in its order: a member it does not name, or one it names that is not one, cannot be made again)
+    if (!this.putCentres(s)) {
+      this.reality(true);
+      bad('its galaxies could not be made again here');
+    }
+    for (const [k, c] of s.centres.entries()) if (c.awake) this.live.wakeStars(this.live.members[k]);
+    this.ended(s);
+  }
+
+  /** every member put as the link has it, in its order (false: the members are not the link's) */
+  private putCentres(s: GalaxyScene): boolean {
+    const live = this.live;
+    const byKey = new Map(live.members.map((m) => [this.keyOf(m.obj), m]));
+    if (byKey.size !== s.centres.length || s.centres.some((c) => !byKey.has(c.key))) return false;
+    live.reorder(s.centres.map((c) => byKey.get(c.key)!));
+    for (const [k, c] of s.centres.entries()) {
+      const m = live.members[k];
+      live.putCentre(m, c.pos, c.vel);
+      if (m.scale !== c.scale) live.setScale(m, c.scale);
+      m.centre.on = c.on;
+    }
+    return true;
+  }
+
+  /** the clock, what has happened and what was changed as the link has them; each galaxy placed; Watch offered */
+  private ended(s: GalaxyScene): void {
+    const live = this.live;
+    live.t = s.t;
+    live.log.length = 0;
+    for (const e of s.log) live.log.push({ t: e.t, text: e.r === null ? `merged:${e.i}:${e.j}` : `closest:${e.i}:${e.j}:${e.r}` });
+    // (and what happens next told as it would have been: how each pair was watched)
+    live.setPairWatch(s.pairs);
+    // (what was changed goes on in this page's own links: the link's, or none kept if it kept none)
+    live.keepJournal(s.journal);
+    // (each galaxy where its centre is from now, not from the next frame: a link's camera is put from the galaxy it was at)
+    live.place();
+    this.app.swarm.build(live, (x) => this.app.galaxies.modelOf(x));
+    this.watching = false;
+    this.rate = 0;
+    this.offered = true;
+  }
+
+  /** a link's simulation being gone through again (its stars with it) to the moment it was shared */
+  private replay: Replay | null = null;
+  get replaying(): boolean { return !!this.replay; }
+
+  /** how far the replay has come, in the unit of its end: "0.66 of 1 billion years", "498 of 537 million years" */
+  replayWords(): string {
+    const r = this.replay;
+    if (!r) return '';
+    const of = yearsWords(r.s.t);
+    const n = Math.min(this.live.t, r.s.t) / (r.s.t >= 1 ? 1 : 1e-3);
+    const now = n <= 0 ? '0' : Number(n.toPrecision(n < 10 ? 2 : 3)).toLocaleString('en-US');
+    return `${now} of ${of}`;
+  }
+
+  /** the replay on, as far as `ms` of stepping allows; each change made at its moment; at its end, every centre put as kept */
+  private stepReplay(ms: number): void {
+    const r = this.replay!, live = this.live, journal = r.s.journal!;
+    const t0 = performance.now();
+    for (;;) {
+      const e = journal[r.next];
+      const until = e ? e.t : r.s.t;
+      if (live.t < until - REPLAY_EPS) {
+        live.advance(until - live.t, ms - (performance.now() - t0));
+        if (performance.now() - t0 >= ms) return;
+        continue;
+      }
+      if (!e) break;
+      // (a change it cannot make here: straight to the end)
+      if (!this.replayChange(e, r)) { this.skipReplay(); return; }
+      r.next++;
+    }
+    this.replay = null;
+    if (!this.putCentres(r.s)) { this.replay = r; this.skipReplay(); return; }
+    // (stars the sender's tides had set going, by a hair not set going here: set going now)
+    for (const [k, c] of r.s.centres.entries()) if (c.awake) live.wakeStars(live.members[k]);
+    this.ended(r.s);
+    this.app.hud.toast('Replayed: as it was shared');
+  }
+
+  /** a change of the journal made again: each member it changed as it left it, a galaxy made joining (false: it cannot be) */
+  private replayChange(e: JournalEntry, r: Replay): boolean {
+    let joined = false;
+    for (const c of e.changed) {
+      const key = r.s.centres[c.i].key;
+      let m = this.live.members.find((x) => this.keyOf(x.obj) === key) ?? null;
+      if (c.joined) {
+        const g = r.made[Number(key.slice(5))];
+        if (m || !g) return false;
+        const near = this.made.find((x) => x.g === g)?.near;
+        m = this.live.join(g, near ? this.live.member(near) ?? null : null, r.budget);
+        joined = true;
+      }
+      if (!m) return false;
+      this.live.putCentre(m, c.pos, c.vel);
+      if (m.scale !== c.scale) this.live.setScale(m, c.scale);
+      m.centre.on = c.on;
+    }
+    if (joined) this.app.swarm.build(this.live, (x) => this.app.galaxies.modelOf(x));
+    return true;
+  }
+
+  /** Skip: straight to the moment the link was shared, its stars laid out afresh there (as a link that keeps no journal opens) */
+  skipReplay(): void {
+    const r = this.replay;
+    if (!r) return;
+    this.replay = null;
+    this.putFinal({ ...r, next: 0 });
   }
 
   /** the galaxy a made one was made beside (where its card goes when it is taken away again) */
@@ -365,6 +509,7 @@ export class GalaxyGod {
 
   /** Move on (or off) for a galaxy */
   toggleMove(o: GalaxyObj | null): void {
+    this.skipReplay();
     // (Move turned off with nothing moved: a simulation begun only for it is ended, as if it had never begun)
     if (this.moveBegan && !this.holding) { this.moveBegan = false; this.moving = null; if (!this.undos.length) this.reality(true); return; }
     this.moving = o && this.moving !== o && this.member(o, true) ? o : null;
@@ -382,6 +527,7 @@ export class GalaxyGod {
    * the finger went. One change, the galaxies' clock standing while it is held.
    */
   grab(x: number, y: number, touch: boolean, t: number): Hold | null {
+    this.skipReplay();
     const o = this.moving, m = o && this.live.member(o);
     if (!o || !m || !m.centre.on) return null;
     const rel = o.upos.sub(this.app.rig.upos, new Vector3());
@@ -485,6 +631,7 @@ export class GalaxyGod {
 
   /** Watch: the galaxies' clock goes at the watch's pace (beginning the simulation for a galaxy of measured motion) */
   watch(o?: GalaxyObj | null): void {
+    this.skipReplay();
     if (o && !this.member(o, true)) return;
     if (!this.on) return;
     this.watching = true;
@@ -494,6 +641,8 @@ export class GalaxyGod {
   }
 
   stop(): void {
+    // (Stop while a link's is gone through again: Skip)
+    if (this.replay) { this.skipReplay(); return; }
     this.watching = false;
     this.rate = 0;
     this.offered = this.on;
@@ -502,6 +651,7 @@ export class GalaxyGod {
   /** each frame: the clock on (as far as `budgetMs` of stepping allows), and the watch's pace kept */
   frame(rawDt: number, budgetMs: number): void {
     if (!this.on) { this.rate = 0; this.watching = false; this.offered = false; return; }
+    if (this.replay) { this.stepReplay(this.app.lean ? REPLAY_MS_LEAN : REPLAY_MS); return; }
     if (this.holding || this.massHolding) return;
     if (this.watching) {
       // (the pace eases to the watch's, so that a close pass slows the clock without a jolt)
@@ -516,17 +666,20 @@ export class GalaxyGod {
 
   /** Time sheet: Pause and play */
   togglePause(): void {
+    if (this.replay) { this.skipReplay(); return; }
     if (this.rate > 0) { this.watching = false; this.rate = 0; this.offered = true; }
     else this.watch();
   }
 
   faster(): void {
+    this.skipReplay();
     if (!this.rate) { this.watch(); return; }
     this.pace = Math.min(this.pace * 2, 64);
     this.rate = Math.min(RATE_MOST, this.rate * 2);
   }
 
   slower(): void {
+    this.skipReplay();
     if (!this.rate) return;
     this.pace = Math.max(this.pace / 2, 1 / 64);
     this.rate = Math.max(RATE_LEAST, this.rate / 2);
@@ -538,6 +691,7 @@ export class GalaxyGod {
 
   /** Undo: back to just before the last change; the change that began the simulation undone, nothing is simulated */
   undo(): void {
+    this.skipReplay();
     const s = this.undos.pop();
     if (!s) return;
     if (s === 'begun') { this.reality(true); this.app.hud.toast('The galaxies are back where they are'); return; }
@@ -553,9 +707,11 @@ export class GalaxyGod {
 
   /** every galaxy back where it was, nothing simulated (`quiet`: no toast) */
   reality(quiet = false): void {
-    if (!this.on) return;
+    this.replay = null;
+    if (!this.on) { this.live.waiting.clear(); return; }
     this.live.end();
     this.settleMade();
+    this.live.waiting.clear();
     this.app.swarm.clear();
     this.undos = [];
     this.rate = 0;
