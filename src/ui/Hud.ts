@@ -164,11 +164,20 @@ export interface HudState {
    * leaves out, and what has happened, newest first. `where`: the star whose planetary system it runs
    * in (null: the Solar System; it runs in one system at a time).
    */
-  live: { since: string; mark: string; slow: string; rails: string; leftOut: readonly string[]; log: { day: string; text: string }[]; where: string | null } | null;
+  live: {
+    since: string; mark: string; slow: string; rails: string; leftOut: readonly string[]; log: { day: string; text: string }[]; where: string | null;
+    /** in place of the sentence about the worlds (the galaxies' own: src/app/GalaxyGod.ts), what Back to reality puts back, and what an empty log says */
+    about?: string; back?: string; quiet?: string;
+  } | null;
   /** what has just come back with the real universe, for the mark ("the real Solar System again") */
   realWhat: string;
   /** the last change can be undone */
   undo: boolean;
+  /**
+   * The galaxies' own clock, while galaxies are simulated (src/app/GalaxyGod.ts), in place of the date:
+   * how far on it is ("Now", "1.1 billion years on") and how it goes ("galaxy time", "paused").
+   */
+  era?: { when: string; line: string } | null;
   /** the real Solar System has just come back (Back to reality, or its first change undone): Undo is offered at the top for a moment */
   realAgain: boolean;
   /** a real black hole's mass was just changed, with no live physics on: the pill at the top is Undo for a moment, as after Back to reality */
@@ -1062,11 +1071,13 @@ export class Hud {
     const [day, clock] = splitDate(s.date);
     const ship = s.ship ?? null;
     // (one line: at real time only the date; otherwise the date and how fast time runs, in words, or "fast" where the line would not fit)
-    setText(this.$('.clock b'), shortDay(day));
-    setText(this.$('.clock small'), ship ? (s.paused ? 'paused' : ship.chip) : clockLine(shortDay(day), s.rate, s.paused));
+    const era = s.era ?? null;
+    setText(this.$('.clock b'), era ? era.when : shortDay(day));
+    setText(this.$('.clock small'), era ? (s.paused ? 'paused' : era.line) : ship ? (s.paused ? 'paused' : ship.chip) : clockLine(shortDay(day), s.rate, s.paused));
+    this.$('.clock small').hidden = !!era && !s.paused && !era.line;
     this.$('.clock').classList.toggle('paused', s.paused);
-    setText(this.$('.time-date'), longDay(day));
-    setText(this.$('.time-clock'), `${clock} UTC`);
+    setText(this.$('.time-date'), era ? era.when : longDay(day));
+    setText(this.$('.time-clock'), era ? "The galaxies' own clock" : `${clock} UTC`);
     setText(this.$('.time-rate'), s.paused ? 'Paused' : ship ? ship.chip : s.live?.slow ? `${s.speed ?? s.rate} asked, ${s.live.slow}` : (s.speed ?? s.rate));
     this.renderShipTime(ship);
     this.$('.time').classList.toggle('paused', s.paused);
@@ -1200,6 +1211,8 @@ export class Hud {
     chip.classList.toggle('ended', w.ended);
     chip.classList.toggle('offer', !!w.offer);
     setText(this.$('.watch-text'), w.text);
+    // (offered: the button says what it shows, "Watch what it does", or a galaxy's "Watch its future")
+    setText(this.$('.watch-start span'), w.offer ? w.text : 'Watch what it does');
     this.$('.watch-replay').hidden = !w.ended || !w.replay;
   }
 
@@ -1254,13 +1267,14 @@ export class Hud {
     // (shorter, 1 Dec 2026: "make it simple"; it was "everything here moves under its own gravity: each world pulls on every other, and
     // nothing is on its catalogued path any more")
     const what2 = live.where ? `${live.where} and its planets pull on each other: none follows its recorded orbit any more. Everything else stays real.` : 'every world here pulls on every other: none follows its recorded path any more.';
-    setText(this.$('.live-about'), `Since ${live.since} ${what2}${live.rails ? ` Carried on rails while time runs this fast: ${live.rails}.` : ''}`);
+    setText(this.$('.live-about'), live.about ?? `Since ${live.since} ${what2}${live.rails ? ` Carried on rails while time runs this fast: ${live.rails}.` : ''}`);
+    setText(this.$('.live-back small'), live.back ?? 'Puts the real Solar System back, as it was');
     const key = live.log.map((e) => `${e.day}\n${e.text}`).join('\n');
     if (key !== this.logKey) {
       this.logKey = key;
       this.$('.live-log').innerHTML = live.log.length
         ? live.log.map((e) => `<p><small>${escapeHtml(e.day)}</small>${escapeHtml(e.text)}</p>`).join('')
-        : '<p class="quiet">Nothing has collided, been thrown out or been captured yet.</p>';
+        : `<p class="quiet">${escapeHtml(live.quiet ?? 'Nothing has collided, been thrown out or been captured yet.')}</p>`;
     }
     const left = live.leftOut.join('\n');
     if (left !== this.leftOutKey) {

@@ -268,6 +268,30 @@ describe('the powers beyond the Solar System', () => {
     expect(reason(powersFor(nebula), 'mass')).toMatch(/No measured mass/);
   });
 
+  it("a galaxy weighed in our data: Mass, Move and Remove through the galaxies' own live physics; one at a time, and not when taken away", () => {
+    const galaxies = JSON.parse(readFileSync(new URL('../public/data/galaxies.json', import.meta.url), 'utf8')) as { galaxies: ConstructorParameters<typeof Galaxy>[0][] };
+    const m31 = new Galaxy(galaxies.galaxies.find((g) => g.name === 'Andromeda Galaxy')!, 0);
+    for (const object of [m31, new MilkyWay()]) {
+      const t = powersFor(object, 0, { galaxies: { on: false, weighed: true } });
+      // (the Milky Way is where everything is seen from: the others move about it)
+      expect([t.mass.works, t.size.works, t.move.works, t.add.works, t.remove.works]).toEqual([true, false, object === m31, false, true]);
+      for (const name of ['size', 'add'] as const) expect(reason(t, name).length).toBeLessThanOrEqual(60);
+      // (not weighed: none, and why)
+      expectNoPowers(powersFor(object, 0, { galaxies: { on: false, weighed: false } }));
+      // (galaxies of another group simulated, live physics among worlds, or taken away: none)
+      for (const where of [{ galaxies: { on: true, weighed: true, elsewhere: true } }, { live: 'solar' as const, galaxies: { on: false, weighed: true } }, { galaxies: { on: true, weighed: true, gone: true } }]) {
+        const n = powersFor(object, 0, where);
+        expectNoPowers(n);
+        expect(reason(n, 'move').length).toBeLessThanOrEqual(60);
+      }
+    }
+    // (while galaxies are simulated, the worlds' powers wait: one live physics at a time)
+    const earth = new Body(399, 'Earth', 'planet');
+    earth.gm = 3.986e14; earth.valid = true;
+    expectNoPowers(powersFor(earth, 0, { galaxies: { on: true } }));
+    expect(reason(powersFor(earth, 0, { galaxies: { on: true } }), 'mass')).toMatch(/Galaxies are being simulated/);
+  });
+
   it('a spacecraft and a place each give their own reason for every power', () => {
     const earth = new Body(399, 'Earth', 'planet');
     const file = JSON.parse(readFileSync(new URL('../public/data/spacecraft.json', import.meta.url), 'utf8')) as SpacecraftFile;
