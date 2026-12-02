@@ -142,7 +142,12 @@ describe('making a galaxy in god mode', () => {
     // (at rest in the galactocentric frame, as a galaxy of unmeasured motion starts; it falls towards Andromeda)
     expect(m.centre.vel).toEqual([0, 0, 0]);
     gg.watch();
-    for (let k = 0; k < 40; k++) { gg.frame(0.25, Infinity); app.galaxyLive.place(); }
+    // (as they set off nothing is said to have come close: a pair first looked at was taken to be closing in, and a closest
+    // approach of the two was told at the first step, 2 Dec 2026)
+    gg.frame(0.25, Infinity);
+    app.galaxyLive.place();
+    expect(app.galaxyLive.log).toEqual([]);
+    for (let k = 1; k < 40; k++) { gg.frame(0.25, Infinity); app.galaxyLive.place(); }
     expect(app.galaxyLive.t).toBeGreaterThan(0);
     expect(kpcBetween(made, andromeda)).toBeLessThan(apart);
     gg.undo();

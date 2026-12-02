@@ -28,6 +28,8 @@ import { HOLE_FACTOR } from '../universe/BlackHoles';
  *   h   the real black holes whose mass was changed (not live physics: nothing round them is simulated), each as its
  *       name, "~" and the factor on its measured mass (0.1 to 10), apart by "|": h=Sagittarius%20A*~4; left out: all
  *       as measured. A link written before has none, and is read as ever.
+ *   g   god mode at the galaxies: their simulation, packed (src/app/GalaxyScene.ts); left out: none runs. Never with w
+ *       (one live physics at a time). An app from before it passes it over, as any key it does not know.
  *
  * Readable on purpose: someone looking at a link that went wrong can see what it asked for. Numbers
  * carry 10 significant figures (the camera to a millimetre at the Earth's distance from it) and
@@ -75,6 +77,8 @@ export interface SceneView {
   holes?: [string, number][];
   /** the changed universe (SceneWorld.ts, packed and in base64url), or null: the real one */
   world: string | null;
+  /** the galaxies' simulation (GalaxyScene.ts, packed and in base64url); none, or left out: none runs */
+  galaxies?: string;
 }
 
 export type Decoded = { ok: true; view: SceneView } | { ok: false; why: string };
@@ -102,6 +106,7 @@ export function encodeLink(v: SceneView): string {
   parts.push(`t=${isoOf(v.jd)}`, `r=${short(v.rate, 12)}`, `p=${v.paused ? 1 : 0}`);
   if (v.world) parts.push(`w=${v.world}`);
   if (v.holes?.length) parts.push(`h=${encodeURIComponent(v.holes.map(([name, factor]) => `${name}~${short(factor, 6)}`).join('|'))}`);
+  if (v.galaxies) parts.push(`g=${v.galaxies}`);
   return parts.join('&');
 }
 
@@ -251,5 +256,9 @@ function read(fragment: string): SceneView {
   const h = f.get('h');
   const holes = h === undefined || h === '' ? [] : holesOf(h);
 
-  return { selected, at, camera: camera as [number, number, number], turn, fov, jd, rate, paused: p === '1', world: w ?? null, ...(holes.length ? { holes } : {}) };
+  const g = f.get('g');
+  if (g !== undefined && !/^[A-Za-z0-9_-]+$/.test(g)) fail('its galaxies could not be read');
+  if (g !== undefined && w !== undefined) fail('it holds two live physics at once');
+
+  return { selected, at, camera: camera as [number, number, number], turn, fov, jd, rate, paused: p === '1', world: w ?? null, ...(holes.length ? { holes } : {}), ...(g ? { galaxies: g } : {}) };
 }

@@ -72,6 +72,9 @@ export interface Member {
   stars: { from: number; to: number; awake: boolean; radius: number } | null;
 }
 
+/** How a pair of members is watched for what happens (`GalaxyLive.notice`): see `GalaxyLive.pairWatch`. */
+export interface PairWatch { closing: boolean; merged: boolean; last: number; lastApart: number }
+
 /** What a galaxy simulation was at one moment (GalaxyLive.snapshot), to go back to. */
 export interface GalaxyState {
   readonly t: number;
@@ -148,6 +151,10 @@ export class GalaxyLive {
   light: number[] = [];
   /** what has happened, oldest first: when (Gyr) and what */
   readonly log: { t: number; text: string }[] = [];
+  /** the galaxy whose change began it (null: none runs) */
+  acted: GalaxyObj | null = null;
+  /** galaxies taken away for good (made, and taken away again: src/app/GalaxyGod.ts): never members, never riders */
+  readonly away = new Set<GalaxyObj>();
   private pairs = new Map<string, { merging: Merging; last: number; closing: boolean }>();
 
   constructor(readonly world: GalaxyWorld) {}
@@ -157,10 +164,14 @@ export class GalaxyLive {
   /** the member that is this galaxy, if any */
   member(obj: GalaxyObj): Member | undefined { return this.members.find((m) => m.obj === obj); }
 
-  /** The weighed galaxies and the riders of `acted`'s group, its stars drawn from `budget` in all; nothing moves yet. */
-  begin(acted: GalaxyObj, budget: number): void {
+  /**
+   * The weighed galaxies and the riders of `acted`'s group, its stars drawn from `budget` in all (`drawn`:
+   * which members are drawn as stars, where a link says; else the heaviest and any made); nothing moves yet.
+   */
+  begin(acted: GalaxyObj, budget: number, drawn?: (m: Member) => boolean): void {
     this.end();
-    const all: GalaxyObj[] = [this.world.milkyWay, ...this.world.galaxies];
+    this.acted = acted;
+    const all: GalaxyObj[] = [this.world.milkyWay, ...this.world.galaxies].filter((o) => !this.away.has(o));
     const at = galactocentric(acted);
     const near = all.filter((o) => len(sub(galactocentric(o), at)) <= GROUP_REACH);
     for (const o of near) {
@@ -186,13 +197,13 @@ export class GalaxyLive {
       }
       if (host) this.riders.push({ obj: o, host, offset: sub(p, host.home), home: p, was: o.upos.clone() });
     }
-    this.drawStars(budget);
+    this.drawStars(budget, drawn);
   }
 
   /** The heaviest members' stars, and any made galaxy's, sampled from their looks; `budget` shared by the square root of their stars' masses. */
-  private drawStars(budget: number): void {
+  private drawStars(budget: number, pick?: (m: Member) => boolean): void {
     const heaviest = [...this.members].sort((a, b) => b.weighed.stars - a.weighed.stars).slice(0, STAR_GALAXIES);
-    const drawn = this.members.filter((m) => heaviest.includes(m) || m.weighed.from === 'made');
+    const drawn = this.members.filter(pick ?? ((m) => heaviest.includes(m) || m.weighed.from === 'made'));
     const weights = drawn.map((m) => Math.sqrt(m.weighed.stars));
     const sum = weights.reduce((a, b) => a + b, 0);
     const counts = drawn.map((_, i) => Math.max(500, Math.round((budget * weights[i]) / sum)));
@@ -381,7 +392,8 @@ export class GalaxyLive {
       const key = `${i}:${j}`;
       const r = len(sub(a.centre.pos, b.centre.pos));
       let p = this.pairs.get(key);
-      if (!p) { p = { merging: new Merging(), last: r, closing: true }; this.pairs.set(key, p); }
+      // (a pair first looked at is not yet closing in: taken to be, a closest approach was told the first step they were apart)
+      if (!p) { p = { merging: new Merging(), last: r, closing: false }; this.pairs.set(key, p); }
       const closing = r < p.last;
       // (a closest approach within three times the larger one's size: one worth telling)
       if (p.closing && !closing && r < 3 * Math.max(a.obj.radius, b.obj.radius) / KPC + 50) this.log.push({ t: this.t, text: `closest:${i}:${j}:${r}` });
@@ -509,8 +521,46 @@ export class GalaxyLive {
     }
   }
 
+  /** The members in this order (all of them, each once), their light with them: as a link has them (src/app/GalaxyGod.ts, adopt). */
+  reorder(order: Member[]): void {
+    if (order.length !== this.members.length || order.some((m) => !this.members.includes(m)) || new Set(order).size !== order.length) throw new Error('not the members');
+    const light = order.map((m) => this.light[this.members.indexOf(m)]);
+    this.members = order;
+    this.light = light;
+    this.pairs.clear();
+  }
+
+  /**
+   * How what happens is watched for, each pair of members, i < j in order (null: not looked at yet): whether they
+   * were closing in, whether they have merged, how far apart at the last look (kpc), the last time they were more than
+   * 5 kpc apart (Gyr). As a link keeps it (src/app/GalaxyScene.ts), so that what happens next is told as it would be.
+   */
+  pairWatch(): (PairWatch | null)[] {
+    const out: (PairWatch | null)[] = [];
+    for (let i = 0; i < this.members.length; i++) for (let j = i + 1; j < this.members.length; j++) {
+      const p = this.pairs.get(`${i}:${j}`);
+      out.push(p ? { closing: p.closing, merged: p.merging.merged, last: p.last, lastApart: p.merging.lastApart } : null);
+    }
+    return out;
+  }
+
+  /** The same put back (a link's, its members in its order). */
+  setPairWatch(watch: readonly (PairWatch | null)[]): void {
+    this.pairs.clear();
+    let k = 0;
+    for (let i = 0; i < this.members.length; i++) for (let j = i + 1; j < this.members.length; j++) {
+      const p = watch[k++];
+      if (!p) continue;
+      const merging = new Merging();
+      merging.lastApart = p.lastApart;
+      merging.merged = p.merged;
+      this.pairs.set(`${i}:${j}`, { merging, last: p.last, closing: p.closing });
+    }
+  }
+
   /** Back to reality: every galaxy where it was, nothing simulated */
   end(): void {
+    this.acted = null;
     for (const m of this.members) m.obj.upos.copy(m.was);
     for (const r of this.riders) r.obj.upos.copy(r.was);
     this.members = [];

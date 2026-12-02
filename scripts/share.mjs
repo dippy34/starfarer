@@ -22,8 +22,12 @@
 //     run ahead, with a finger held on the world in Move) reads the same on both
 //   - saved on this device (More): listed with a name and a date, opened again after the page is closed, deleted
 //     with two taps; with the storage full, and where the browser keeps nothing, it says so
+//   - god mode at the galaxies (src/app/GalaxyScene.ts): a galaxy made beside Andromeda through its card and watched a few
+//     hundred million years on, shared and opened in a fresh browser: every galaxy's centre where it was and moving as it
+//     was to the last bit, the same clock, the one made made again, the same selection and camera, a note that says so,
+//     and Watch offered to set them going on from there; at a desk, saved too, and the save opened after the page is closed
 // Usage: node scripts/share.mjs [baseUrl] [outDir]
-//   (SHARE_ONLY=view,running,exo,broken,live,saves: those blocks alone; SHARE_KINDS=phone,side,desk)
+//   (SHARE_ONLY=view,running,exo,broken,live,saves,galaxies: those blocks alone; SHARE_KINDS=phone,side,desk)
 import { collectErrors, launchBrowser, liveWay, openCard, undoOffered } from './lib/browser.mjs';
 import { fingers, phoneContext } from './lib/touch.mjs';
 import fs from 'node:fs';
@@ -188,6 +192,25 @@ const liveState = (page) => page.evaluate(() => {
     made: a.physics.made.map((b) => b.name), gone: a.system.bodies.filter((b) => a.system.isGone(b)).map((b) => b.name), log: a.physics.log.map((e) => e.text),
   };
 });
+
+/**
+ * The galaxies' simulation as the page has it (src/app/GalaxyLive.ts): its clock, each member's centre (where, how it
+ * moves, its mass as a multiple of its own, there or not, its stars drawn and set going), the galaxies made and still
+ * there, what has happened; and where the made ones are drawn.
+ */
+const galaxyState = (page) => page.evaluate(() => {
+  const a = window.app, live = a.galaxyLive;
+  if (!live.on) return { on: false, t: 0, members: [], made: [], at: [], log: [] };
+  const made = a.galaxies.galaxies.filter((g) => g.data.made && !a.galaxyGod.unmade.has(g));
+  return {
+    on: true, t: live.t,
+    members: live.members.map((m) => ({ name: m.name, pos: [...m.centre.pos], vel: [...m.centre.vel], on: m.centre.on, scale: m.scale, stars: !!m.stars, awake: !!m.stars?.awake })),
+    made: made.map((g) => g.name), at: made.map((g) => { const u = g.upos; return [u.xh, u.xl, u.yh, u.yl, u.zh, u.zl]; }),
+    log: live.log.map((e) => e.text),
+  };
+});
+/** The same galaxies, each where it was and moving as it was, to the last bit, at the same moment of their clock. */
+const sameGalaxies = (x, y) => x.on && y.on && x.t === y.t && JSON.stringify([x.members, x.made, x.log]) === JSON.stringify([y.members, y.made, y.log]);
 
 /**
  * The card's prediction for a world (the simulation run ahead with every pull counted: src/app/Foresight.ts), as the
@@ -436,6 +459,82 @@ for (const kind of kinds) {
     const again = await foresee(got.page, subject, kind);
     check(on('the card\'s prediction, the simulation run ahead with every pull counted, reads the same on both'), !!before && before === again && (kind !== 'phone' || /^With every pull counted, it hits Earth in [\d.]+ (hours|days)\.$/.test(again)), `"${before}" / "${again}"`);
     await got.page.screenshot({ path: path.join(outDir, `share-${kind}-live-opened.png`) });
+    await got.ctx.close();
+  }
+
+  // ------------------------------------------------------------------ god mode at the galaxies: shared and opened again; saved and opened again
+  if (want('galaxies') && kind !== 'side') galaxies: {
+    const { ctx, page } = await open(kind, `${base}?menu=0&time=${START}&paused=1&target=Earth&dist=6`);
+    // (setup: beside Andromeda, its card up, as Go leaves you there; the galaxies weighed)
+    await page.waitForFunction(() => !!window.app.findByName('Andromeda Galaxy') && window.app.galaxyMasses.size > 0, null, { timeout: 120000 });
+    await page.evaluate(() => { const a = window.app, g = a.findByName('Andromeda Galaxy'); a.placeNear(g, 6 * g.radius, 35, 15); a.select(g); });
+    await page.waitForFunction(() => document.querySelector('#hud .card h2')?.textContent === 'Andromeda Galaxy', null, { timeout: 20000 });
+    // a galaxy made beside it through the card (Add, a spiral), watched a few hundred million years on, then stopped
+    await press(page, '#hud .card [data-power="add"]');
+    await press(page, '#hud .card [data-act="add-spiral"]');
+    await page.waitForFunction(() => window.app.selection?.name === 'New galaxy', null, { timeout: 20000 }).catch(() => undefined);
+    await press(page, '#hud .hud-watch .watch-start');
+    await page.waitForFunction(() => window.app.galaxyLive.t > 0.3, null, { timeout: 600000 }).catch(() => undefined);
+    await press(page, '#hud .hud-watch .watch-stop').catch(() => undefined);
+    await frames(page, 3);
+    const s = await share(page, kind, 'card');
+    const sent = await galaxyState(page);
+    if (!s.url) { check(on('Share hands on a link of the galaxies'), false, 'nothing was shared'); await ctx.close(); break galaxies; }
+    const fragment = s.url.split('#')[1] ?? '';
+    check(on(`the link of galaxies changed (a galaxy made, ${(sent.t * 1000).toFixed(0)} million years on) holds them after g=, never a changed universe of worlds beside them: ${s.url.length} characters`),
+      /^v=1&o=New%20galaxy(&a=[^&]+)?&c=[^&]+&q=[^&]+(&f=[^&]+)?&t=[^&]+&r=[^&]+&p=1&g=[A-Za-z0-9_-]+$/.test(fragment) && sent.on && sent.made.join() === 'New galaxy' && sent.t > 0.3 && s.url.length < 16000,
+      fragment.replace(/&g=.*/, '&g=…'));
+    await ctx.close();
+
+    const got = await open(kind, s.url);
+    await got.page.waitForFunction(() => window.app.galaxyLive.on, null, { timeout: 120000 }).catch(() => undefined);
+    await frames(got.page, 3);
+    const after = await galaxyState(got.page);
+    const view = await scene(got.page);
+    const said = await note(got.page);
+    check(on('opened in a fresh browser: the same galaxies, the one made made again, each where it was and moving as it was to the last bit, at the same moment of their clock, and drawn there'),
+      sameGalaxies(after, sent) && JSON.stringify(after.at) === JSON.stringify(sent.at),
+      `${after.members.length} galaxies (${sent.members.length} sent); ${after.t} / ${sent.t} billion years; made ${JSON.stringify(after.made)}`);
+    const d = view.off && s.before.off ? apart(s.before, view) : { off: Infinity, look: Infinity };
+    check(on('the same selection and camera'), view.selected === 'New galaxy' && view.at === s.before.at && d.off < 1e-6 && d.look < 2e-5,
+      `${view.selected} at ${view.at}; ${(d.off * 1e6).toFixed(3)} millionths, ${(d.look * 57.3).toExponential(2)}°`);
+    check(on('a short plain note says the galaxies were changed, and how long since'),
+      /^A shared scene: New galaxy, \d+ \w+ \d{4}, \d\d:\d\d UTC, time paused\. Galaxies changed with god mode, [\d.]+ million years on\.$/.test(said), `"${said}"`);
+    // and on from there: Watch offered, and they go on
+    const offered = await got.page.evaluate(() => { const w = document.querySelector('#hud .hud-watch'); return !!w && !w.hidden && w.classList.contains('offer') ? w.querySelector('.watch-start')?.textContent ?? '' : ''; });
+    await got.page.screenshot({ path: path.join(outDir, `share-${kind}-galaxies-opened.png`) });
+    await press(got.page, '#hud .hud-watch .watch-start').catch(() => undefined);
+    const went = await got.page.waitForFunction((t) => window.app.galaxyLive.t > t + 0.05, sent.t, { timeout: 600000 }).then(() => true, () => false);
+    await press(got.page, '#hud .hud-watch .watch-stop').catch(() => undefined);
+    await frames(got.page, 3);
+    const on2 = await galaxyState(got.page);
+    check(on('Watch is offered, and from there they go on: the clock on, the galaxy made moving'),
+      offered === 'Watch what it does' && went && JSON.stringify(on2.at) !== JSON.stringify(sent.at), `"${offered}"; ${on2.t} billion years`);
+    if (kind === 'desk') {
+      // saved on this device; the page opened again at the Earth, the real universe; the save opened from More's list
+      await press(got.page, '#hud .hud-tabs [data-tab="more"]');
+      await press(got.page, '#hud .sheet.more [data-act="save"]');
+      await frames(got.page, 2);
+      const named = await got.page.evaluate(() => document.querySelector('#hud .more .save-form input')?.value ?? '');
+      await got.page.keyboard.press('Enter');
+      await frames(got.page, 2);
+      const kept = await galaxyState(got.page);
+      const row = await got.page.evaluate(() => document.querySelector('#hud .more .saves .save-row small')?.textContent ?? '');
+      await got.page.goto(`${base}?menu=0&time=${START}&paused=1&target=Earth&dist=6`, { waitUntil: 'load' });
+      await got.page.waitForFunction(() => window.app && window.app.frameCount > 30 && !document.getElementById('boot'), null, { timeout: 600000 });
+      const fresh = await galaxyState(got.page);
+      await press(got.page, '#hud .hud-tabs [data-tab="more"]');
+      await press(got.page, '#hud .more .saves [data-save-open]');
+      await got.page.waitForFunction(() => window.app.galaxyLive.on, null, { timeout: 120000 }).catch(() => undefined);
+      await frames(got.page, 3);
+      const back = await galaxyState(got.page);
+      const said2 = await note(got.page);
+      check(on('saved (named as changed, listed as live physics), and opened again after the page is closed: the galaxies as they were, to the last bit, and a note'),
+        /^New galaxy, \d+ \w{3} 2026, changed$/.test(named) && /· live physics$/.test(row) && !fresh.on && sameGalaxies(back, kept)
+          && /^A saved scene: New galaxy, .* Galaxies changed with god mode, [\d.]+ million years on\.$/.test(said2),
+        `"${named}"; "${row}"; "${said2}"`);
+      await got.page.evaluate(() => localStorage.clear());
+    }
     await got.ctx.close();
   }
 

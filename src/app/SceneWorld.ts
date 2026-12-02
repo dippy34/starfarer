@@ -130,7 +130,7 @@ export const WORLD_BYTES_MOST = 256 * 1024;
 export const COMET_NUMBER_MOST = 2_000_000;
 
 export class WorldError extends Error {}
-const bad = (why: string): never => { throw new WorldError(why); };
+export const bad = (why: string): never => { throw new WorldError(why); };
 
 /** (the first four are the first format's, the worlds of a generated look follow, and a black hole of your own is last: a link written before any of them is read as ever) */
 const KINDS: readonly Kind[] = ['moon', 'earth', 'jupiter', 'sun', ...WORLD_KINDS, 'hole'];
@@ -171,7 +171,8 @@ function plainLine(s: string): boolean {
 
 // ---------------------------------------------------------------- writing
 
-class Writer {
+/** A scene's bytes as written: a structure of small numbers, then every double (also src/app/GalaxyScene.ts). */
+export class Writer {
   bytes: number[] = [];
   doubles: number[] = [];
   u8(x: number): void { this.bytes.push(x & 255); }
@@ -279,7 +280,8 @@ export function encodeWorld(w: LiveWorld): Uint8Array {
 
 // ---------------------------------------------------------------- reading
 
-class Reader {
+/** A scene's bytes as read, every count and length capped, every double finite (also src/app/GalaxyScene.ts). */
+export class Reader {
   private at = 0;
   private d = 0;
   private readonly view: DataView;

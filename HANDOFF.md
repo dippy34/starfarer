@@ -3000,7 +3000,8 @@ against Hernquist's closed form, Freeman's disc, the three rotation speeds, the 
 from the orbit, a galaxy of stars alone for a Gyr), galaxylive (the group, the riders, M31's first pass, Back to reality),
 galaxygod (the words, the watch, Undo, one group at a time), powersFor; everywhere, deep, beside Andromeda and the Milky Way:
 the new powers, Mass and Move undone to the last bit, their Mass's words, Andromeda's future watched and put back
-(docs/notes/testing.md, 2 Dec). *Next here:* making a galaxy (Create); saves and links that keep a collision; galaxies'
+(docs/notes/testing.md, 2 Dec). *Next here:* making a galaxy (done: "Galaxies of your own"); saves and links that keep a
+collision (done: "Galaxies in links and saves"); galaxies'
 own measured motions beyond the big three (Gaia's for the Magellanic Clouds and the dwarfs); the newer M31 motion
 (Sawala et al. 2025) as a choice.
 
@@ -3057,4 +3058,41 @@ was made beside (`App.leaveUnmade`). *Checks:* unit madegalaxy (9: the sizes aga
 look as big, its place and kind and name and card, a disc facing the way it is made to, its weight, making it beside Andromeda (in view, at rest, falling in,
 Undo), joining a running simulation and leaving it, close to Andromeda on a narrow view, not beside an unweighed galaxy or
 one taken away); powersFor; everywhere deep beside Andromeda (`galaxyMade`). *Next here:* a made galaxy's own mass on
-making (a slider before Done, as worlds have), its kind's look chosen (arms, a bar); saves and links that keep it.
+making (a slider before Done, as worlds have), its kind's look chosen (arms, a bar); saves and links that keep it (done:
+the next section).
+
+## Galaxies in links and saves (2 Dec 2026)
+
+A link or a save of a scene with the galaxies changed keeps their simulation: `g=` in the link (`SceneLink.ts`; never
+beside `w=`, one live physics at a time), bytes as the changed universe's (`SceneWorld.ts` Writer and Reader, exported for
+it; base64url), written and read by `src/app/GalaxyScene.ts` (GALAXY_FORMAT 1): the key of the galaxy whose change began
+it, the galaxies made (kind, number, the key of the galaxy made beside, sky place and size and turn, stars), the clock
+(Gyr), each member's key, flags (there; drawn as stars; set going), mass scale, centre place and motion (doubles, to the
+bit), the log (when, the two members by place, a closest approach's distance or a merger), and how each pair of members is
+watched for what happens (`GalaxyLive.pairWatch`: looked at yet, closing in, merged, the distance at the last look and the
+last time more than 5 kpc apart, these two written only where they are not the distance now and the clock: a byte a pair
+mostly), so that what happens next is told as on the sender's (a merger under way is told when it comes, at its time).
+Keys: `mw`, `name:<catalogue
+name>`, `made:<place among those made and still there>`. Read as a stranger's: counts capped (`GALAXY_LIMITS`), numbers in
+range, keys of the form, each member once, the acted and near ones present, log pairs i < j < members, times within the
+clock; anything else is a WorldError in plain words. `GalaxyGod.scene()` writes it (null with no simulation);
+`GalaxyGod.adopt()` makes it again: Back to reality and the page's own made galaxies taken away for good, the made ones made
+again (`madeEntry`: their own numbers, so the next made is numbered after them), the group begun from the acted galaxy with
+its stars drawn where the link says (`GalaxyLive.begin`'s `drawn`: which galaxies are depends on what there was when it
+began), made ones outside the group joined, the members in the link's order (`GalaxyLive.reorder`; a mismatch refuses
+it), centres, scales, clock, log and pair watch put (`setPairWatch`), stars set going where they were (`wakeStars`), every galaxy placed
+at once (`GalaxyLive.place`: the link's camera is put from the galaxy it was at), the swarm rebuilt; time waits, Watch
+offered, nothing to undo. Galaxies taken away (Undo, Back to reality, a link's own replacing the page's) are
+`GalaxyLive.away` (was `GalaxyGod.unmade`'s own set): never members or riders again (before, an unmade galaxy near a new
+simulation could join it). `App.openScene` reads `g` first (refusing before anything is let go), waits for the galaxies'
+masses (`galaxyMassesReady`), and says "Galaxies changed with god mode, N million years on." in its note; Share and Save
+treat the galaxies changed as a changed scene (", changed", "· live physics"). Fixed with it: a pair first looked at was
+taken to be closing in (`GalaxyLive.notice`), so a galaxy made beside Andromeda was told "came within 101 kpc" at the
+first step; it starts not closing in. *Checks:* unit galaxyscene (7: the round
+trip to the bit; opened on a fresh page, the same members, centres, scales, stars, clock, log and places, and on from
+there bit for bit, the log too; shared 0.4 Gyr into a merger, the merger told on both at the same time and nothing else;
+a page's own made galaxies let go and the next numbered after the link's; refusals and 2,000 random
+damages; unknown or missing members refused; the link's `g`), madegalaxy (nothing said at the first step), share galaxies (phone, desk: made through the card, watched,
+shared, opened in a fresh browser to the bit, the same selection and camera, the note, Watch on from there; at a desk
+saved and opened after the page is closed). *Next here:* the stars themselves in a link (they are a fresh draw now; a seed
+would do it); a link of a galaxy made, selected while no simulation runs (it is gone then: Back to reality took it).

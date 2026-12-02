@@ -93,11 +93,13 @@ export function madeGalaxyData(kind: MadeKind, n: number, at: Vector3, mStar = M
   const R = madeRadius(kind, mStar) * 1000;
   const majArcmin = ((2 * Math.atan(R / distPc)) * 180 * 60) / Math.PI;
   const face = normal && kind !== 'elliptical' ? facing(at, normal) : { paDeg: (35 + 47 * n) % 180, ratio: RATIO[kind] };
-  return {
-    name: madeName(n), simbad: '', ra, dec, distPc, nDist: 0,
-    majArcmin, minArcmin: majArcmin * face.ratio, paDeg: face.paDeg,
-    morph: MORPH[kind], otype: 'G', vmag: null, made: kind,
-  };
+  return madeEntry(kind, n, { ra, dec, distPc, majArcmin, minArcmin: majArcmin * face.ratio, paDeg: face.paDeg });
+}
+
+/** The catalogue entry of the `n`th galaxy made, of `kind`, where and as big and as turned as `sky` says (as a link keeps it: src/app/GalaxyScene.ts). */
+export function madeEntry(kind: MadeKind, n: number, sky: { ra: number; dec: number; distPc: number; majArcmin: number; minArcmin: number; paDeg: number }): GalaxyData {
+  const { ra, dec, distPc, majArcmin, minArcmin, paDeg } = sky;
+  return { name: madeName(n), simbad: '', ra, dec, distPc, majArcmin, minArcmin, paDeg, nDist: 0, morph: MORPH[kind], otype: 'G', vmag: null, made: kind };
 }
 
 /** Its weight: its stars, its dark halo from them (as a galaxy weighed by its stars: src/universe/GalaxyMass.ts). */

@@ -85,6 +85,7 @@ import { recall, remember } from '../platform/storage';
 import { forgetFragment, handOn, linkFragment, onFragmentChange, pageLink } from '../platform/share';
 import { decodeLink, encodeLink, isoOf, type Named, type SceneView } from './SceneLink';
 import { decodeWorld, encodeWorld, fromBase64Url, HUE_STEPS, type LiveWorld, type MadeRecord, SYSTEM_KEY, takeName, toBase64Url, WorldError } from './SceneWorld';
+import { decodeGalaxies, encodeGalaxies, type GalaxyScene } from './GalaxyScene';
 import { deleteScene, savedFragment, savedScenes, saveScene, SAVES_MOST } from './Saves';
 import { liveDate } from '../sim/SystemSim';
 import { type PlanetNow, type Sunlit, temperatureOf, type Worked, workedOut } from './Worked';
@@ -334,6 +335,8 @@ export class App {
   swarm!: GalaxySwarm;
   /** what the galaxies weigh (public/data/galaxy-masses.json), once loaded */
   readonly galaxyMasses = new Map<string, MassEntry>();
+  /** the galaxies' masses loaded (a link of galaxies waits for them) */
+  private galaxyMassesReady: Promise<void> = Promise.resolve();
   /** god mode at the galaxies, the app's side: their powers, their clock and their watch */
   galaxyGod!: GalaxyGod;
   /** nebulae and star clusters (SIMBAD) */
@@ -598,7 +601,7 @@ export class App {
     app.swarm = new GalaxySwarm(app.galaxies.gain, starField.psf, lean);
     app.galaxyLive = new GalaxyLive({ galaxies: app.galaxies.galaxies, milkyWay: app.milkyWay, masses: app.galaxyMasses, model: (g) => app.galaxies.modelOf(g) });
     app.galaxyGod = new GalaxyGod(app);
-    void loadGalaxyMasses(DATA).then((m) => { for (const [k, v] of m) app.galaxyMasses.set(k, v); }).catch((e) => console.warn('galaxy masses', e));
+    app.galaxyMassesReady = loadGalaxyMasses(DATA).then((m) => { for (const [k, v] of m) app.galaxyMasses.set(k, v); }).catch((e) => console.warn('galaxy masses', e));
     app.deepSky = new DeepSkyLayer(dso, starField.psf, starField.colorLut, lean);
     // [catalog] real objects to search and visit; picked ones join the layers above
     app.objCatalog = new Catalog(`${DATA}/catalog`, {
@@ -864,6 +867,8 @@ export class App {
       phys.rebase(decodeWorld(bytes));
       world = toBase64Url(bytes);
     }
+    // (the galaxies' simulation, if one runs: src/app/GalaxyScene.ts)
+    const gs = this.galaxyGod?.scene() ?? null;
     const at = this.rig.target, q = this.pureTurn(), sel = this.selection;
     const cam = at ? this.rig.upos.sub(at.upos, new Vector3()) : new Vector3(this.rig.upos.xh + this.rig.upos.xl, this.rig.upos.yh + this.rig.upos.yl, this.rig.upos.zh + this.rig.upos.zl);
     return {
@@ -871,6 +876,7 @@ export class App {
       camera: [cam.x, cam.y, cam.z], turn: [q.x, q.y, q.z, q.w], fov: this.rig.fov,
       jd: this.clock.jdTdb, rate: this.clock.rate, paused: this.clock.paused, world,
       ...(holes.length ? { holes } : {}),
+      ...(gs ? { galaxies: toBase64Url(encodeGalaxies(gs)) } : {}),
     };
   }
 
@@ -907,7 +913,7 @@ export class App {
 
   /** Share: the link to the scene, by the system's share sheet on a phone, copied at a desk. */
   async share(): Promise<void> {
-    const url = this.sceneLink(), unkept = this.physics.on && !this.keepable, changed = this.physics.on && !unkept;
+    const url = this.sceneLink(), unkept = this.physics.on && !this.keepable, changed = (this.physics.on && !unkept) || this.galaxyGod.on;
     const how = await handOn({ url, title: PRODUCT_NAME, text: `${this.sceneWords()}, in ${PRODUCT_NAME}${changed ? ' (changed with live physics)' : ''}` }, this.input.touch || this.hud.touchFirst);
     if (unkept && (how === 'copied' || how === 'shared')) this.hud.toast(`${how === 'copied' ? 'Link copied' : 'Shared'}: the view only. What you changed round this star cannot go in a link yet`, 5);
     else if (how === 'copied') this.hud.toast('Link copied');
@@ -918,14 +924,14 @@ export class App {
   /** More, Save this scene: kept on this device, in the list under it. */
   /** The name a save of the scene as it is now is given, unless another is typed: "Moon, 2 Oct 2026", ", changed" for a changed universe. */
   saveName(): string {
-    return `${this.sceneWords(true)}${(this.physics.on && this.keepable) || this.changedHoles().length ? ', changed' : ''}`;
+    return `${this.sceneWords(true)}${(this.physics.on && this.keepable) || this.changedHoles().length || this.galaxyGod.on ? ', changed' : ''}`;
   }
 
   /** Save this scene on this device, under `typed` (one line, at most 60 characters; none: `saveName`'s), and say so. */
   saveScene(typed = ''): void {
     const name = typed.replace(/\s+/g, ' ').trim().slice(0, 60) || this.saveName();
     const unkept = this.physics.on && !this.keepable;
-    const how = saveScene(name, encodeLink(this.sceneView()), this.physics.on && !unkept);
+    const how = saveScene(name, encodeLink(this.sceneView()), (this.physics.on && !unkept) || this.galaxyGod.on);
     if (how === 'kept') this.hud.toast(unkept ? `Saved: ${name}, the view only. What you changed round this star cannot be saved yet` : `Saved: ${name}`, unkept ? 5 : undefined);
     else if (how === 'too many') this.hud.toast(`${SAVES_MOST} scenes are saved already: delete one to save another`, 4);
     else if (how === 'full') this.hud.toast("Not saved: this browser's storage for the app is full. Deleting a saved scene makes room", 5);
@@ -988,6 +994,16 @@ export class App {
     const d = decodeLink(fragment);
     if (!d.ok) { refuse(d.why); return; }
     const v = d.view;
+    // (the galaxies' simulation it holds, read before anything here is let go for it)
+    let galaxies: GalaxyScene | null = null;
+    if (v.galaxies) {
+      try {
+        galaxies = decodeGalaxies(fromBase64Url(v.galaxies) ?? bad('its galaxies could not be read'));
+      } catch (e) {
+        refuse(e instanceof WorldError ? e.message : 'its galaxies could not be read');
+        return;
+      }
+    }
     let world: LiveWorld | null = null;
     let target: LivePhysics | { source: PlanetarySim; physics: LivePhysics } = this.solar;
     if (v.world) {
@@ -1039,6 +1055,17 @@ export class App {
       this.trails.clear();
       this.bodies.changed();
     }
+    // (the galaxies as the scene has them: their simulation made again, or none)
+    if (this.galaxyGod.on) { this.galaxyGod.reality(true); this.leaveUnmade(); }
+    if (galaxies) {
+      await this.galaxyMassesReady;
+      try {
+        this.galaxyGod.adopt(galaxies);
+      } catch (e) {
+        refuse(e instanceof WorldError ? e.message : 'its galaxies could not be made again');
+        return;
+      }
+    }
     // (the real black holes are as the scene has them: a mass changed here and not in it is the measured one again; what Undo kept of them is let go)
     const holesMissing = this.takeHoles(v.holes ?? []);
     const jd = this.physics.live ? liveDate(this.physics.live) : v.jd;
@@ -1079,7 +1106,8 @@ export class App {
     const lost = missing.length ? ` ${listed(missing.map((m) => `"${m}"`))} could not be found here.` : '';
     const holesNote = (v.holes?.length ? ` Black hole mass changed: ${listed(v.holes.map(([n]) => n))}.` : '') + (holesMissing.length ? ` ${listed(holesMissing)} could not be found here.` : '');
     const changed = world ? ` Changed with live physics${this.physics !== this.solar && this.exoSim ? ` round ${this.exoSim.source.system.host.name}` : ''} since ${dayWords(world.jd0)}.` : '';
-    this.hud.notice(`${world ? word.scene : word.view}: ${what}, ${when}, ${time}.${changed}${holesNote}${lost}`);
+    const galaxiesNote = galaxies ? ` Galaxies changed with god mode${galaxies.t > 0 ? `, ${this.galaxyGod.when()}` : ''}.` : '';
+    this.hud.notice(`${world || galaxies ? word.scene : word.view}: ${what}, ${when}, ${time}.${changed}${galaxiesNote}${holesNote}${lost}`);
   }
 
   /** The real black holes put as a scene has them (`list`: name, factor); the names it gives that are no hole here are returned. */
@@ -1107,7 +1135,7 @@ export class App {
    * but not watched, not told, and not to be undone (the save is the way back to it).
    */
   private leaveChanges(): void {
-    // (the galaxies too: a collision of galaxies is not kept in saves and links yet)
+    // (the galaxies too: the scene's own, if it has them, are made again after: src/app/GalaxyGod.ts, adopt)
     this.galaxyGod?.reality(true);
     this.mover.stop();
     this.run.end();
@@ -4643,7 +4671,7 @@ export class App {
     if (!live?.on) {
       if (this.galaxies?.hidden.size) this.galaxies.hidden.clear();
       if (this.galaxies?.gone.size) this.galaxies.gone.clear();
-      if (unmade) for (const g of unmade) { this.galaxies.gone.add(g); this.galaxies.hidden.add(g); }
+      if (unmade) for (const g of unmade) if (g instanceof Galaxy) { this.galaxies.gone.add(g); this.galaxies.hidden.add(g); }
       this.mwVolume.hidden = false;
       return;
     }
@@ -4659,7 +4687,7 @@ export class App {
       if (!m.centre.on && m.obj !== this.milkyWay) this.galaxies.gone.add(m.obj as Galaxy);
     }
     for (const r of live.riders) if (!r.host.centre.on && r.obj !== this.milkyWay) { this.galaxies.hidden.add(r.obj as Galaxy); this.galaxies.gone.add(r.obj as Galaxy); }
-    if (unmade) for (const g of unmade) { this.galaxies.gone.add(g); this.galaxies.hidden.add(g); }
+    if (unmade) for (const g of unmade) if (g instanceof Galaxy) { this.galaxies.gone.add(g); this.galaxies.hidden.add(g); }
   }
 
   frame(): void {

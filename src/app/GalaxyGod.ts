@@ -22,7 +22,9 @@ import type { Hold } from './Input';
 import { FLICK_SLOWEST, fingerVelocity, onPlane, type FingerAt } from './Powers';
 import { G, KMS, type Vec } from '../sim/GalaxyDynamics';
 import { Galaxy, type GalaxyData } from '../universe/Galaxies';
-import { MADE_STARS, madeGalaxyData, madeMass, madeRadius, type MadeKind } from '../universe/MadeGalaxy';
+import { MADE_STARS, madeEntry, madeGalaxyData, madeMass, madeRadius, type MadeKind } from '../universe/MadeGalaxy';
+import type { GalaxyScene } from './GalaxyScene';
+import { bad } from './SceneWorld';
 import type { MilkyWay } from '../universe/MilkyWay';
 import type { SpaceObject } from '../universe/Body';
 import { galDir, galOfIcrf, type GalaxyLive, type GalaxyObj, type GalaxyState, type Member } from './GalaxyLive';
@@ -68,7 +70,7 @@ export const GALAXY_LEFT_OUT: readonly string[] = [
   'The expansion of the universe: far galaxies stay where they are',
   'Small galaxies with no mass in our data ride along with the big one they are near',
   "Which way a galaxy turns, where it is not measured (it is for the Milky Way, M31 and M33)",
-  'Saves and links do not keep a collision of galaxies, or a galaxy you made, yet',
+  'A link or a save keeps each galaxy, where it is and how it moves, not each star: opened, their stars are laid out afresh about them',
 ];
 
 /** A stretch of the galaxies' time in words: "4.1 billion years", "350 million years", "20,000 years". */
@@ -127,10 +129,12 @@ export class GalaxyGod {
   private undos: (GalaxyState | 'begun')[] = [];
   /** the rate asked for while watching, as a share of the watch's pace (the Time sheet's Faster and Slower) */
   private pace = 1;
-  /** the galaxies made, and beside which (the card goes back to it when one is taken away again) */
-  private made: { g: Galaxy; near: GalaxyObj }[] = [];
-  /** galaxies made and taken away again (Undo, Back to reality): never drawn, named or picked again */
-  readonly unmade = new Set<Galaxy>();
+  /** the galaxies made, and beside which (the card goes back to it when one is taken away again), and their numbers (their names) */
+  private made: { g: Galaxy; near: GalaxyObj; n: number }[] = [];
+  /** the number of the last galaxy made (the next is "New galaxy" and that plus one) */
+  private madeNumber = 0;
+  /** galaxies made and taken away again (Undo, Back to reality): never drawn, named, picked or simulated again (the simulation's `away`) */
+  get unmade(): ReadonlySet<GalaxyObj> { return this.live.away; }
 
   constructor(private app: GalaxyApp) {}
 
@@ -200,7 +204,7 @@ export class GalaxyGod {
    */
   make(kind: MadeKind, near: GalaxyObj): Galaxy | null {
     if (!this.weighed(near) || this.elsewhere(near) || this.live.gone(near)) return null;
-    const n = this.made.length + 1;
+    const n = ++this.madeNumber;
     const place = this.besidePlace(near, madeRadius(kind, MADE_STARS[kind]) * KPC);
     // (a disc turned 50° from facing the one who made it: its arms seen, and its thickness)
     const sight = place.clone().sub(this.app.rig.upos.toVector3(new Vector3())).normalize();
@@ -211,7 +215,7 @@ export class GalaxyGod {
     const data = madeGalaxyData(kind, n, place, MADE_STARS[kind], normal);
     const g = this.app.addGalaxy(data);
     this.live.world.masses.set(g.name, madeMass(g.name, MADE_STARS[kind]));
-    this.made.push({ g, near });
+    this.made.push({ g, near, n });
     if (!this.on) {
       this.member(g, true);
       this.change(true);
@@ -255,12 +259,108 @@ export class GalaxyGod {
     return cam.addScaledVector(dir, L);
   }
 
+  // ---- in a link or a save (src/app/GalaxyScene.ts) ----
+
+  /** the galaxies made and still there, in the order made */
+  private alive(): { g: Galaxy; near: GalaxyObj; n: number }[] {
+    return this.made.filter((x) => !this.unmade.has(x.g));
+  }
+
+  /** a galaxy as a link names it: the Milky Way, a catalogued galaxy by its name, a galaxy made by its place among those made and still there */
+  private keyOf(o: GalaxyObj): string {
+    if (!(o instanceof Galaxy)) return 'mw';
+    const k = this.alive().findIndex((x) => x.g === o);
+    return k >= 0 ? `made:${k}` : `name:${o.name}`;
+  }
+
+  /** The simulation as a link keeps it: what began it, the galaxies made, the clock, each member's centre, what has happened (null: none runs). */
+  scene(): GalaxyScene | null {
+    const live = this.live;
+    if (!this.on || !live.acted) return null;
+    const made = this.alive().map(({ g, near, n }) => {
+      const d = g.data, e = live.world.masses.get(g.name);
+      return {
+        kind: d.made!, n, near: this.keyOf(near), ra: d.ra, dec: d.dec, distPc: d.distPc, majArcmin: d.majArcmin, minArcmin: d.minArcmin, paDeg: d.paDeg,
+        stars: e && e.from === 'made' ? e.mStar : MADE_STARS[d.made!],
+      };
+    });
+    const centres = live.members.map((m) => ({
+      key: this.keyOf(m.obj), on: m.centre.on, stars: !!m.stars, awake: !!m.stars?.awake, scale: m.scale,
+      pos: [...m.centre.pos] as [number, number, number], vel: [...m.centre.vel] as [number, number, number],
+    }));
+    const log = live.log.map((e) => {
+      const [kind, i, j, r] = e.text.split(':');
+      return { t: e.t, i: Number(i), j: Number(j), r: kind === 'closest' ? Number(r) : null };
+    });
+    return { acted: this.keyOf(live.acted), made, t: live.t, centres, log, pairs: live.pairWatch() };
+  }
+
+  /**
+   * A simulation a link keeps, made again: the galaxies made, made again (their names their own numbers);
+   * the group begun from the galaxy that began it, the made ones not in it joining; each member's centre,
+   * mass and state as it has them, the clock, what has happened; the stars laid out afresh about their
+   * galaxies, set going where they were (a link keeps each galaxy, not each star). Time waits, Watch
+   * offered; nothing to undo. Throws WorldError, with a few plain words, if it cannot be made again here.
+   */
+  adopt(s: GalaxyScene): void {
+    this.reality(true);
+    for (const x of this.alive()) this.live.away.add(x.g);
+    const catalogue = (name: string) => this.live.world.galaxies.find((g) => g.name === name && !g.data.made) ?? null;
+    const made: Galaxy[] = [];
+    const resolve = (key: string): GalaxyObj => {
+      if (key === 'mw') return this.app.milkyWay;
+      if (key.startsWith('made:')) return made[Number(key.slice(5))] ?? bad('a galaxy in it was never made');
+      return catalogue(key.slice(5)) ?? bad('a galaxy in it is not in this app\'s catalogue');
+    };
+    for (const m of s.made) {
+      const g = this.app.addGalaxy(madeEntry(m.kind, m.n, m));
+      this.live.world.masses.set(g.name, madeMass(g.name, m.stars));
+      made.push(g);
+      this.madeNumber = Math.max(this.madeNumber, m.n);
+    }
+    s.made.forEach((m, k) => this.made.push({ g: made[k], near: resolve(m.near), n: m.n }));
+    const acted = resolve(s.acted);
+    if (!this.weighed(acted)) bad('the galaxy that began it has no mass in our data');
+    const budget = this.app.lean ? STARS_LEAN : STARS;
+    // (drawn as stars where it says: which galaxies are depends on what there was when it began, not on what there is now)
+    const withStars = new Set(s.centres.filter((c) => c.stars).map((c) => c.key));
+    this.live.begin(acted, budget, (m) => withStars.has(this.keyOf(m.obj)));
+    for (const [k, g] of made.entries()) if (!this.live.member(g)) this.live.join(g, this.live.member(this.made[this.made.length - made.length + k].near) ?? null, budget);
+    // (each member as it names it, in its order: a member it does not name, or one it names that is not one, cannot be made again)
+    const byKey = new Map(this.live.members.map((m) => [this.keyOf(m.obj), m]));
+    if (byKey.size !== s.centres.length || s.centres.some((c) => !byKey.has(c.key))) {
+      this.reality(true);
+      bad('its galaxies could not be made again here');
+    }
+    this.live.reorder(s.centres.map((c) => byKey.get(c.key)!));
+    for (const [k, c] of s.centres.entries()) {
+      const m = this.live.members[k];
+      m.centre.pos = [...c.pos];
+      m.centre.vel = [...c.vel];
+      m.centre.on = c.on;
+      this.live.setScale(m, c.scale);
+    }
+    this.live.t = s.t;
+    for (const e of s.log) this.live.log.push({ t: e.t, text: e.r === null ? `merged:${e.i}:${e.j}` : `closest:${e.i}:${e.j}:${e.r}` });
+    // (and what happens next told as it would have been: how each pair was watched)
+    this.live.setPairWatch(s.pairs);
+    for (const [k, c] of s.centres.entries()) if (c.awake) this.live.wakeStars(this.live.members[k]);
+    // (each galaxy where its centre is from now, not from the next frame: a link's camera is put from the galaxy it was at)
+    this.live.place();
+    this.app.swarm.build(this.live, (x) => this.app.galaxies.modelOf(x));
+    this.undos = [];
+    this.watching = false;
+    this.rate = 0;
+    this.offered = true;
+    this.moving = null;
+  }
+
   /** the galaxy a made one was made beside (where its card goes when it is taken away again) */
   madeNear(g: GalaxyObj): GalaxyObj | null { return this.made.find((x) => x.g === g)?.near ?? null; }
 
   /** made galaxies no longer in the simulation are taken away for good */
   private settleMade(): void {
-    for (const { g } of this.made) if (!this.live.member(g)) this.unmade.add(g);
+    for (const { g } of this.made) if (!this.live.member(g)) this.live.away.add(g);
   }
 
   /** Move on (or off) for a galaxy */

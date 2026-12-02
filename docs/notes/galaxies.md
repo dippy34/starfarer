@@ -101,12 +101,33 @@ facing the eye, so that its arms show (`facing`: the catalogue's position angle 
 Undo takes it away for good (a joined galaxy's stars with it), and so does Back to reality; its card goes back to the
 galaxy it was made beside. Its card says it is made ("Made: by you ...") and its mass as made.
 
+## In a link or a save
+
+A link (or a save, which is a link kept on the device) of a scene with the galaxies changed keeps their simulation
+(`g=`, src/app/GalaxyScene.ts): which galaxy's change began it, the galaxies made (kind, number, beside which galaxy,
+where in the sky and how far, how big and how turned, their stars), the galaxies' clock, and each member's centre as the
+simulation has it: where (Galactocentric kpc) and how it moves (kpc/Gyr) to the last bit, its mass as a multiple of its
+own, whether it is still there (merged or taken away), whether it is drawn as stars and whether they have been set going;
+what has happened (closest approaches and mergers); and how each pair is watched for what happens next (whether they were
+closing in, how long they have been within 5 kpc), so that a merger under way is told when it comes, as on the page that
+sent it. Not each star: opened, the group is begun again from the galaxy
+that began it, the made galaxies made again under their own numbers, each centre put as kept, and the stars laid out
+afresh about their galaxies (set going where they were). So from there the galaxies go on exactly as on the page that
+sent it (their centres feel only one another); the stars of a galaxy set going are a new draw of the same model. Time
+waits, Watch offered; nothing to undo. Galaxies made on the opening page before are taken away for good (they never join
+a simulation again: `GalaxyLive.away`).
+
+It is read as a stranger's: every count capped (16 galaxies made, 64 members, 32 lines of what happened), every number in
+range (a place within 100 Mpc, a speed below light's, the clock within 100 Gyr, a mass within Mass's range), every name of
+a known form, each galaxy once; a galaxy it names that this app has not got, or a group that does not come out as it says,
+refuses the link in a few plain words and leaves the page as it was.
+
 ## What it leaves out (also in the app's live sheet)
 
 Each galaxy's dark matter keeps its shape (it pulls as a whole and is slowed, but is not torn); the stars pull nothing;
 gas, dust and the new stars a collision lights up; the expansion of the universe; small galaxies with no mass in our data
-ride along; which way a galaxy turns where not measured; saves and links do not keep a collision of galaxies, or a
-galaxy you made, yet.
+ride along; which way a galaxy turns where not measured; a link or a save keeps each galaxy, where it is and how it
+moves, not each star: opened, their stars are laid out afresh about them.
 
 Newer measurements (Sawala et al. 2025, arXiv:2408.00064, with Gaia DR3 and HST) give M31 a larger sideways speed
 (most likely 76 km/s, against van der Marel et al.'s 17 to 28): with them a merger within 10 Gyr is about as likely as
