@@ -36,6 +36,10 @@ const POWERS = {
   // a black hole of the catalogue: its Mass changes the hole itself (task/hole-mass); since 1 Dec 2026 Move, Add and Remove too, through
   // live physics round it with its companion star (src/app/Systems.ts holeSystem; it was Mass alone); Size stays off, with its reason
   hole: ['Mass', 'Move', 'Add', 'Remove'],
+  // a galaxy weighed in our data (2 Dec 2026, src/app/GalaxyGod.ts): Mass, Move (and Throw) and Remove through the galaxies' own
+  // live physics; Size and Add stay off, each with its reason (it was none). The Milky Way is where everything is seen from: no Move
+  galaxy: ['Mass', 'Move', 'Remove'],
+  ourGalaxy: ['Mass', 'Remove'],
   none: [],
 };
 
@@ -43,6 +47,8 @@ const POWERS = {
 const LIGHT_MASS = /^[\d.,]+ Suns? \(estimated from its light\)$/;
 // a star of a double star with a measured orbit (ORB6) is weighed by the pair's orbit, its share by its light (src/app/Systems.ts pairOf)
 const PAIR_MASS = /^[\d.,]+ Suns? \(from its pair's orbit\)$/;
+// the Milky Way and M31 as van der Marel and others modelled them in 2012 (public/data/galaxy-masses.json): 1.5 trillion Suns
+const GALAXY_MASS = /^1\.5 trillion Suns \(as van der Marel and others modelled it, 2012\)$/;
 
 const PLACES = [
   { part: 'solar', label: 'Earth', query: 'Earth', rows: ['Earth'], powers: POWERS.planet },
@@ -71,8 +77,8 @@ const PLACES = [
   { part: 'deep', label: 'Sagittarius A*', query: 'Sagittarius A*', rows: ['Sagittarius A*'], powers: POWERS.hole },
   { part: 'deep', label: 'Cygnus X-1', query: 'Cygnus X-1', rows: ['Cygnus X-1'], detail: /^black hole$/, powers: POWERS.hole },
   { part: 'deep', label: 'inside the Orion Nebula', query: 'Orion Nebula', rows: ['Orion Nebula'], inside: true, powers: POWERS.none },
-  { part: 'deep', label: 'beside Andromeda', query: 'Andromeda', rows: ['Andromeda Galaxy'], fallback: 'Andromeda Galaxy', powers: POWERS.none },
-  { part: 'deep', label: 'Milky Way', query: 'Milky Way', rows: ['Milky Way'], powers: POWERS.none },
+  { part: 'deep', label: 'beside Andromeda', query: 'Andromeda', rows: ['Andromeda Galaxy'], fallback: 'Andromeda Galaxy', powers: POWERS.galaxy, massWords: GALAXY_MASS, future: true },
+  { part: 'deep', label: 'Milky Way', query: 'Milky Way', rows: ['Milky Way'], powers: POWERS.ourGalaxy, massWords: GALAXY_MASS },
 ];
 
 const only = (process.env.EVERYWHERE_ONLY ?? '').split(',').map((x) => x.trim()).filter(Boolean);
@@ -304,6 +310,12 @@ const bodyState = (page) => page.evaluate(() => {
   // a black hole of the catalogue: its mass and horizon, and where it is drawn, to the last bit of its place in the universe (live
   // physics round it moves it: Move)
   if (b?.kind === 'black hole' && b.data) { const u = b.upos; return { gm: b.massSun, radius: b.radius, pos: [u.xh, u.xl, u.yh, u.yl, u.zh, u.zl], vel: [], jd: a.clock.jdTdb, on: a.physics.on, hole: true }; }
+  // a galaxy: its mass as the galaxies' live physics has it (its weighed mass times its factor), where it is drawn, to the last bit,
+  // and the galaxies' clock (src/app/GalaxyGod.ts)
+  if (b?.kind === 'galaxy') {
+    const u = b.upos, m = a.galaxyLive.member(b), e = a.galaxyMasses.get(b.name);
+    return { gm: (m?.scale ?? 1) * (e?.mVir ?? e?.mStar ?? 0), radius: b.radius, pos: [u.xh, u.xl, u.yh, u.yl, u.zh, u.zl], vel: [], jd: a.galaxyLive.t, on: a.galaxyLive.on, galaxy: true };
+  }
   if (b?.pos) return { gm: b.gm, radius: b.radius, pos: b.pos.toArray(), vel: b.vel.toArray(), jd: a.clock.jdTdb, on: a.physics.on };
   // another star or its planet: the mass the powers act on (the body standing for it in its system, src/app/App.ts
   // powerBody), and where it is drawn, to the last bit of its place in the universe (it has no velocity of its own)
@@ -314,7 +326,7 @@ const sameBody = (a, b) => !!a && !!b && a.gm === b.gm && a.radius === b.radius 
   && ['pos', 'vel'].every((k) => a[k].every((x, i) => x === b[k][i]));
 
 async function backToReal(page) {
-  if (await page.evaluate(() => window.app.physics.on && !document.querySelector('#hud .live-mark').hidden)) {
+  if (await page.evaluate(() => (window.app.physics.on || window.app.galaxyLive.on) && !document.querySelector('#hud .live-mark').hidden)) {
     await liveWay(page, 'back', (sel) => press(page, sel));
     await frames(page, 3);
   }
@@ -358,7 +370,8 @@ async function moveAndUndo(page, touch) {
     await frames(page, 3);
     const points = await page.evaluate(() => {
       const a = window.app, o = window.__everywhereObject, b = a.powerBody?.(o, false), v = b ? a.viewOf(b) : a.bodies.views.get(o);
-      const at = v && a.project(v.rel);
+      // (a galaxy: where it is drawn)
+      const at = o?.kind === 'galaxy' ? a.project(o.upos.sub(a.rig.upos)) : v && a.project(v.rel);
       if (!at) return null;
       const to = { x: Math.max(45, Math.min(innerWidth - 45, at.x + (at.x < innerWidth / 2 ? 60 : -60))), y: at.y };
       return { from: at, to };
@@ -369,7 +382,7 @@ async function moveAndUndo(page, touch) {
     await frames(page, 2);
     changed = await bodyState(page);
     const moved = Math.hypot(...changed.pos.map((x, i) => x - before.pos[i]));
-    const holding = await page.evaluate(() => window.app.mover.holding);
+    const holding = await page.evaluate(() => window.app.mover.holding || window.app.galaxyGod.holding);
     changedOk = changed.on && moved > 0 && !holding;
     undoShown = await undoOffered(page);
     if (undoShown) { await liveWay(page, 'undo', (sel) => press(page, sel)); await frames(page, 3); }
@@ -378,6 +391,36 @@ async function moveAndUndo(page, touch) {
   const restored = await bodyState(page);
   if (!sameBody(before, restored)) await backToReal(page);
   return { ok: changedOk && undoShown && sameBody(before, restored), detail: `${detail}; from ${JSON.stringify(from)} to ${JSON.stringify(to)}; Undo offered ${undoShown}, exact state restored ${sameBody(before, restored)}` };
+}
+
+/**
+ * A galaxy of measured motion (M31): its card offers Watch its future; pressed, the galaxies' clock runs on (the chip at the top says
+ * how far, the date stays), the galaxies taking part are drawn as stars, and Back to reality puts every galaxy back, to the last bit
+ * of its place, with nothing simulated (src/app/GalaxyGod.ts).
+ */
+async function galaxyFuture(page) {
+  const places = () => page.evaluate(() => window.app.galaxies.galaxies.concat([window.app.milkyWay]).map((g) => { const u = g.upos; return [u.xh, u.xl, u.yh, u.yl, u.zh, u.zl].join(','); }).join(';'));
+  const before = await places();
+  // (its card says its future as measured, and how sure it is: among its facts, which open under "More about it")
+  const open = () => page.evaluate(() => document.querySelector('#hud .card [data-details]')?.getAttribute('aria-expanded') === 'true');
+  const wasOpen = await open();
+  if (!wasOpen) { await press(page, '#hud .card [data-details]'); await frames(page, 3); }
+  const said = await page.evaluate(() => [...document.querySelectorAll('#hud .card dt')].find((d) => d.textContent === 'Its future')?.nextElementSibling?.textContent ?? '');
+  if (!wasOpen && (await open())) { await press(page, '#hud .card [data-details]'); await frames(page, 3); }
+  if (!/as measured in 2012.*about as likely as not/.test(said)) return { ok: false, detail: `its card's future: "${said}"` };
+  const offered = await page.evaluate(() => { const w = document.querySelector('#hud .hud-watch'); return !!w && !w.hidden && w.classList.contains('offer') ? w.querySelector('.watch-start')?.textContent ?? '' : ''; });
+  if (offered !== 'Watch its future') return { ok: false, detail: `the watch chip offers "${offered}"` };
+  await press(page, '#hud .hud-watch .watch-start');
+  const ran = await page.waitForFunction(() => window.app.galaxyLive.t > 0.3, null, { timeout: 600000 }).then(() => true, () => false);
+  const seen = await page.evaluate(() => ({
+    t: window.app.galaxyLive.t, members: window.app.galaxyLive.members.map((m) => m.name), swarm: window.app.swarm.points.visible || false,
+    chip: document.querySelector('#hud .chip.clock b')?.textContent ?? '',
+  }));
+  await backToReal(page);
+  await frames(page, 3);
+  const after = await places(), off = await page.evaluate(() => !window.app.galaxyLive.on);
+  const ok = ran && /years on$/.test(seen.chip) && seen.members.includes('Milky Way') && seen.members.includes('Andromeda Galaxy') && off && after === before;
+  return { ok, detail: JSON.stringify({ offered, ran, ...seen, off, restored: after === before }) };
 }
 
 /** Selection, target and distance as shared; with nothing selected, distance is from the Solar System barycentre. */
@@ -504,6 +547,10 @@ async function visit(place) {
       check(place, 'Move works and Undo restores the exact body state', moved.ok, moved.detail);
     }
     if (place.inside) await insideOrion(page);
+    if (place.future) {
+      const fut = await galaxyFuture(page);
+      check(place, "Watch its future: the galaxies' own clock runs on, their stars drawn, and Back to reality puts every galaxy back to the last bit", fut.ok, fut.detail);
+    }
     await openCard(page);
     await shot(page, place, 'view');
     const shared = await shareAndReopen(session, place, errors);

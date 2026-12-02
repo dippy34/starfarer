@@ -1,0 +1,475 @@
+/**
+ * God mode at the galaxies: live physics for whole galaxies, on its own clock of billions of years.
+ *
+ * A change to a galaxy (its mass, moving or throwing it, taking it away) starts it for the galaxy's group:
+ * every galaxy weighed in our data within `GROUP_REACH` of it is a member, its centre moving as van der
+ * Marel et al. (2012) move them (src/sim/GalaxyDynamics.ts). The Milky Way, M31 and M33 move as measured
+ * (their velocities in the Galactocentric rest frame); a galaxy whose motion is not measured starts at rest
+ * there. A galaxy not weighed within `RIDE_REACH` of a member rides with it (keeping its place relative to
+ * the member that pulls it most: its own orbit is not in the data); one farther out stays where it is.
+ *
+ * The biggest `STAR_GALAXIES` members are drawn as stars (src/render/GalaxySwarm.ts): each galaxy's stars
+ * are sampled from its own look (src/render/GalaxiesLayer.ts, the Milky Way from its model), and keep
+ * their places about its centre while nothing disturbs it (as the drawn galaxies do: their turning is not
+ * shown); once another galaxy's tide at its edge reaches `WAKE_TIDE` of its own pull there, its stars are
+ * set going on their orbits (a disc's on circles, a bulge's with its dispersion) and from then on each is
+ * moved by the pull of every galaxy.
+ *
+ * What is shown is seen from the Milky Way: positions are measured from its centre, which stays where it
+ * is (and with it the Sun, and the sky as we know it), unless it has been taken away.
+ *
+ * Units here are the simulation's: kpc, kpc/Gyr, Gyr, solar masses; galactocentric axes (src/universe/Galaxy.ts).
+ */
+import { Vector3 } from 'three';
+import { KPC, PC } from '../core/units';
+import type { UPos } from '../core/upos';
+import type { GalaxyModel } from '../render/GalaxiesLayer';
+import {
+  type Centre, centreStep, G, Merging, rng, settle, SpheroidSigma, STAR_STEP, StarPull, spinOf, stepCentres, stepStars, type Vec,
+} from '../sim/GalaxyDynamics';
+import { Galaxy } from '../universe/Galaxies';
+import { GALAXY, sampleMilkyWay } from '../universe/Galaxy';
+import { type MassEntry, weigh, type Weighed } from '../universe/GalaxyMass';
+import type { MilkyWay } from '../universe/MilkyWay';
+
+export type GalaxyObj = Galaxy | MilkyWay;
+
+/** a change to a galaxy brings in the weighed galaxies within this (kpc): its group (the Local Group's big three are within 900 kpc of one another) */
+export const GROUP_REACH = 1500;
+/** a galaxy not weighed rides with a member within this (kpc) */
+export const RIDE_REACH = 300;
+/** this many of the members, the heaviest in stars, are drawn as stars */
+export const STAR_GALAXIES = 3;
+/** a galaxy's stars are set going once another's tide at its edge is this share of its own pull there */
+export const WAKE_TIDE = 0.01;
+/** the most the centres are stepped at once while no stars are going (Gyr) */
+const CENTRE_STEP_MOST = 0.01;
+
+/** A galaxy taking part: weighed, with its centre in the simulation. */
+export interface Member {
+  readonly obj: GalaxyObj;
+  readonly name: string;
+  readonly weighed: Weighed;
+  /** its sphere in the galaxies' orbits; its mass is the weighed one times `scale` */
+  readonly centre: Centre;
+  /** where it was (galactocentric kpc) */
+  readonly home: Vec;
+  /** its place in the app as it was, to the last bit, for Back to reality */
+  readonly was: UPos;
+  /** the way its disc turns (galactocentric unit vector, by the right hand) */
+  readonly spin: Vec;
+  /** whether the way it turns is measured (else taken: see `spinFor`) */
+  readonly spinMeasured: boolean;
+  /** its mass as a multiple of its own (the Mass power) */
+  scale: number;
+  /** its pull on stars, when it has stars of its own drawn */
+  pull: StarPull | null;
+  sigma: SpheroidSigma | null;
+  /** its stars, [from, to) in the arrays; `awake`: set going (else they keep their places about its centre) */
+  stars: { from: number; to: number; awake: boolean; radius: number } | null;
+}
+
+/** What a galaxy simulation was at one moment (GalaxyLive.snapshot), to go back to. */
+export interface GalaxyState {
+  readonly t: number;
+  readonly centres: readonly { pos: Vec; vel: Vec; on: boolean; scale: number; awake: boolean }[];
+  readonly pos: Float64Array;
+  readonly vel: Float64Array;
+  readonly log: number;
+  readonly pairs: readonly [string, { lastApart: number; merged: boolean; last: number; closing: boolean }][];
+}
+
+/** A galaxy not weighed that keeps its place relative to the member that pulls it most. */
+export interface Rider { readonly obj: GalaxyObj; readonly host: Member; readonly offset: Vec; readonly home: Vec; readonly was: UPos }
+
+/** What the galaxies are, for god mode: the catalogue, our galaxy, the masses, and each galaxy's look. */
+export interface GalaxyWorld {
+  readonly galaxies: readonly Galaxy[];
+  readonly milkyWay: MilkyWay;
+  readonly masses: ReadonlyMap<string, MassEntry>;
+  readonly model: (g: Galaxy) => GalaxyModel;
+}
+
+/** where a galaxy is, galactocentric kpc */
+export function galactocentric(obj: GalaxyObj): Vec {
+  return galOfIcrf(obj.upos.toVector3(new Vector3()));
+}
+
+/** a place in the app's frame (heliocentric ICRF metres) as galactocentric kpc */
+export function galOfIcrf(p: Vector3): Vec {
+  const v = p.clone().multiplyScalar(1 / PC);
+  GALAXY.toGal(v, v);
+  return [v.x / 1000, v.y / 1000, v.z / 1000];
+}
+
+/** a direction or a difference in the app's axes, in galactocentric axes (no shift) */
+export function galDir(v: Vector3): Vec {
+  const g = GALAXY.dirToGal(v.clone());
+  return [g.x, g.y, g.z];
+}
+
+/** a galactocentric place (kpc) as the app's (heliocentric ICRF metres) */
+export function icrfOf(p: Vec, out = new Vector3()): Vector3 {
+  return GALAXY.toIcrf(out.set(p[0] * 1000, p[1] * 1000, p[2] * 1000), out).multiplyScalar(PC);
+}
+
+const sub = (a: Vec, b: Vec): Vec => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const len = (a: Vec) => Math.hypot(a[0], a[1], a[2]);
+const toGalDir = (v: Vector3): Vec => { const g = GALAXY.dirToGal(v.clone()); return [g.x, g.y, g.z]; };
+
+/**
+ * The way a galaxy's disc turns: the Milky Way's (clockwise seen from the north Galactic pole); one whose
+ * side coming towards us is measured, by it (M31, M33: van der Marel et al. 2012 table 1); any other one
+ * taken to turn about its drawn axis pointing away from us (not measured: an assumption).
+ */
+export function spinFor(obj: GalaxyObj, w: Weighed): { spin: Vec; measured: boolean } {
+  if (!(obj instanceof Galaxy)) return { spin: [0, 0, -1], measured: true };
+  if (w.approaching !== null) {
+    const s = spinOf({ major: obj.major.toArray() as Vec, normal: obj.normal.toArray() as Vec }, obj.data.paDeg, w.approaching, obj.upos.toVector3(new Vector3()).normalize().toArray() as Vec);
+    return { spin: toGalDir(new Vector3(...s)), measured: true };
+  }
+  return { spin: toGalDir(obj.normal), measured: false };
+}
+
+export class GalaxyLive {
+  members: Member[] = [];
+  riders: Rider[] = [];
+  /** time since it began (Gyr) */
+  t = 0;
+  /** the stars: place and velocity (galactocentric kpc and kpc/Gyr; while asleep, place about its centre), kind (0 disc, 1 spheroid), part (for colours) */
+  pos = new Float64Array(0);
+  vel = new Float64Array(0);
+  kind = new Uint8Array(0);
+  part = new Uint8Array(0);
+  /** each member's stars' whole light (L☉, V) */
+  light: number[] = [];
+  /** what has happened, oldest first: when (Gyr) and what */
+  readonly log: { t: number; text: string }[] = [];
+  private pairs = new Map<string, { merging: Merging; last: number; closing: boolean }>();
+
+  constructor(readonly world: GalaxyWorld) {}
+
+  get on(): boolean { return this.members.length > 0; }
+
+  /** the member that is this galaxy, if any */
+  member(obj: GalaxyObj): Member | undefined { return this.members.find((m) => m.obj === obj); }
+
+  /** The weighed galaxies and the riders of `acted`'s group, its stars drawn from `budget` in all; nothing moves yet. */
+  begin(acted: GalaxyObj, budget: number): void {
+    this.end();
+    const all: GalaxyObj[] = [this.world.milkyWay, ...this.world.galaxies];
+    const at = galactocentric(acted);
+    const near = all.filter((o) => len(sub(galactocentric(o), at)) <= GROUP_REACH);
+    for (const o of near) {
+      const e = this.world.masses.get(o.name);
+      if (!e) continue;
+      const shape = o instanceof Galaxy ? shapeOf(this.world.model(o), o) : { spheroid: 0, rd: 3, re: 0.6 };
+      const w = weigh(e, shape);
+      const home = galactocentric(o);
+      const { spin, measured } = spinFor(o, w);
+      this.members.push({
+        obj: o, name: o.name, weighed: w, home, was: o.upos.clone(), spin, spinMeasured: measured, scale: 1, pull: null, sigma: null, stars: null,
+        centre: { halo: { mass: w.whole.mass, a: w.whole.a }, pos: [...home], vel: w.vel ? [...w.vel] : [0, 0, 0], on: true },
+      });
+    }
+    for (const o of near) {
+      if (this.member(o)) continue;
+      const p = galactocentric(o);
+      let host: Member | null = null, best = 0;
+      for (const m of this.members) {
+        const d = len(sub(m.home, p));
+        const pull = m.weighed.mVir / (d * d);
+        if (d <= RIDE_REACH && pull > best) { best = pull; host = m; }
+      }
+      if (host) this.riders.push({ obj: o, host, offset: sub(p, host.home), home: p, was: o.upos.clone() });
+    }
+    this.drawStars(budget);
+  }
+
+  /** The heaviest members' stars, sampled from their looks; `budget` shared by the square root of their stars' masses. */
+  private drawStars(budget: number): void {
+    const drawn = [...this.members].sort((a, b) => b.weighed.stars - a.weighed.stars).slice(0, STAR_GALAXIES);
+    const weights = drawn.map((m) => Math.sqrt(m.weighed.stars));
+    const sum = weights.reduce((a, b) => a + b, 0);
+    const counts = drawn.map((_, i) => Math.max(500, Math.round((budget * weights[i]) / sum)));
+    const n = counts.reduce((a, b) => a + b, 0);
+    this.pos = new Float64Array(3 * n);
+    this.vel = new Float64Array(3 * n);
+    this.kind = new Uint8Array(n);
+    this.part = new Uint8Array(n);
+    this.light = this.members.map(() => 0);
+    let from = 0;
+    drawn.forEach((m, k) => {
+      const count = counts[k], r = rng(1 + this.members.indexOf(m) * 7919);
+      if (m.obj instanceof Galaxy) {
+        const model = this.world.model(m.obj), g = m.obj;
+        const R = g.radius / KPC;
+        const axes = [g.major, g.minor, g.normal].map(toGalDir);
+        let i = from;
+        const gen = model.sample(count, r, (x, y, z, comp) => {
+          for (let d = 0; d < 3; d++) this.pos[3 * i + d] = R * (x * axes[0][d] + y * axes[1][d] + z * axes[2][d]);
+          this.kind[i] = comp === 0 ? 1 : 0;
+          this.part[i] = comp;
+          i++;
+        });
+        while (!gen.next().done) { /* (all at once) */ }
+        // (a look that ran out of tries leaves the rest at the centre, unseen)
+        this.light[this.members.indexOf(m)] = galaxyLight(g);
+      } else {
+        this.light[this.members.indexOf(m)] = sampleMilkyWay(count, r, this.pos, this.kind, this.part, from);
+      }
+      m.pull = new StarPull(m.weighed.parts);
+      m.sigma = m.weighed.parts.bulge.mass > 0 ? new SpheroidSigma(m.weighed.parts.bulge, m.pull) : null;
+      m.stars = { from, to: from + count, awake: false, radius: m.obj.radius / KPC };
+      from += count;
+    });
+  }
+
+  /** The member that the view is seen from: the Milky Way, unless it has been taken away. */
+  private anchor(): Member | null {
+    const mw = this.members.find((m) => !(m.obj instanceof Galaxy));
+    return mw && mw.centre.on ? mw : null;
+  }
+
+  /** where a member is as shown (galactocentric kpc, seen from the Milky Way) */
+  shown(m: Member, out: Vec = [0, 0, 0]): Vec {
+    const a = this.anchor();
+    for (let d = 0; d < 3; d++) out[d] = m.centre.pos[d] - (a ? a.centre.pos[d] - a.home[d] : 0);
+    return out;
+  }
+
+  /**
+   * Time goes on by `dt` (Gyr), in steps; `budgetMs`: the most time it may take (ms) before it gives up
+   * the rest (it has then managed less than asked: the return is how much). Wakes stars, notes closest
+   * approaches and mergers.
+   */
+  advance(dt: number, budgetMs = Infinity): number {
+    const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
+    let done = 0;
+    const cs = this.members.map((m) => m.centre);
+    // (however little is asked, it is gone through: a step of what is left, never none)
+    while (done < dt) {
+      const awake = this.members.some((m) => m.stars?.awake && m.centre.on);
+      const h = Math.min(dt - done, centreStep(cs, awake ? STAR_STEP : CENTRE_STEP_MOST, 0.02));
+      if (!(h > 0)) break;
+      const before = cs.map((c) => [...c.pos] as Vec);
+      stepCentres(cs, h);
+      if (awake) this.stepAwake(before, h);
+      this.t += h;
+      done += h;
+      this.notice();
+      this.wake();
+      if (typeof performance !== 'undefined' && performance.now() - t0 > budgetMs) break;
+    }
+    return done;
+  }
+
+  private stepAwake(before: Vec[], h: number): void {
+    const on = this.members.filter((m) => m.centre.on && m.pull);
+    const idx = on.map((m) => this.members.indexOf(m));
+    const pulls = on.map((m) => m.pull!), c0 = idx.map((i) => before[i]), c1 = on.map((m) => m.centre.pos);
+    // (stars are pulled by the members drawn as stars; the others pull them as their whole spheres)
+    const rest = this.members.filter((m) => m.centre.on && !m.pull);
+    for (const m of on) {
+      if (!m.stars?.awake) continue;
+      stepStars(this.pos, this.vel, m.stars.from, m.stars.to, pulls, c0, c1, h);
+      if (rest.length) this.kickByWholes(m.stars.from, m.stars.to, rest, h);
+    }
+  }
+
+  /** the pull of members not drawn as stars, as their whole Hernquist spheres, on stars [from, to) for a step h (one kick) */
+  private kickByWholes(from: number, to: number, rest: Member[], h: number): void {
+    for (let i = from; i < to; i++) {
+      for (const m of rest) {
+        const dx = m.centre.pos[0] - this.pos[3 * i], dy = m.centre.pos[1] - this.pos[3 * i + 1], dz = m.centre.pos[2] - this.pos[3 * i + 2];
+        const r = Math.hypot(dx, dy, dz) + 0.25;
+        const k = (G * m.centre.halo.mass) / ((r + m.centre.halo.a) * (r + m.centre.halo.a)) / r * h;
+        this.vel[3 * i] += k * dx; this.vel[3 * i + 1] += k * dy; this.vel[3 * i + 2] += k * dz;
+      }
+    }
+  }
+
+  /** stars set going where another galaxy's tide has reached them */
+  private wake(): void {
+    for (const m of this.members) {
+      const s = m.stars;
+      if (!s || s.awake || !m.centre.on || !m.pull) continue;
+      const own = m.pull.pull(s.radius);
+      for (const o of this.members) {
+        if (o === m || !o.centre.on) continue;
+        const d = Math.max(len(sub(o.centre.pos, m.centre.pos)), 1);
+        const inside = (o.centre.halo.mass * d * d) / ((d + o.centre.halo.a) * (d + o.centre.halo.a));
+        if ((2 * G * inside * s.radius) / (d * d * d) >= WAKE_TIDE * own) { this.wakeStars(m); break; }
+      }
+    }
+  }
+
+  /** a member's stars set going: on their orbits about its centre, moving with it */
+  wakeStars(m: Member): void {
+    const s = m.stars;
+    if (!s || s.awake || !m.pull) return;
+    const n = s.to - s.from;
+    const rel = this.pos.subarray(3 * s.from, 3 * s.to), vel = this.vel.subarray(3 * s.from, 3 * s.to);
+    settle(m.pull, m.sigma, m.spin, rel, this.kind.subarray(s.from, s.to), vel, 17 + s.from);
+    for (let i = 0; i < n; i++) for (let d = 0; d < 3; d++) {
+      rel[3 * i + d] += m.centre.pos[d];
+      vel[3 * i + d] += m.centre.vel[d];
+    }
+    s.awake = true;
+  }
+
+  /** closest approaches and mergers of the members, as they happen */
+  private notice(): void {
+    for (let i = 0; i < this.members.length; i++) for (let j = i + 1; j < this.members.length; j++) {
+      const a = this.members[i], b = this.members[j];
+      if (!a.centre.on || !b.centre.on) continue;
+      const key = `${i}:${j}`;
+      const r = len(sub(a.centre.pos, b.centre.pos));
+      let p = this.pairs.get(key);
+      if (!p) { p = { merging: new Merging(), last: r, closing: true }; this.pairs.set(key, p); }
+      const closing = r < p.last;
+      // (a closest approach within three times the larger one's size: one worth telling)
+      if (p.closing && !closing && r < 3 * Math.max(a.obj.radius, b.obj.radius) / KPC + 50) this.log.push({ t: this.t, text: `closest:${i}:${j}:${r}` });
+      const was = p.merging.merged;
+      p.merging.see(this.t, r);
+      if (!was && p.merging.merged) this.log.push({ t: p.merging.lastApart, text: `merged:${i}:${j}` });
+      p.closing = closing;
+      p.last = r;
+    }
+  }
+
+  /** whether two members have merged (van der Marel et al.: within 5 kpc for a Gyr) */
+  merged(a: Member, b: Member): boolean {
+    const i = this.members.indexOf(a), j = this.members.indexOf(b);
+    return !!this.pairs.get(`${Math.min(i, j)}:${Math.max(i, j)}`)?.merging.merged;
+  }
+
+  // ---- the powers ----
+
+  /** Mass: the member's mass (all its parts) as `scale` times its own */
+  setScale(m: Member, scale: number): void {
+    m.scale = scale;
+    m.centre.halo.mass = m.weighed.whole.mass * scale;
+    if (m.pull) m.pull.scale = scale;
+    if (m.sigma && m.pull) m.sigma = new SpheroidSigma(m.weighed.parts.bulge, m.pull);
+  }
+
+  /** Move: the member to `to` as shown (galactocentric kpc), its stars with it */
+  moveTo(m: Member, to: Vec): void {
+    const now = this.shown(m);
+    const d = sub(to, now);
+    for (let k = 0; k < 3; k++) m.centre.pos[k] += d[k];
+    if (m.stars?.awake) for (let i = m.stars.from; i < m.stars.to; i++) for (let k = 0; k < 3; k++) this.pos[3 * i + k] += d[k];
+  }
+
+  /** Throw: the member's velocity as `v` (kpc/Gyr) relative to the Milky Way, its stars with it */
+  throwAt(m: Member, v: Vec): void {
+    const a = this.anchor();
+    const want: Vec = [v[0] + (a && a !== m ? a.centre.vel[0] : 0), v[1] + (a && a !== m ? a.centre.vel[1] : 0), v[2] + (a && a !== m ? a.centre.vel[2] : 0)];
+    const d = sub(want, m.centre.vel);
+    for (let k = 0; k < 3; k++) m.centre.vel[k] = want[k];
+    if (m.stars?.awake) for (let i = m.stars.from; i < m.stars.to; i++) for (let k = 0; k < 3; k++) this.vel[3 * i + k] += d[k];
+  }
+
+  /** Remove: the member taken away, its stars and riders with it */
+  remove(m: Member): void {
+    m.centre.on = false;
+  }
+
+  /** whether a galaxy (member or rider) is taken away */
+  gone(obj: GalaxyObj): boolean {
+    const m = this.member(obj) ?? this.riders.find((r) => r.obj === obj)?.host;
+    return !!m && !m.centre.on;
+  }
+
+  // ---- what is shown ----
+
+  /** Each member's and rider's place as shown, set on the catalogue's objects (their upos). */
+  place(): void {
+    const p = new Vector3();
+    const v: Vec = [0, 0, 0];
+    for (const m of this.members) m.obj.upos.set(...icrfOf(this.shown(m, v), p).toArray());
+    for (const r of this.riders) {
+      this.shown(r.host, v);
+      m3add(v, r.offset);
+      r.obj.upos.set(...icrfOf(v, p).toArray());
+    }
+  }
+
+  /**
+   * The stars' places as shown (galactocentric kpc, from the Milky Way's centre where it was: `out`, 3 per
+   * star), and whether each is shown (`seen`, 0 for a taken-away galaxy's).
+   */
+  starPlaces(out: Float32Array, seen: Uint8Array): void {
+    const a = this.anchor();
+    const shift: Vec = a ? sub(a.home, a.centre.pos) : [0, 0, 0];
+    for (const m of this.members) {
+      const s = m.stars;
+      if (!s) continue;
+      const on = m.centre.on ? 1 : 0;
+      for (let i = s.from; i < s.to; i++) {
+        seen[i] = on;
+        for (let d = 0; d < 3; d++) out[3 * i + d] = this.pos[3 * i + d] + (s.awake ? shift[d] : m.centre.pos[d] + shift[d]);
+      }
+    }
+  }
+
+  /** Everything that changes as it runs, kept to come back to (Undo): the centres, the stars, the time, what has happened. */
+  snapshot(): GalaxyState {
+    return {
+      t: this.t,
+      centres: this.members.map((m) => ({ pos: [...m.centre.pos] as Vec, vel: [...m.centre.vel] as Vec, on: m.centre.on, scale: m.scale, awake: !!m.stars?.awake })),
+      pos: this.pos.slice(), vel: this.vel.slice(), log: this.log.length,
+      pairs: [...this.pairs].map(([k, p]) => [k, { lastApart: p.merging.lastApart, merged: p.merging.merged, last: p.last, closing: p.closing }]),
+    };
+  }
+
+  /** Back to a state kept by `snapshot` (of this same simulation). */
+  restore(s: GalaxyState): void {
+    this.t = s.t;
+    this.members.forEach((m, k) => {
+      const c = s.centres[k];
+      if (!c) return;
+      m.centre.pos = [...c.pos]; m.centre.vel = [...c.vel]; m.centre.on = c.on;
+      this.setScale(m, c.scale);
+      if (m.stars) m.stars.awake = c.awake;
+    });
+    this.pos.set(s.pos);
+    this.vel.set(s.vel);
+    this.log.length = Math.min(this.log.length, s.log);
+    this.pairs.clear();
+    for (const [k, p] of s.pairs) {
+      const merging = new Merging();
+      merging.lastApart = p.lastApart; merging.merged = p.merged;
+      this.pairs.set(k, { merging, last: p.last, closing: p.closing });
+    }
+  }
+
+  /** Back to reality: every galaxy where it was, nothing simulated */
+  end(): void {
+    for (const m of this.members) m.obj.upos.copy(m.was);
+    for (const r of this.riders) r.obj.upos.copy(r.was);
+    this.members = [];
+    this.riders = [];
+    this.pairs.clear();
+    this.log.length = 0;
+    this.t = 0;
+    this.pos = new Float64Array(0);
+    this.vel = new Float64Array(0);
+  }
+}
+
+function m3add(a: Vec, b: Vec): void { a[0] += b[0]; a[1] += b[1]; a[2] += b[2]; }
+
+/** A galaxy's shape for weighing it by its stars: its spheroid's share of its light, its disc's scale length and its spheroid's effective radius (kpc), from its look. */
+export function shapeOf(model: GalaxyModel, g: Galaxy): { spheroid: number; rd: number; re: number } {
+  const R = g.radius / KPC;
+  return { spheroid: model.frac[0], rd: model.look.hr * R, re: model.look.bulgeRe * R };
+}
+
+/** A galaxy's whole light (L☉, V band) from its catalogued magnitude and distance (absolute magnitude of the Sun 4.83); 0 where none is catalogued. */
+export function galaxyLight(g: Galaxy): number {
+  if (g.data.vmag === null) return 0;
+  const M = g.data.vmag - 5 * Math.log10(g.data.distPc / 10);
+  return 10 ** (-0.4 * (M - 4.83));
+}

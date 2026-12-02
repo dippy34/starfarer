@@ -56,6 +56,13 @@ const UNKNOWN = 'This kind cannot join the live simulation yet';
 const HOLE_SIZE = 'Its size is its event horizon: set by its mass';
 const HOLE_SET = "A black hole's size is set by its mass";
 const NOTHING_HERE = 'There is nothing here to change';
+const GALAXY_UNWEIGHED = 'No measured mass for it in our data';
+const GALAXY_SIZE = "A galaxy's size is not changed here";
+const GALAXY_ADD = 'Making new galaxies is not here yet';
+const OUR_GALAXY = 'We see from it: move the others instead';
+const GALAXIES_ELSEWHERE = 'Galaxies elsewhere are being simulated: one group at a time';
+const GALAXIES_ON = 'Galaxies are being simulated: one live physics at a time';
+const NOT_GALAXIES = 'Worlds are being simulated: one live physics at a time';
 
 /**
  * Where an object is, as far as its powers go: for a star, its planetary system (null: it has
@@ -66,6 +73,11 @@ const NOTHING_HERE = 'There is nothing here to change';
  */
 export interface PowerPlace {
   readonly system?: PlanetarySystem | null;
+  /**
+   * God mode at the galaxies (src/app/GalaxyGod.ts): whether the galaxies are simulated now, and for a
+   * galaxy, whether it is weighed in our data, simulated in another group, or taken away.
+   */
+  readonly galaxies?: { readonly on: boolean; readonly weighed?: boolean; readonly elsewhere?: boolean; readonly gone?: boolean };
   /** a star that goes round a black hole on the hole's own orbit (src/universe/BlackHoles.ts companion) */
   readonly companion?: boolean;
   readonly live?: 'solar' | PlanetarySystem | null;
@@ -77,6 +89,9 @@ export interface PowerPlace {
  * `made` is the number of made worlds already taking the app's fixed body slots.
  */
 export function powersFor(obj: SpaceObject, made = 0, where: PowerPlace = {}): PowerTable {
+  const galaxy = obj instanceof Galaxy || obj instanceof MilkyWay;
+  // (the galaxies' live physics and the worlds' run one at a time)
+  if (where.galaxies?.on && !galaxy) return none(GALAXIES_ON);
   // (a body of another star's system, as live physics has it, has the powers of what it stands for)
   if (obj instanceof SimBody) return planetary(obj.system, obj.shows instanceof ExoPlanet ? obj.shows : null, where, made);
   if (obj instanceof Body) {
@@ -112,7 +127,17 @@ export function powersFor(obj: SpaceObject, made = 0, where: PowerPlace = {}): P
   }
   if (obj instanceof Comet) return comet(obj, where);
   if (obj.kind === 'asteroid' || obj.kind === 'comet') return none(SMALL);
-  if (obj instanceof Galaxy || obj instanceof MilkyWay || obj instanceof DeepSkyObject) {
+  // (a galaxy weighed in our data: Mass, Move with Throw, Remove, through the galaxies' own live physics; the owner's fix list, #9)
+  if (galaxy) {
+    const g = where.galaxies;
+    if (!g?.weighed) return table(no(GALAXY_UNWEIGHED), no(GALAXY_SIZE), no(GALAXY_UNWEIGHED), no(GALAXY_ADD), no(GALAXY_UNWEIGHED));
+    if (where.live) return none(where.undo ? UNDO_ELSEWHERE : NOT_GALAXIES);
+    if (g.elsewhere) return none(GALAXIES_ELSEWHERE);
+    if (g.gone) return none(GONE);
+    // (the Milky Way is where everything is seen from: it stays put, and the others move about it)
+    return table(WORKS, no(GALAXY_SIZE), obj instanceof MilkyWay ? no(OUR_GALAXY) : WORKS, no(GALAXY_ADD), WORKS);
+  }
+  if (obj instanceof DeepSkyObject) {
     return table(no(DEEP_MASS), no(DEEP), no(DEEP), no(DEEP), no(DEEP));
   }
   // (empty space, in an empty universe: a star, a planet or a black hole is made from nothing there, App.add; nothing else to change)
