@@ -11,13 +11,18 @@
  *
  * Galaxies of measured motion (the Milky Way, M31 and M33) have a future of their own: on their cards,
  * Watch shows it before anything is changed.
+ *
+ * Add on a weighed galaxy's card makes a galaxy of your own beside it (src/universe/MadeGalaxy.ts): a
+ * spiral, an elliptical or a dwarf, at rest there, in view; a change like the others (Undo, or Back to
+ * reality, takes it away again, for good).
  */
 import { type Quaternion, Vector3 } from 'three';
 import { KPC, LY } from '../core/units';
 import type { Hold } from './Input';
 import { FLICK_SLOWEST, fingerVelocity, onPlane, type FingerAt } from './Powers';
 import { G, KMS, type Vec } from '../sim/GalaxyDynamics';
-import { Galaxy } from '../universe/Galaxies';
+import { Galaxy, type GalaxyData } from '../universe/Galaxies';
+import { MADE_STARS, madeGalaxyData, madeMass, madeRadius, type MadeKind } from '../universe/MadeGalaxy';
 import type { MilkyWay } from '../universe/MilkyWay';
 import type { SpaceObject } from '../universe/Body';
 import { galDir, galOfIcrf, type GalaxyLive, type GalaxyObj, type GalaxyState, type Member } from './GalaxyLive';
@@ -35,7 +40,11 @@ export interface GalaxyApp {
   readonly lean: boolean;
   readonly hud: { toast(text: string, seconds?: number): void };
   project(rel: Vector3): { x: number; y: number } | null;
-  readonly view: { pixelRatio: number; pixelAngle: number; quat: Quaternion };
+  readonly view: { pixelRatio: number; pixelAngle: number; quat: Quaternion; width: number; height: number };
+  /** a galaxy made (its catalogue entry): put among the catalogue's, drawn, named and picked as they are */
+  addGalaxy(data: GalaxyData): Galaxy;
+  /** the part of the view the interface leaves clear (CSS px), or null (all of it) */
+  clearBox(): { l: number; t: number; r: number; b: number } | null;
 }
 
 /** the stars drawn for the galaxies in all: a phone's or a headset's, a computer's */
@@ -59,7 +68,7 @@ export const GALAXY_LEFT_OUT: readonly string[] = [
   'The expansion of the universe: far galaxies stay where they are',
   'Small galaxies with no mass in our data ride along with the big one they are near',
   "Which way a galaxy turns, where it is not measured (it is for the Milky Way, M31 and M33)",
-  'Saves and links do not keep a collision of galaxies yet',
+  'Saves and links do not keep a collision of galaxies, or a galaxy you made, yet',
 ];
 
 /** A stretch of the galaxies' time in words: "4.1 billion years", "350 million years", "20,000 years". */
@@ -118,6 +127,10 @@ export class GalaxyGod {
   private undos: (GalaxyState | 'begun')[] = [];
   /** the rate asked for while watching, as a share of the watch's pace (the Time sheet's Faster and Slower) */
   private pace = 1;
+  /** the galaxies made, and beside which (the card goes back to it when one is taken away again) */
+  private made: { g: Galaxy; near: GalaxyObj }[] = [];
+  /** galaxies made and taken away again (Undo, Back to reality): never drawn, named or picked again */
+  readonly unmade = new Set<Galaxy>();
 
   constructor(private app: GalaxyApp) {}
 
@@ -178,6 +191,76 @@ export class GalaxyGod {
     this.live.remove(m);
     if (this.moving === o) this.moving = null;
     this.app.hud.toast(`${o.name} taken away: Undo brings it back`);
+  }
+
+  /**
+   * Add: a galaxy of `kind` made beside `near` (a weighed galaxy), at rest there and in view (to the side of
+   * it across the view, as far as fits: `near` and it both in the frame where the view allows), weighed by
+   * the stars it is made with; it joins the simulation (or begins it). Returns it, or null.
+   */
+  make(kind: MadeKind, near: GalaxyObj): Galaxy | null {
+    if (!this.weighed(near) || this.elsewhere(near) || this.live.gone(near)) return null;
+    const n = this.made.length + 1;
+    const place = this.besidePlace(near, madeRadius(kind, MADE_STARS[kind]) * KPC);
+    // (a disc turned 50° from facing the one who made it: its arms seen, and its thickness)
+    const sight = place.clone().sub(this.app.rig.upos.toVector3(new Vector3())).normalize();
+    const up = new Vector3(0, 1, 0).applyQuaternion(this.app.view.quat);
+    up.addScaledVector(sight, -up.dot(sight)).normalize();
+    const tilt = (50 * Math.PI) / 180;
+    const normal = sight.clone().multiplyScalar(-Math.cos(tilt)).addScaledVector(up, Math.sin(tilt));
+    const data = madeGalaxyData(kind, n, place, MADE_STARS[kind], normal);
+    const g = this.app.addGalaxy(data);
+    this.live.world.masses.set(g.name, madeMass(g.name, MADE_STARS[kind]));
+    this.made.push({ g, near });
+    if (!this.on) {
+      this.member(g, true);
+      this.change(true);
+    } else {
+      this.change(false);
+      this.live.join(g, this.live.member(near) ?? null, this.app.lean ? STARS_LEAN : STARS);
+      this.app.swarm.build(this.live, (x) => this.app.galaxies.modelOf(x));
+    }
+    this.app.hud.toast(`${g.name} made beside ${near.name}: move it, throw it, or watch what happens`);
+    return g;
+  }
+
+  /**
+   * Where a galaxy of radius `R` (m) is made beside `near`, in the app's axes (from the Sun): apart from it
+   * by three and a half of its radii and two and a half of the new one's (its name clear of the other's),
+   * and in view, where the interface leaves the view clear: seen 0.6 of the way from `near` to that part's
+   * edge, along its longer side (up on an upright phone, right on a wide screen); across the view at
+   * `near`'s distance where they are that far apart there, else farther off along that line of sight.
+   */
+  private besidePlace(near: GalaxyObj, R: number): Vector3 {
+    const { width: W, height: H } = this.app.view;
+    const cam = this.app.rig.upos.toVector3(new Vector3());
+    const at = near.upos.toVector3(new Vector3());
+    const toNear = at.clone().sub(cam);
+    const D = Math.max(toNear.length(), 1);
+    const n = toNear.clone().divideScalar(D);
+    const box = this.app.clearBox() ?? { l: 0, t: 0, r: W, b: H };
+    const mid = { x: (box.l + box.r) / 2, y: (box.t + box.b) / 2 };
+    const seen = this.app.project(toNear);
+    // (near where it is seen, if that is in the clear part; else the clear part's middle)
+    const from = seen && seen.x >= box.l && seen.x <= box.r && seen.y >= box.t && seen.y <= box.b ? seen : mid;
+    const tall = box.b - box.t >= box.r - box.l;
+    const to = tall ? { x: from.x, y: from.y - 0.6 * (from.y - box.t) } : { x: from.x + 0.6 * (box.r - from.x), y: from.y };
+    const dir = this.app.rig.ray(to.x, to.y).normalize();
+    const apart = Math.max(3.5 * near.radius + 2.5 * R, 1.2 * (near.radius + R), 40 * KPC);
+    const cos = Math.min(1, Math.max(-1, dir.dot(n))), sin = Math.sqrt(1 - cos * cos);
+    const side = dir.clone().addScaledVector(n, -cos);
+    // (that far apart across the view at its distance: there, at the side; else farther off on the line of sight, the far root)
+    if (side.lengthSq() > 1e-12 && D * sin / Math.max(cos, 1e-6) >= apart) return at.addScaledVector(side.normalize(), apart);
+    const L = D * cos + Math.sqrt(Math.max(0, apart * apart - D * D * sin * sin));
+    return cam.addScaledVector(dir, L);
+  }
+
+  /** the galaxy a made one was made beside (where its card goes when it is taken away again) */
+  madeNear(g: GalaxyObj): GalaxyObj | null { return this.made.find((x) => x.g === g)?.near ?? null; }
+
+  /** made galaxies no longer in the simulation are taken away for good */
+  private settleMade(): void {
+    for (const { g } of this.made) if (!this.live.member(g)) this.unmade.add(g);
   }
 
   /** Move on (or off) for a galaxy */
@@ -358,7 +441,11 @@ export class GalaxyGod {
     const s = this.undos.pop();
     if (!s) return;
     if (s === 'begun') { this.reality(true); this.app.hud.toast('The galaxies are back where they are'); return; }
+    const stars = this.live.kind.length;
     this.live.restore(s);
+    // (a galaxy made since is gone again, and its stars with it)
+    if (this.live.kind.length !== stars) this.app.swarm.build(this.live, (x) => this.app.galaxies.modelOf(x));
+    this.settleMade();
     this.watching = false;
     this.rate = 0;
     this.offered = true;
@@ -368,6 +455,7 @@ export class GalaxyGod {
   reality(quiet = false): void {
     if (!this.on) return;
     this.live.end();
+    this.settleMade();
     this.app.swarm.clear();
     this.undos = [];
     this.rate = 0;
@@ -388,8 +476,9 @@ export class GalaxyGod {
     const w = m?.weighed;
     const mVir = w ? w.mVir : e.from === 'vdm2012' ? e.mVir : 0;
     const words = mVir ? galaxyMassWords(mVir * scale) : 'its mass';
-    const how = e.from === 'vdm2012' ? '(as van der Marel and others modelled it, 2012)' : "(estimated from its stars' light)";
-    return { slider: Math.log10(scale), words: `${words} ${how}`, times: scale === 1 ? 'its real mass' : `${Number(scale.toPrecision(2))} times its real mass`, says: 'Its pull on the galaxies round it follows', theory: '', decades: 1 };
+    const how = e.from === 'vdm2012' ? '(as van der Marel and others modelled it, 2012)' : e.from === 'made' ? '(its dark matter weighed from the stars you made it with)' : "(estimated from its stars' light)";
+    const own = e.from === 'made' ? 'the mass you made it with' : 'its real mass';
+    return { slider: Math.log10(scale), words: `${words} ${how}`, times: scale === 1 ? own : `${Number(scale.toPrecision(2))} times ${own}`, says: 'Its pull on the galaxies round it follows', theory: '', decades: 1 };
   }
 
   /** the card's Move */

@@ -38,8 +38,8 @@ const POWERS = {
   hole: ['Mass', 'Move', 'Add', 'Remove'],
   // a galaxy weighed in our data (2 Dec 2026, src/app/GalaxyGod.ts): Mass, Move (and Throw) and Remove through the galaxies' own
   // live physics; Size and Add stay off, each with its reason (it was none). The Milky Way is where everything is seen from: no Move
-  galaxy: ['Mass', 'Move', 'Remove'],
-  ourGalaxy: ['Mass', 'Remove'],
+  galaxy: ['Mass', 'Move', 'Add', 'Remove'],
+  ourGalaxy: ['Mass', 'Add', 'Remove'],
   none: [],
 };
 
@@ -77,7 +77,7 @@ const PLACES = [
   { part: 'deep', label: 'Sagittarius A*', query: 'Sagittarius A*', rows: ['Sagittarius A*'], powers: POWERS.hole },
   { part: 'deep', label: 'Cygnus X-1', query: 'Cygnus X-1', rows: ['Cygnus X-1'], detail: /^black hole$/, powers: POWERS.hole },
   { part: 'deep', label: 'inside the Orion Nebula', query: 'Orion Nebula', rows: ['Orion Nebula'], inside: true, powers: POWERS.none },
-  { part: 'deep', label: 'beside Andromeda', query: 'Andromeda', rows: ['Andromeda Galaxy'], fallback: 'Andromeda Galaxy', powers: POWERS.galaxy, massWords: GALAXY_MASS, future: true },
+  { part: 'deep', label: 'beside Andromeda', query: 'Andromeda', rows: ['Andromeda Galaxy'], fallback: 'Andromeda Galaxy', powers: POWERS.galaxy, massWords: GALAXY_MASS, future: true, made: true },
   { part: 'deep', label: 'Milky Way', query: 'Milky Way', rows: ['Milky Way'], powers: POWERS.ourGalaxy, massWords: GALAXY_MASS },
 ];
 
@@ -435,6 +435,57 @@ async function galaxyFuture(page) {
   return { ok, detail: JSON.stringify({ offered, ran, ...seen, off, restored: after === before, remove: { namedBefore, taken, namedGone, namedAgain, back, offAgain } }) };
 }
 
+/**
+ * Add on a weighed galaxy's card: a galaxy of your own beside it (src/app/GalaxyGod.ts make). The Add panel offers the three
+ * galaxies, and nothing else, with their hint; A spiral galaxy makes "New galaxy", selected and named in the sky, a member of the
+ * galaxies' live physics drawn as stars, its Mass worded as made; watched, it moves; Undo (the change that began the live physics)
+ * takes it away for good, its name and its search with it, the card goes back to the galaxy it was made beside, and every
+ * galaxy is back to the last bit of its place.
+ */
+async function galaxyMade(page) {
+  const places = () => page.evaluate(() => window.app.galaxies.galaxies.filter((g) => !g.data.made).concat([window.app.milkyWay]).map((g) => { const u = g.upos; return [u.xh, u.xl, u.yh, u.yl, u.zh, u.zl].join(','); }).join(';'));
+  const before = await places();
+  const named = (name) => page.evaluate((name) => [...document.querySelectorAll('#labels .label')].some((e) => getComputedStyle(e).display !== 'none' && e.textContent === name), name);
+  await openCard(page);
+  await press(page, '#hud .card [data-power="add"]');
+  await frames(page, 2);
+  const panel = await page.evaluate(() => ({
+    rows: [...document.querySelectorAll('#hud .card [data-panel="add"] .row')].filter((r) => !r.hidden && !r.closest('[hidden]')).map((r) => r.dataset.act),
+    hint: [...document.querySelectorAll('#hud .card [data-panel="add"] .power-hint')].filter((r) => !r.hidden).map((r) => r.textContent.trim()).join(' '),
+  }));
+  if (panel.rows.join() !== 'add-spiral,add-elliptical,add-dwarf' || !/^It appears beside this galaxy/.test(panel.hint)) return { ok: false, detail: `the Add panel: ${JSON.stringify(panel)}` };
+  await press(page, '#hud .card [data-act="add-spiral"]');
+  await frames(page, 5);
+  const made = await page.evaluate(() => {
+    const a = window.app, s = a.selection, m = s && a.galaxyLive.member(s);
+    return { name: s?.name ?? null, kind: s?.data?.made ?? null, member: !!m, from: m?.weighed.from ?? null, stars: !!m?.stars, t: a.galaxyLive.t };
+  });
+  const namedMade = await named('New galaxy');
+  await press(page, '#hud .card [data-power="mass"]');
+  await frames(page, 2);
+  const words = await page.evaluate(() => document.querySelector('#hud .card [data-panel="mass"] .power-read b')?.textContent ?? '');
+  await press(page, '#hud .card [data-power="mass"]');
+  await frames(page, 2);
+  const offered = await page.evaluate(() => { const w = document.querySelector('#hud .hud-watch'); return !!w && !w.hidden && w.classList.contains('offer') ? w.querySelector('.watch-start')?.textContent ?? '' : ''; });
+  const at0 = await page.evaluate(() => { const u = window.app.selection.upos; return [u.xh, u.yh, u.zh].join(); });
+  await press(page, '#hud .hud-watch .watch-start');
+  const ran = await page.waitForFunction(() => window.app.galaxyLive.t > 0.1, null, { timeout: 600000 }).then(() => true, () => false);
+  await press(page, '#hud .hud-watch .watch-stop').catch(() => undefined);
+  const moved = await page.evaluate((at0) => { const u = window.app.selection?.upos; return !!u && [u.xh, u.yh, u.zh].join() !== at0; }, at0);
+  await liveWay(page, 'undo', (sel) => press(page, sel));
+  await frames(page, 5);
+  const gone = await page.evaluate(() => {
+    const a = window.app, g = a.galaxies.galaxies.find((x) => x.name === 'New galaxy');
+    return { unmade: !!g && a.galaxyGod.unmade.has(g), selected: a.selection?.name ?? null, off: !a.galaxyLive.on, found: !!a.findByName('New galaxy') };
+  });
+  const namedGone = await named('New galaxy');
+  const back = (await places()) === before;
+  const ok = made.name === 'New galaxy' && made.kind === 'spiral' && made.member && made.from === 'made' && made.stars && made.t === 0 && namedMade
+    && /stars you made it with/.test(words) && offered === 'Watch what it does' && ran && moved
+    && gone.unmade && gone.selected === 'Andromeda Galaxy' && gone.off && !gone.found && !namedGone && back;
+  return { ok, detail: JSON.stringify({ panel, made, namedMade, words, offered, ran, moved, gone, namedGone, back }) };
+}
+
 /** Selection, target and distance as shared; with nothing selected, distance is from the Solar System barycentre. */
 const scene = (page) => page.evaluate(() => {
   const a = window.app, s = a.selection, V = a.rig.forward().constructor;
@@ -562,6 +613,10 @@ async function visit(place) {
     if (place.future) {
       const fut = await galaxyFuture(page);
       check(place, "Watch its future: the galaxies' own clock runs on, their stars drawn, Back to reality puts every galaxy back to the last bit; Remove takes it and its name away, and Undo brings both back", fut.ok, fut.detail);
+    }
+    if (place.made) {
+      const mk = await galaxyMade(page);
+      check(place, 'Add makes a galaxy of your own beside it: the three galaxies offered, a spiral made, named, live and drawn as stars, its Mass worded as made; watched it moves; Undo takes it away for good and every galaxy back to the last bit', mk.ok, mk.detail);
     }
     await openCard(page);
     await shot(page, place, 'view');

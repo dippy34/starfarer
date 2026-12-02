@@ -8,7 +8,10 @@
  * there. A galaxy not weighed within `RIDE_REACH` of a member rides with it (keeping its place relative to
  * the member that pulls it most: its own orbit is not in the data); one farther out stays where it is.
  *
- * The biggest `STAR_GALAXIES` members are drawn as stars (src/render/GalaxySwarm.ts): each galaxy's stars
+ * A galaxy made in god mode (src/universe/MadeGalaxy.ts) is weighed by the stars it was made with; made
+ * while the simulation runs, it joins it (`join`), at rest beside the galaxy it was made by.
+ *
+ * The biggest `STAR_GALAXIES` members, and any galaxy made, are drawn as stars (src/render/GalaxySwarm.ts): each galaxy's stars
  * are sampled from its own look (src/render/GalaxiesLayer.ts, the Milky Way from its model), and keep
  * their places about its centre while nothing disturbs it (as the drawn galaxies do: their turning is not
  * shown); once another galaxy's tide at its edge reaches `WAKE_TIDE` of its own pull there, its stars are
@@ -82,11 +85,11 @@ export interface GalaxyState {
 /** A galaxy not weighed that keeps its place relative to the member that pulls it most. */
 export interface Rider { readonly obj: GalaxyObj; readonly host: Member; readonly offset: Vec; readonly home: Vec; readonly was: UPos }
 
-/** What the galaxies are, for god mode: the catalogue, our galaxy, the masses, and each galaxy's look. */
+/** What the galaxies are, for god mode: the catalogue, our galaxy, the masses (galaxies made are weighed into it), and each galaxy's look. */
 export interface GalaxyWorld {
   readonly galaxies: readonly Galaxy[];
   readonly milkyWay: MilkyWay;
-  readonly masses: ReadonlyMap<string, MassEntry>;
+  readonly masses: Map<string, MassEntry>;
   readonly model: (g: Galaxy) => GalaxyModel;
 }
 
@@ -186,9 +189,10 @@ export class GalaxyLive {
     this.drawStars(budget);
   }
 
-  /** The heaviest members' stars, sampled from their looks; `budget` shared by the square root of their stars' masses. */
+  /** The heaviest members' stars, and any made galaxy's, sampled from their looks; `budget` shared by the square root of their stars' masses. */
   private drawStars(budget: number): void {
-    const drawn = [...this.members].sort((a, b) => b.weighed.stars - a.weighed.stars).slice(0, STAR_GALAXIES);
+    const heaviest = [...this.members].sort((a, b) => b.weighed.stars - a.weighed.stars).slice(0, STAR_GALAXIES);
+    const drawn = this.members.filter((m) => heaviest.includes(m) || m.weighed.from === 'made');
     const weights = drawn.map((m) => Math.sqrt(m.weighed.stars));
     const sum = weights.reduce((a, b) => a + b, 0);
     const counts = drawn.map((_, i) => Math.max(500, Math.round((budget * weights[i]) / sum)));
@@ -200,29 +204,80 @@ export class GalaxyLive {
     this.light = this.members.map(() => 0);
     let from = 0;
     drawn.forEach((m, k) => {
-      const count = counts[k], r = rng(1 + this.members.indexOf(m) * 7919);
-      if (m.obj instanceof Galaxy) {
-        const model = this.world.model(m.obj), g = m.obj;
-        const R = g.radius / KPC;
-        const axes = [g.major, g.minor, g.normal].map(toGalDir);
-        let i = from;
-        const gen = model.sample(count, r, (x, y, z, comp) => {
-          for (let d = 0; d < 3; d++) this.pos[3 * i + d] = R * (x * axes[0][d] + y * axes[1][d] + z * axes[2][d]);
-          this.kind[i] = comp === 0 ? 1 : 0;
-          this.part[i] = comp;
-          i++;
-        });
-        while (!gen.next().done) { /* (all at once) */ }
-        // (a look that ran out of tries leaves the rest at the centre, unseen)
-        this.light[this.members.indexOf(m)] = galaxyLight(g);
-      } else {
-        this.light[this.members.indexOf(m)] = sampleMilkyWay(count, r, this.pos, this.kind, this.part, from);
-      }
-      m.pull = new StarPull(m.weighed.parts);
-      m.sigma = m.weighed.parts.bulge.mass > 0 ? new SpheroidSigma(m.weighed.parts.bulge, m.pull) : null;
-      m.stars = { from, to: from + count, awake: false, radius: m.obj.radius / KPC };
-      from += count;
+      this.sampleStars(m, from, counts[k]);
+      from += counts[k];
     });
+  }
+
+  /** a member's `count` stars at [from, from + count) of the arrays: sampled from its look about its centre, asleep */
+  private sampleStars(m: Member, from: number, count: number): void {
+    const r = rng(1 + this.members.indexOf(m) * 7919);
+    if (m.obj instanceof Galaxy) {
+      const model = this.world.model(m.obj), g = m.obj;
+      const R = g.radius / KPC;
+      const axes = [g.major, g.minor, g.normal].map(toGalDir);
+      let i = from;
+      const gen = model.sample(count, r, (x, y, z, comp) => {
+        for (let d = 0; d < 3; d++) this.pos[3 * i + d] = R * (x * axes[0][d] + y * axes[1][d] + z * axes[2][d]);
+        this.kind[i] = comp === 0 ? 1 : 0;
+        this.part[i] = comp;
+        i++;
+      });
+      while (!gen.next().done) { /* (all at once) */ }
+      // (a look that ran out of tries leaves the rest at the centre, unseen)
+      this.light[this.members.indexOf(m)] = galaxyLight(g);
+    } else {
+      this.light[this.members.indexOf(m)] = sampleMilkyWay(count, r, this.pos, this.kind, this.part, from);
+    }
+    m.pull = new StarPull(m.weighed.parts);
+    m.pull.scale = m.scale;
+    m.sigma = m.weighed.parts.bulge.mass > 0 ? new SpheroidSigma(m.weighed.parts.bulge, m.pull) : null;
+    m.stars = { from, to: from + count, awake: false, radius: m.obj.radius / KPC };
+  }
+
+  /** the star arrays `n` stars longer (what is in them kept) */
+  private grow(n: number): void {
+    const more = <T extends Float64Array | Uint8Array>(a: T, k: number): T => {
+      const b = new (a.constructor as new (len: number) => T)(a.length + k);
+      b.set(a);
+      return b;
+    };
+    this.pos = more(this.pos, 3 * n);
+    this.vel = more(this.vel, 3 * n);
+    this.kind = more(this.kind, n);
+    this.part = more(this.part, n);
+  }
+
+  /**
+   * A galaxy made while the simulation runs (god mode's Add) joins it: where it is shown, at rest beside
+   * `near` (moving as it moves), weighed by the stars it was made with, its stars drawn (a made galaxy's
+   * always are) as its share of `budget`, as `drawStars` shares it. Null if it is not weighed.
+   */
+  join(obj: Galaxy, near: Member | null, budget: number): Member | null {
+    const had = this.member(obj);
+    if (had) return had;
+    const e = this.world.masses.get(obj.name);
+    if (!e) return null;
+    const w = weigh(e, shapeOf(this.world.model(obj), obj));
+    const home = galactocentric(obj);
+    // (the simulation's frame moves with the Milky Way's centre where it has moved: what is shown is seen from it)
+    const a = this.anchor();
+    const pos = home.map((x, k) => x + (a ? a.centre.pos[k] - a.home[k] : 0)) as Vec;
+    const vel = [...(near ?? a)?.centre.vel ?? [0, 0, 0]] as Vec;
+    const { spin, measured } = spinFor(obj, w);
+    const m: Member = {
+      obj, name: obj.name, weighed: w, home, was: obj.upos.clone(), spin, spinMeasured: measured, scale: 1, pull: null, sigma: null, stars: null,
+      centre: { halo: { mass: w.whole.mass, a: w.whole.a }, pos, vel, on: true },
+    };
+    this.members.push(m);
+    this.light.push(0);
+    const drawn = this.members.filter((x) => x.stars || x === m);
+    const sum = drawn.reduce((s, x) => s + Math.sqrt(x.weighed.stars), 0);
+    const count = Math.max(500, Math.round((budget * Math.sqrt(w.stars)) / sum));
+    const from = this.kind.length;
+    this.grow(count);
+    this.sampleStars(m, from, count);
+    return m;
   }
 
   /** The member that the view is seen from: the Milky Way, unless it has been taken away. */
@@ -424,8 +479,17 @@ export class GalaxyLive {
     };
   }
 
-  /** Back to a state kept by `snapshot` (of this same simulation). */
+  /** Back to a state kept by `snapshot` (of this same simulation; a galaxy that joined since leaves it again, its stars with it). */
   restore(s: GalaxyState): void {
+    if (s.centres.length < this.members.length) {
+      this.members.length = s.centres.length;
+      this.light.length = s.centres.length;
+      const n = s.pos.length / 3;
+      this.pos = this.pos.slice(0, 3 * n);
+      this.vel = this.vel.slice(0, 3 * n);
+      this.kind = this.kind.slice(0, n);
+      this.part = this.part.slice(0, n);
+    }
     this.t = s.t;
     this.members.forEach((m, k) => {
       const c = s.centres[k];

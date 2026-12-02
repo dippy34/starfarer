@@ -3035,3 +3035,26 @@ lighting the hull (brighter than the sky round it and than the same frame with t
 station in the ship's materials, its windows lit, five draw calls. *Next here:* names or numbers painted on the station; the
 spokes and the drum floodlit from the hub as the ring turns under them (the ring's material would take the hub's floods
 turned back by the ring's angle each frame); shadows from the floods.
+
+## Galaxies of your own (2 Dec 2026)
+
+The sandbox (the owner's fix list, #21) at the galaxies: Add on a weighed galaxy's card (and the Milky Way's) offers A
+spiral galaxy, An elliptical galaxy and A dwarf galaxy (`Hud.ts` add panel, icons `spiral`, `elliptical`, `dwarf`;
+`powersFor`: Add works where Mass does). `GalaxyGod.make` makes it beside the galaxy (`besidePlace`: apart by 3.5 of the
+other's radii and 2.5 of its own, seen in the part of the view the interface leaves clear (`App.clearBox`, the HUD's
+clear part), 0.6 of the way from the other to that part's edge along its longer side, farther off on that line of sight
+where they are not that far apart at the other's distance; a disc turned 50° from facing the eye: `facing`, discFrame's
+inverse), names it "New galaxy" (then "New galaxy 2" ...), puts it among the catalogue's (`App.addGalaxy`: drawn,
+named, picked, found as they are; `GalaxyData.made`, its card's "Made" row), weighs it (`MassEntry` from 'made': its
+stars, its halo by Moster et al. 2013), and begins the galaxies' simulation with it or has it join the one running
+(`GalaxyLive.join`: at rest beside the other, moving with it; its stars added to the arrays, a made galaxy always drawn as
+stars; the swarm rebuilt). Its size (`src/universe/MadeGalaxy.ts`): Shen et al. 2003's median half-light radius for its
+stars (late types eq. 18; early types eq. 17 with eq. 33's coefficient, 10^-5.54: their table 1 prints 3.47e-5, ten times
+too large for their own figure 11); its look's scale lengths are set to hold half its light there. Undo of its making
+(`GalaxyLive.restore` drops a member joined since, with its stars) and Back to reality take it away for good
+(`GalaxyGod.unmade`: hidden, unnamed, unpicked, not found by search or by its link); its card goes back to the galaxy it
+was made beside (`App.leaveUnmade`). *Checks:* unit madegalaxy (9: the sizes against Shen et al.'s relations, the drawn
+look as big, its place and kind and name and card, a disc facing the way it is made to, its weight, making it beside Andromeda (in view, at rest, falling in,
+Undo), joining a running simulation and leaving it, close to Andromeda on a narrow view, not beside an unweighed galaxy or
+one taken away); powersFor; everywhere deep beside Andromeda (`galaxyMade`). *Next here:* a made galaxy's own mass on
+making (a slider before Done, as worlds have), its kind's look chosen (arms, a bar); saves and links that keep it.

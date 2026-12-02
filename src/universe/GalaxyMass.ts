@@ -5,10 +5,11 @@
  */
 import { haloOfStars, hernquistOf, type GalaxyMass, type Hernquist, KMS, type Vec } from '../sim/GalaxyDynamics';
 
-/** One galaxy of galaxy-masses.json. */
+/** One galaxy of galaxy-masses.json; or one made in god mode (src/universe/MadeGalaxy.ts), weighed by the stars it was made with. */
 export type MassEntry =
   | { name: string; from: 'vdm2012'; mVir: number; cVir: number; disc: number; rd: number; bulge: number; rb: number; vel: Vec; approaching?: number }
-  | { name: string; from: 'z0mgs'; mStar: number; pgc: number };
+  | { name: string; from: 'z0mgs'; mStar: number; pgc: number }
+  | { name: string; from: 'made'; mStar: number };
 
 /** A galaxy weighed: its one sphere (for the galaxies' orbits) and its parts (for its stars), its stars' mass, its measured velocity. */
 export interface Weighed {

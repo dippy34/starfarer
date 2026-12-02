@@ -58,7 +58,6 @@ const HOLE_SET = "A black hole's size is set by its mass";
 const NOTHING_HERE = 'There is nothing here to change';
 const GALAXY_UNWEIGHED = 'No measured mass for it in our data';
 const GALAXY_SIZE = "A galaxy's size is not changed here";
-const GALAXY_ADD = 'Making new galaxies is not here yet';
 const OUR_GALAXY = 'We see from it: move the others instead';
 const GALAXIES_ELSEWHERE = 'Galaxies elsewhere are being simulated: one group at a time';
 const GALAXIES_ON = 'Galaxies are being simulated: one live physics at a time';
@@ -127,15 +126,15 @@ export function powersFor(obj: SpaceObject, made = 0, where: PowerPlace = {}): P
   }
   if (obj instanceof Comet) return comet(obj, where);
   if (obj.kind === 'asteroid' || obj.kind === 'comet') return none(SMALL);
-  // (a galaxy weighed in our data: Mass, Move with Throw, Remove, through the galaxies' own live physics; the owner's fix list, #9)
+  // (a galaxy weighed in our data: Mass, Move with Throw, Add (a galaxy of your own beside it), Remove, through the galaxies' own live physics; the owner's fix list, #9 and #21)
   if (galaxy) {
     const g = where.galaxies;
-    if (!g?.weighed) return table(no(GALAXY_UNWEIGHED), no(GALAXY_SIZE), no(GALAXY_UNWEIGHED), no(GALAXY_ADD), no(GALAXY_UNWEIGHED));
+    if (!g?.weighed) return table(no(GALAXY_UNWEIGHED), no(GALAXY_SIZE), no(GALAXY_UNWEIGHED), no(GALAXY_UNWEIGHED), no(GALAXY_UNWEIGHED));
     if (where.live) return none(where.undo ? UNDO_ELSEWHERE : NOT_GALAXIES);
     if (g.elsewhere) return none(GALAXIES_ELSEWHERE);
     if (g.gone) return none(GONE);
-    // (the Milky Way is where everything is seen from: it stays put, and the others move about it)
-    return table(WORKS, no(GALAXY_SIZE), obj instanceof MilkyWay ? no(OUR_GALAXY) : WORKS, no(GALAXY_ADD), WORKS);
+    // (the Milky Way is where everything is seen from: it stays put, and the others move about it; Add makes a galaxy of your own beside it)
+    return table(WORKS, no(GALAXY_SIZE), obj instanceof MilkyWay ? no(OUR_GALAXY) : WORKS, WORKS, WORKS);
   }
   if (obj instanceof DeepSkyObject) {
     return table(no(DEEP_MASS), no(DEEP), no(DEEP), no(DEEP), no(DEEP));

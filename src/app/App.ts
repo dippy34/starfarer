@@ -45,7 +45,7 @@ import { MilkyWayVolume } from '../render/MilkyWayVolume';
 import { GalaxiesLayer } from '../render/GalaxiesLayer';
 import { DeepSkyLayer } from '../render/DeepSkyLayer';
 import { DeepSkyObject, loadDeepSky } from '../universe/DeepSky';
-import { Galaxy, loadGalaxies } from '../universe/Galaxies';
+import { Galaxy, type GalaxyData, loadGalaxies } from '../universe/Galaxies';
 import { loadSpacecraft, Spacecraft } from '../universe/Spacecraft';
 import { aimStrokes, ringStrokes } from '../ui/aimShape';
 import { Hud, PORTRAIT_CSS, type HudAction, type HudState } from '../ui/Hud';
@@ -104,6 +104,7 @@ import { GalaxyLive } from './GalaxyLive';
 import { futureWords, GALAXY_LEFT_OUT, GalaxyGod } from './GalaxyGod';
 import { GalaxySwarm } from '../render/GalaxySwarm';
 import { loadGalaxyMasses, type MassEntry } from '../universe/GalaxyMass';
+import { MADE_KINDS } from '../universe/MadeGalaxy';
 
 /** a picture of a world being made, as the card takes it */
 type HudPortrait = NonNullable<NonNullable<NonNullable<HudState['selection']>['place']>['portrait']>;
@@ -1305,6 +1306,12 @@ export class App {
     const galaxy = gg.isGalaxy(sel) ? sel : null;
     switch (action) {
       case 'remove': if (galaxy && this.powersOf(galaxy).remove.works) { gg.remove(galaxy); return true; } return !!galaxy;
+      case 'add-spiral': case 'add-elliptical': case 'add-dwarf': {
+        if (!galaxy || !this.powersOf(galaxy).add.works) return !!galaxy;
+        const made = gg.make(action === 'add-spiral' ? 'spiral' : action === 'add-elliptical' ? 'elliptical' : 'dwarf', galaxy);
+        if (made) this.select(made);
+        return true;
+      }
       case 'move': if (galaxy) { gg.toggleMove(this.powersOf(galaxy).move.works ? galaxy : null); return true; } return false;
       case 'move-keep': case 'move-circle': case 'move-throw':
         if (galaxy && gg.moving === galaxy) { gg.how = action === 'move-keep' ? 'keep' : action === 'move-circle' ? 'circle' : 'throw'; return true; }
@@ -1315,14 +1322,32 @@ export class App {
         if (galaxy && this.galaxyFuture(galaxy)) { gg.watch(galaxy); return true; }
         return false;
       case 'watch-stop': case 'watch-close': if (gg.on) { gg.stop(); return true; } return false;
-      case 'undo': if (gg.on) { gg.undo(); return true; } return false;
-      case 'reality': case 'now': case 'today': if (gg.on) { gg.reality(); return true; } return false;
+      case 'undo': if (gg.on) { gg.undo(); this.leaveUnmade(); return true; } return false;
+      case 'reality': case 'now': case 'today': if (gg.on) { gg.reality(); this.leaveUnmade(); return true; } return false;
       case 'pause': if (gg.on) { gg.togglePause(); return true; } return false;
       case 'faster': if (gg.on) { gg.faster(); return true; } return false;
       case 'slower': if (gg.on) { gg.slower(); return true; } return false;
       case 'reverse': if (gg.on) { this.hud.toast("The galaxies' clock only runs forwards"); return true; } return false;
     }
     return false;
+  }
+
+  /** A galaxy made and taken away again (Undo, Back to reality) is not left selected: its card goes to the galaxy it was made beside. */
+  private leaveUnmade(): void {
+    const sel = this.selection;
+    if (sel instanceof Galaxy && this.galaxyGod.unmade.has(sel)) this.select(this.galaxyGod.madeNear(sel));
+  }
+
+  /** The part of the view the interface leaves clear (CSS px), or null: all of it (src/app/GalaxyGod.ts, where a galaxy is made). */
+  clearBox(): { l: number; t: number; r: number; b: number } | null {
+    return this.hud.clearPart()?.box ?? null;
+  }
+
+  /** A galaxy made in god mode (src/app/GalaxyGod.ts, make): among the catalogue's, drawn, named and picked as they are. */
+  addGalaxy(data: GalaxyData): Galaxy {
+    const g = new Galaxy(data, this.galaxies.galaxies.length);
+    this.galaxies.add(g);
+    return g;
   }
 
   /** A galaxy whose group has a measured motion (the Local Group's: the Milky Way, M31 and M33), when nothing is simulated: Watch shows its future. */
@@ -3254,7 +3279,7 @@ export class App {
     }
     const b = this.system.bodies.find((x) => x.name.toLowerCase() === n);
     if (b) return b;
-    const gx = this.galaxies.galaxies.find((g) => g.name.toLowerCase() === n || g.data.simbad.toLowerCase().replace(/\s+/g, '') === n.replace(/\s+/g, '') || (n === 'andromeda' && g.name.startsWith('Andromeda')));
+    const gx = this.galaxies.galaxies.find((g) => !this.galaxyGod?.unmade.has(g) && (g.name.toLowerCase() === n || (!!g.data.simbad && g.data.simbad.toLowerCase().replace(/\s+/g, '') === n.replace(/\s+/g, '')) || (n === 'andromeda' && g.name.startsWith('Andromeda'))));
     if (gx) return gx;
     const dso = this.deepSky.objects.find((o) => o.name.toLowerCase() === n || o.data.simbad.toLowerCase().replace(/\s+/g, '') === n.replace(/\s+/g, ''));
     if (dso) return dso;
@@ -3378,7 +3403,9 @@ export class App {
       if (Number.isFinite(sc)) out.push({ label: o.name, detail: `${o.data.kind === 'open' || o.data.kind === 'globular' ? `${o.data.kind} cluster` : 'nebula'} · ${distanceText(o.data.distPc * PC)}`, id: `dso:${i}`, score: sc + 0.02 });
     });
     this.galaxies.galaxies.forEach((g, i) => {
-      const sc = Math.min(...[g.name, g.data.simbad, g.data.simbad.replace(/\s+/g, ''), 'galaxy'].map(score).filter((x) => x >= 0));
+      // (a galaxy made and taken away again is not there to find)
+      if (this.galaxyGod?.unmade.has(g)) return;
+      const sc = Math.min(...[g.name, g.data.simbad, g.data.simbad.replace(/\s+/g, ''), 'galaxy'].filter((x) => x).map(score).filter((x) => x >= 0));
       if (Number.isFinite(sc)) out.push({ label: g.name, detail: `galaxy · ${distanceText(g.data.distPc * PC)}`, id: `gx:${i}`, score: sc + (g.name === 'Milky Way' ? 0 : 0.05) });
     });
     {
@@ -3423,7 +3450,7 @@ export class App {
   catalogExisting(names: string[]): SpaceObject | null {
     for (const name of names) {
       const n = name.toLowerCase(), ns = n.replace(/\s+/g, '');
-      const g = this.galaxies.galaxies.find((x) => x.name.toLowerCase() === n || x.data.simbad.toLowerCase().replace(/\s+/g, '') === ns);
+      const g = this.galaxies.galaxies.find((x) => !x.data.made && (x.name.toLowerCase() === n || x.data.simbad.toLowerCase().replace(/\s+/g, '') === ns));
       if (g) return g;
       const d = this.deepSky.objects.find((x) => x.name.toLowerCase() === n || x.data.simbad.toLowerCase().replace(/\s+/g, '') === ns);
       if (d) return d;
@@ -3448,7 +3475,7 @@ export class App {
     if (kind === 'star') { const st = this.named.list[Number(v)]; return this.getStar(this.catalog, st.node, st.slot); }
     if (kind === 'xh') return this.exoHost(Number(v));
     if (kind === 'sc') return this.craft.craft[Number(v)] ?? null;
-    if (kind === 'gx') return this.galaxies.galaxies[Number(v)] ?? null;
+    if (kind === 'gx') { const g = this.galaxies.galaxies[Number(v)]; return g && !this.galaxyGod?.unmade.has(g) ? g : null; }
     if (kind === 'dso') return this.deepSky.objects[Number(v)] ?? null;
     if (kind === 'xp') return this.exoPlanet(Number(v), Number(id.split(':')[2]));
     if (kind === 'gen') return this.findByName(decodeURIComponent(v));
@@ -4611,9 +4638,12 @@ export class App {
    */
   private tickGalaxies(rawDt: number): void {
     const live = this.galaxyLive;
+    // (galaxies made and taken away again: gone for good)
+    const unmade = this.galaxyGod?.unmade;
     if (!live?.on) {
       if (this.galaxies?.hidden.size) this.galaxies.hidden.clear();
       if (this.galaxies?.gone.size) this.galaxies.gone.clear();
+      if (unmade) for (const g of unmade) { this.galaxies.gone.add(g); this.galaxies.hidden.add(g); }
       this.mwVolume.hidden = false;
       return;
     }
@@ -4629,6 +4659,7 @@ export class App {
       if (!m.centre.on && m.obj !== this.milkyWay) this.galaxies.gone.add(m.obj as Galaxy);
     }
     for (const r of live.riders) if (!r.host.centre.on && r.obj !== this.milkyWay) { this.galaxies.hidden.add(r.obj as Galaxy); this.galaxies.gone.add(r.obj as Galaxy); }
+    if (unmade) for (const g of unmade) { this.galaxies.gone.add(g); this.galaxies.hidden.add(g); }
   }
 
   frame(): void {
@@ -5023,7 +5054,7 @@ export class App {
         key: sel.key, name: sel.name, detail: plainLine(this, sel), plain: future ? [...plainFacts(this, sel), ['Its future', future] as [string, string]] : plainFacts(this, sel), rows, worked, warmth: warmth?.line ?? '', picture: pictureOf(sel), here: sel === rig.target && !rig.autopilot, land: this.landsHere(sel) ? 'Land' : this.floatsHere(sel) ? 'Float' : null, nowhere: sel instanceof EmptySpace,
         powers: available, mass: null, size: null, removable: false, move: null, place: null,
         // (empty space: a star, a planet or a black hole, made from nothing)
-        add: !available.add.works ? [] : sel instanceof EmptySpace ? ['star', 'planet', 'hole'] : (sel instanceof Body ? sel : pb) ? canAdd(sel instanceof Body ? sel : pb!, this.makings) : [],
+        add: !available.add.works ? [] : sel instanceof EmptySpace ? ['star', 'planet', 'hole'] : this.galaxyGod.isGalaxy(sel) ? [...MADE_KINDS] : (sel instanceof Body ? sel : pb) ? canAdd(sel instanceof Body ? sel : pb!, this.makings) : [],
       };
       // a real black hole: its mass, from a tenth of the measured one to ten times it (no live physics: nothing round it is simulated;
       // once live physics runs round it, through its simulation, below)

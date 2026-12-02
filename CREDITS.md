@@ -329,6 +329,9 @@ Quoted from the papers, with where (`pipeline/build_galaxy_masses.py`), and meth
 * A. Toomre & J. Toomre, *ApJ* 178, 623 (1972): stars as test particles in the galaxies' pull.
 * T. Sawala et al., "No certainty of a Milky Way–Andromeda collision", *Nature Astronomy* (2025; arXiv:2408.00064):
   the newer measurement of M31's motion, said in the notes (docs/notes/galaxies.md).
+* S. Shen et al., "The size distribution of galaxies in the Sloan Digital Sky Survey", *MNRAS* 343, 978 (2003;
+  astro-ph/0301527): the median half-light radius against stellar mass (eqs. 17, 18; table 1; the early types'
+  coefficient as their eq. 33 gives it), the size of a galaxy you make (`src/universe/MadeGalaxy.ts`).
 
 ## Nebulae and star clusters (`public/data/deepsky.json`, `pipeline/build_deepsky.py`)
 

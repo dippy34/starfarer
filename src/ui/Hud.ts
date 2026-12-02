@@ -2,6 +2,7 @@ import { CATEGORIES, type Category, type Destination, type Picture } from '../ap
 import { clockLine } from '../app/Powers';
 import type { PowerName, PowerTable } from '../app/powersFor';
 import type { Choice } from '../app/WhatIf';
+import type { MadeKind } from '../universe/MadeGalaxy';
 import { type Box, isClear, largestClear, worth } from '../core/clearArea';
 import { touchFirst } from '../core/device';
 import { PRODUCT_NAME, STORAGE_PREFIX } from '../core/product';
@@ -45,6 +46,8 @@ export type HudAction =
   | 'new-look' | 'rings'
   // a black hole of your own (1 Sun to 10 billion)
   | 'add-hole'
+  // a galaxy of your own, beside the selected one (src/app/GalaxyGod.ts make)
+  | 'add-spiral' | 'add-elliptical' | 'add-dwarf'
   // Create (the tab bar): what can be made, on what is here (src/app/App.ts create)
   | 'create'
   // the chip at the top: stay on what the camera is on, or move freely (src/app/App.ts toggleStay)
@@ -120,8 +123,8 @@ export interface HudState {
     warmth: string;
     /** every power: whether it works here, or the short reason it does not (src/app/powersFor.ts) */
     powers: PowerTable;
-    /** what can be added to it (src/app/WhatIf.ts); nothing: an empty list */
-    add: readonly Choice[];
+    /** what can be added to it (src/app/WhatIf.ts; beside a galaxy, galaxies: src/universe/MadeGalaxy.ts); nothing: an empty list */
+    add: readonly (Choice | MadeKind)[];
     /**
      * Its mass, where it has a known one to change: where the slider stands, the mass and its factor
      * in words, what changes with it (`says`), and what the textbook predicts of a body of that mass
@@ -395,7 +398,11 @@ const TEMPLATE = `
           <button class="row" type="button" data-act="add-planet" hidden>${ICON.rocky}<span class="row-text"><b>A planet</b><small>Rocky, icy or gas, any mass</small></span></button>
           <button class="row" type="button" data-act="add-star" hidden>${ICON.sun}<span class="row-text"><b>A star</b><small>It shines: 0.08 to 150 Suns</small></span></button>
           <button class="row" type="button" data-act="add-hole" hidden>${ICON.hole}<span class="row-text"><b>A black hole</b><small>No light: 1 to 10 billion Suns</small></span></button>
-          <p class="power-hint">It appears where you are looking: tap where it goes, then Done.</p>
+          <button class="row" type="button" data-act="add-spiral" hidden>${ICON.spiral}<span class="row-text"><b>A spiral galaxy</b><small>A disc with arms: stars weighing 50 billion Suns</small></span></button>
+          <button class="row" type="button" data-act="add-elliptical" hidden>${ICON.elliptical}<span class="row-text"><b>An elliptical galaxy</b><small>A ball of old stars weighing 100 billion Suns</small></span></button>
+          <button class="row" type="button" data-act="add-dwarf" hidden>${ICON.dwarf}<span class="row-text"><b>A dwarf galaxy</b><small>Small and patchy: stars weighing 2 billion Suns</small></span></button>
+          <p class="power-hint" data-hint="worlds">It appears where you are looking: tap where it goes, then Done.</p>
+          <p class="power-hint" data-hint="galaxies" hidden>It appears beside this galaxy, at rest: move it, throw it, or watch what happens.</p>
         </div>
         <div class="card-actions">
           <span class="thumb"></span>
@@ -1355,7 +1362,10 @@ export class Hud {
     const addPanel = card.querySelector<HTMLElement>('[data-panel="add"]')!;
     addPanel.hidden = this.power !== 'add';
     if (this.power === 'add') {
-      for (const kind of ['moon', 'planet', 'star', 'hole'] as const) addPanel.querySelector<HTMLElement>(`[data-act="add-${kind}"]`)!.hidden = !sel.add.includes(kind);
+      for (const kind of ['moon', 'planet', 'star', 'hole', 'spiral', 'elliptical', 'dwarf'] as const) addPanel.querySelector<HTMLElement>(`[data-act="add-${kind}"]`)!.hidden = !sel.add.includes(kind);
+      const galaxies = sel.add.includes('spiral');
+      addPanel.querySelector<HTMLElement>('[data-hint="worlds"]')!.hidden = galaxies;
+      addPanel.querySelector<HTMLElement>('[data-hint="galaxies"]')!.hidden = !galaxies;
     }
     const movePanel = card.querySelector<HTMLElement>('[data-panel="move"]')!;
     movePanel.hidden = !moving;

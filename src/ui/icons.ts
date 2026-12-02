@@ -34,6 +34,10 @@ export const ICON = {
   giant: svg('<circle cx="12" cy="12" r="8.5"/><path d="M4.4 9h15.2M3.6 12.8h16.8M5.6 16.4h12.8"/>'),
   sun: svg('<circle cx="12" cy="12" r="4.4"/><path d="M12 2.5v2.6M12 18.9v2.6M2.5 12h2.6M18.9 12h2.6M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/>'),
   hole: svg('<circle cx="12" cy="12" r="3.4" fill="currentColor"/><ellipse cx="12" cy="12" rx="9" ry="3.2"/><path d="M5.5 7.2a8 8 0 0 1 13 0M5.5 16.8a8 8 0 0 0 13 0"/>'),
+  // galaxies of your own: a spiral's arms round its middle, an elliptical's oval, a dwarf's scattered stars
+  spiral: svg('<circle cx="12" cy="12" r="1.8" fill="currentColor"/><path d="M12 12c0-3.6 4.8-4.6 6.6-1.8M12 12c0 3.6-4.8 4.6-6.6 1.8"/><path d="M18.9 10.6c1.2 4.2-2.6 8.2-7.4 7.9M5.1 13.4c-1.2-4.2 2.6-8.2 7.4-7.9"/>'),
+  elliptical: svg('<ellipse cx="12" cy="12" rx="8.5" ry="5.6"/><ellipse cx="12" cy="12" rx="3.4" ry="2.2" fill="currentColor"/>'),
+  dwarf: svg('<circle cx="8.8" cy="10" r="1.6" fill="currentColor"/><circle cx="14.6" cy="8.4" r="1.1" fill="currentColor"/><circle cx="15.2" cy="14.6" r="1.7" fill="currentColor"/><circle cx="9.4" cy="16" r="1" fill="currentColor"/><circle cx="12.2" cy="12.6" r="0.9" fill="currentColor"/>'),
   unmake: svg('<circle cx="12" cy="12" r="7.5" stroke-dasharray="2.6 3"/><path d="m9.3 9.3 5.4 5.4M14.7 9.3l-5.4 5.4"/>'),
   // the powers over a world, and live physics (src/app/LivePhysics.ts): a weight, arrows every way, a pulse, the way back
   mass: svg('<path d="M8.3 9h7.4l3 10.5H5.3z"/><circle cx="12" cy="6.2" r="2.6"/>'),

@@ -8,6 +8,8 @@ import type { SpaceObject } from './Body';
 export interface GalaxyData {
   name: string; simbad: string; ra: number; dec: number; distPc: number; nDist: number;
   majArcmin: number; minArcmin: number; paDeg: number; morph: string; otype: string; vmag: number | null;
+  /** made in god mode (src/universe/MadeGalaxy.ts), not catalogued: its kind */
+  made?: 'spiral' | 'elliptical' | 'dwarf';
 }
 
 export type GalaxyShape = 'spiral' | 'barred' | 'lenticular' | 'elliptical' | 'irregular' | 'dwarf';
@@ -130,8 +132,13 @@ export class Galaxy implements SpaceObject {
       ['Size', `about ${Math.round((2 * this.radius) / LY).toLocaleString()} light years across`],
       ['Size seen from Earth', `${d.majArcmin.toFixed(1)}′ × ${d.minArcmin.toFixed(1)}′`],
       ...(d.vmag !== null ? [['Magnitude (V)', d.vmag.toFixed(1)] as [string, string]] : []),
-      ['Catalogue', `${d.simbad}; distance: median of ${d.nDist} measurements (SIMBAD)`],
-      ['Look', 'procedural, from the catalogued type, size and orientation'],
+      ...(d.made ? [
+        ['Made', 'by you: its size is that of real galaxies with as many stars (Shen et al. 2003)'],
+        ['Look', 'procedural, from its kind'],
+      ] as [string, string][] : [
+        ['Catalogue', `${d.simbad}; distance: median of ${d.nDist} measurements (SIMBAD)`],
+        ['Look', 'procedural, from the catalogued type, size and orientation'],
+      ] as [string, string][]),
     ];
   }
 }

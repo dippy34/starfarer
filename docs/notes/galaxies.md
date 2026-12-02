@@ -84,11 +84,29 @@ years (at most 3,000 km/s). Remove. Undo, back one change (the change that began
 reality, every galaxy back to the last bit of its place. The Milky Way does not move: everything is seen from it (its
 centre stays where it is, and with it the Sun and the sky as we know it); move the others.
 
+## Galaxies of your own
+
+`src/universe/MadeGalaxy.ts`, `GalaxyGod.make`. Add on a weighed galaxy's card offers a spiral, an elliptical or a dwarf,
+made with as many stars as galaxies in our data of that kind hold (5e10 as the Whirlpool, Bode's Galaxy or M100; 1e11 as
+Centaurus A; 2e9 as NGC 300 or NGC 55). Its size is the median of real galaxies with as many stars (Shen et al. 2003: the
+SDSS z-band Sérsic half-light radius against stellar mass; late types eq. 18, early types eq. 17 with the coefficient of
+their eq. 33, 10^-5.54, since table 1's 3.47e-5 makes them ten times larger than their figure 11): drawn by the same look
+as the catalogue's galaxies (a barred spiral of type c, an E3, an irregular dwarf), whose light's scale is set so that it
+holds half its light within that radius. Its dark halo is weighed from its stars as any galaxy weighed by its stars
+(Moster et al. 2013). It is made at rest (in the Galactocentric frame, as a galaxy of unmeasured motion; beside a galaxy
+that is moving in a simulation, moving with it), three and a half of the other's radii and two and a half of its own
+away, seen where the interface leaves the view clear (0.6 of the way from the other to that part's edge, along its
+longer side: above it on an upright phone), farther off on that line of sight where needed; a disc is turned 50° from
+facing the eye, so that its arms show (`facing`: the catalogue's position angle and axis ratio for that turn). It begins the simulation, or joins one running (`GalaxyLive.join`: its stars added, always drawn as stars);
+Undo takes it away for good (a joined galaxy's stars with it), and so does Back to reality; its card goes back to the
+galaxy it was made beside. Its card says it is made ("Made: by you ...") and its mass as made.
+
 ## What it leaves out (also in the app's live sheet)
 
 Each galaxy's dark matter keeps its shape (it pulls as a whole and is slowed, but is not torn); the stars pull nothing;
 gas, dust and the new stars a collision lights up; the expansion of the universe; small galaxies with no mass in our data
-ride along; which way a galaxy turns where not measured; saves and links do not keep a collision of galaxies yet.
+ride along; which way a galaxy turns where not measured; saves and links do not keep a collision of galaxies, or a
+galaxy you made, yet.
 
 Newer measurements (Sawala et al. 2025, arXiv:2408.00064, with Gaia DR3 and HST) give M31 a larger sideways speed
 (most likely 76 km/s, against van der Marel et al.'s 17 to 28): with them a merger within 10 Gyr is about as likely as
