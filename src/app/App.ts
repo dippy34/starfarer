@@ -156,6 +156,8 @@ const SEARCH_FAINT = 0.3;
 const BELT_NAMES_AFTER = 15_000;
 /** the most asteroids of the belt a search lists (of the 75,000; the list shows 14 in all) */
 const BELT_SEARCH_MOST = 40;
+/** an asteroid of the belt is listed this far down (a search's score): after a small moon's, and after the famous things the words match, a category's ("black" a black hole's) */
+const BELT_SEARCH_AFTER = 1 + SEARCH_FAINT;
 /** black holes are labelled within this distance (pc) */
 const BH_LABEL_PC = 400;
 /** how far a generated planet's rings reach, in its radii (for what counts as "in view") */
@@ -3240,7 +3242,9 @@ export class App {
       if (s >= 0) out.push({ label: b.name, detail: bodyKind(b), id: `body:${b.id}`, score: s + (b.kind === 'planet' ? -0.5 : small ? SEARCH_FAINT : 0) });
     }
     // (the belt's asteroids by name, once the names have come (they are asked for at the first search): each a small world, put
-    // down the list as a small moon is; one that is a world already is listed above, with the Solar System's)
+    // down the list as a small moon is, and after anything else the words match: 75,000 names, most of people, so that a word
+    // typed is the famous thing's before an asteroid's of that name; "black" listed the asteroid (11207) Black before the black
+    // holes (interact, 2 Dec 2026). One that is a world already is listed above, with the Solar System's)
     if (this.beltNames && this.small.orbits && this.small.present) {
       let listed = 0;
       // (75,000 names a keystroke: each read once, as `score` would read it)
@@ -3249,7 +3253,7 @@ export class App {
         if (!k.includes(n) || this.beltWorlds.has(i)) continue;
         const s = k === n ? 0 : k.startsWith(n) ? 1 + k.length / 100 : 2 + k.length / 100;
         const cls = BELT_CLASSES[this.small.orbits[i * BELT_STRIDE + 7]] ?? 'AST';
-        out.push({ label: beltName(this.beltNames.rows[i]), detail: (ORBIT_CLASS_WORDS[cls]?.[0] ?? 'Asteroid').toLowerCase(), id: `belt:${i}`, score: s + SEARCH_FAINT });
+        out.push({ label: beltName(this.beltNames.rows[i]), detail: (ORBIT_CLASS_WORDS[cls]?.[0] ?? 'Asteroid').toLowerCase(), id: `belt:${i}`, score: s + BELT_SEARCH_AFTER });
         listed++;
       }
     } else if (q.trim().length >= 2) void this.loadBeltNames();
