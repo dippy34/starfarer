@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LifeTimeline, chapterOf, endsInSupernova, nearestNow } from '../src/sim/LifeTimeline';
+import { LifeTimeline, SHELL_SHARE, chapterOf, endsInSupernova, nearestNow, pointAt, withShell } from '../src/sim/LifeTimeline';
 import { CO_WD, EARLY_AGB, GAP, GIANT, HE_BURNING, HE_GIANT, HE_MS, LATE_AGB, MS, MS_LOW, NEUTRON_STAR, lifeOf } from '../src/sim/StarLife';
 
 describe("a star's life shown as chapters", () => {
@@ -70,5 +70,41 @@ describe("a star's life shown as chapters", () => {
     const kinds = wr.chapters.map((c) => c.kind);
     expect(kinds).toContain(HE_MS);
     expect(new Set(kinds).size).toBe(kinds.length);
+  });
+
+  it("the shell it throws off, a chapter of its own after its last burning: its age on a logarithmic axis, from its first decades to its end", () => {
+    const { points, until } = withShell(sun, 30, 25000, 60);
+    const k = sun.findIndex((p) => p.kind >= CO_WD);
+    const t0 = sun[k].t;
+    // (the white dwarf's first point, then sixty, thirty years to 25,000 after it, then the white dwarf's own points after)
+    expect(points.slice(0, k + 1)).toEqual(sun.slice(0, k + 1));
+    expect(until).toBeCloseTo(t0 + 0.025, 12);
+    const drawn = points.slice(k + 1, k + 61);
+    expect(drawn.map((p) => p.kind).every((x) => x === CO_WD)).toBe(true);
+    expect((drawn[0].t - t0) * 1e6).toBeCloseTo(30, 4);
+    expect((drawn[59].t - t0) * 1e6).toBeCloseTo(25000, 4);
+    for (let j = 1; j < 60; j++) expect((drawn[j].t - t0) / (drawn[j - 1].t - t0)).toBeCloseTo((25000 / 30) ** (1 / 59), 4);
+    expect(points.slice(k + 61)).toEqual(sun.filter((p) => p.t > until));
+    // (each in between where the life was then)
+    expect(drawn[30]).toEqual(pointAt(sun, drawn[30].t));
+    // its chapter, then what is left: the shell's SHELL_SHARE, the white dwarf's a tenth, the rest as before shared
+    const tl = new LifeTimeline(points, now, until);
+    expect(tl.chapters.map((c) => [c.kind, !!c.shell])).toEqual([MS, GAP, GIANT, HE_BURNING, EARLY_AGB, LATE_AGB].map((x) => [x, false]).concat([[CO_WD, true], [CO_WD, false]]));
+    const [shell, left] = tl.chapters.slice(-2);
+    expect(shell.share).toBeCloseTo(SHELL_SHARE, 12);
+    expect(left.share).toBeCloseTo(0.1, 12);
+    expect(tl.chapters.reduce((a, c) => a + c.share, 0)).toBeCloseTo(1, 12);
+    expect(tl.at(shell.start).t).toBe(t0);
+    // (step by step: its first step to its thirtieth year, then each step as far again through the decades of its age; the
+    // last on to the white dwarf's next point)
+    const age = (u: number) => (tl.at(shell.start + u * shell.share).t - t0) * 1e6;
+    expect(age(1 / 61)).toBeCloseTo(30, 3);
+    for (const j of [10, 30, 59]) expect(Math.log(age((j + 1) / 61)) - Math.log(30)).toBeCloseTo((j / 59) * Math.log(25000 / 30), 6);
+    expect(age(1 - 1e-9)).toBeGreaterThan(25000);
+    // a life that leaves nothing behind it (a red dwarf's, still burning), and one shown from what it leaves, as they were
+    const red = lifeOf(0.2, 20000);
+    expect(withShell(red, 30, 25000).points).toBe(red);
+    const wd = sun.slice(k);
+    expect(withShell(wd, 30, 25000)).toEqual({ points: wd, until: -Infinity });
   });
 });

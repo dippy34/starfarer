@@ -68,8 +68,13 @@ export function doingWords(kind: number, m0: number): string {
 }
 
 /** the watch chip's line, counted from now: "Red giant, 7.8 billion years from now" */
-export function chipLine(kind: number, m0: number, fromNow: number, teff?: number, r?: number): string {
-  return `${chapterName(kind, m0, teff, r)}, ${fromNow < 1e-9 ? 'now' : `${lifeYears(fromNow)} from now`}`;
+export function chipLine(kind: number, m0: number, fromNow: number, teff?: number, r?: number, name?: string): string {
+  return `${name ?? chapterName(kind, m0, teff, r)}, ${fromNow < 1e-9 ? 'now' : `${lifeYears(fromNow)} from now`}`;
+}
+
+/** what a star throws off at its end, as the chip names it while it is shown (src/sim/StarShell.ts) */
+export function shellName(kind: 'planetary' | 'remnant'): string {
+  return kind === 'planetary' ? 'Planetary nebula' : 'Supernova remnant';
 }
 
 /** what is left, in words: "a white dwarf of 0.52 Suns, the size of the Earth" */

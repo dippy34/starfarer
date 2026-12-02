@@ -3209,7 +3209,22 @@ left of Betelgeuse is a neutron star of 2.2 Suns, 20 km across." A supergiant is
 blue) and, stripped by its winds to under 20 R☉ before it explodes, "Stripped to its hot core"; the card's line says
 what the star is at the moment shown. *Checks:* unit starstage (4); stars, "Betelgeuse:" (9).
 
+*The shell it throws off* (2 Dec, later): at its end the star's last envelope is shown, a chapter of its own
+(`src/sim/StarShell.ts`, `LifeTimeline.withShell`: 15 % of the showing, its age on a logarithmic axis). The Sun's
+planetary nebula spreads at 25 km/s, drawn as the catalogued nebulae are (`DeepSkyLayer.lifeShell`: a barrel seen near
+its axis, as the Ring Nebula is: teal inside, red at its rim), lit over its first centuries and fading from 3,000 to
+25,000 years; "The Sun's outer layers drift off as a planetary nebula, glowing round the white dwarf at its heart for some
+25,000 years." A supernova's remnant coasts, then slows as a blast wave (Sedov-Taylor: 12.5 pc at 10,000 years), a shell
+of knots (Cassiopeia A) going over to a wispy one (the Veil): "Its blast sweeps up the gas round it: a supernova remnant
+90 light years across in 12,000 years." The chip says "Supernova" while it flashes, then "Supernova remnant" or
+"Planetary nebula". The eye is drawn back with the shell (`LifeShow.view`, `App.frameLife`: the Sun's nebula watched from
+3.3 light years, Betelgeuse's remnant from 180), held as it fades, then home; the explorer's own zoom kept. While it
+glows the worlds round it are drawn their real size (`BodiesLayer.bigHeld`), and a catalogue star seen from afar is
+still drawn as it then is, its catalogue twin in the star field left out (`StarFieldLayer.update`'s `hidePc`).
+`docs/notes/stars-life.md` has the numbers. *Checks:* unit starshell (4), lifetimeline (6), lifeshow (7), starstage (5);
+stars "life:" (15), "Betelgeuse:" (11).
+
 Next for it: the end kept as a change of god mode (the Mass power widening orbits as 1/M, not at once); a black hole
 left drawn as the real ones are (BlackHoleLayer); the stars of the star field far off (only the near stars are offered);
-the paper's other metallicities (Arcturus).
+the paper's other metallicities (Arcturus); a red supergiant's remnant shaped by its own wind.
 

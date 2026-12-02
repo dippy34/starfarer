@@ -255,6 +255,12 @@ export class BodiesLayer {
   private exposures = new Map<Body, { value: number }>();
   /** the big look on (far worlds drawn at a least size: BIG_PX); off, every world is drawn its real size */
   bigLook = true;
+  /**
+   * The big look held off for now, whatever the explorer chose: while the shell a dying star throws off is drawn round it
+   * (src/app/LifeShow.ts), its far worlds drawn larger would be dark specks on the glowing gas, where they are too small
+   * to see at all
+   */
+  bigHeld = false;
   /** render pixels to a CSS pixel (set by the app each frame) */
   pixelRatio = 1;
   /**
@@ -1087,7 +1093,7 @@ export class BodiesLayer {
    * as the eye leaves the reach, and in open space all of them.
    */
   private bigScale(b: Body, pixelRadius: number, home: { planet: Body; out: number } | null): number {
-    if (!this.bigLook || b.kind === 'star' || b.kind === 'comet' || b.radius < BIG_LEAST_RADIUS || (b.meta.madeAs as { kind?: string } | undefined)?.kind === 'hole') return 1;
+    if (!this.bigLook || this.bigHeld || b.kind === 'star' || b.kind === 'comet' || b.radius < BIG_LEAST_RADIUS || (b.meta.madeAs as { kind?: string } | undefined)?.kind === 'hole') return 1;
     let least = BIG_PX * Math.pow(b.radius / JUPITER_RADIUS, 0.25) * this.pixelRatio;
     if (home && familyOf(b) !== home.planet) least *= home.out;
     if (pixelRadius >= least) return 1;

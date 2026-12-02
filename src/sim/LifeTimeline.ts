@@ -28,6 +28,8 @@ export interface Chapter {
   /** its share of the showing, and where it starts in it */
   share: number;
   start: number;
+  /** the first years of what is left, while the shell the star threw off is shown (see `withShell`) */
+  shell?: boolean;
 }
 
 /** the chapter a kind belongs to: the main sequence's two kinds together, a naked helium star's three */
@@ -41,6 +43,8 @@ export function chapterOf(kind: number): number {
 const SHARE_LEAST = 0.08;
 /** the share of what is left at the end */
 const REMNANT_SHARE = 0.1;
+/** the share of the shell the star throws off, shown as a chapter of its own (see `withShell`) */
+export const SHELL_SHARE = 0.15;
 
 export class LifeTimeline {
   readonly chapters: Chapter[] = [];
@@ -48,20 +52,25 @@ export class LifeTimeline {
   /** the point the showing starts from */
   readonly from: number;
 
-  /** the life `points`, shown from point `from` on (a real star's now: see `nearestNow`) */
-  constructor(points: LifePoint[], from = 0) {
+  /**
+   * The life `points`, shown from point `from` on (a real star's now: see `nearestNow`); what is left until time
+   * `shellUntil` (Myr), while the shell it threw off is shown, a chapter of its own (see `withShell`).
+   */
+  constructor(points: LifePoint[], from = 0, shellUntil = -Infinity) {
     this.points = points;
     this.from = from;
     for (let i = from; i < points.length; i++) {
       const c = chapterOf(points[i].kind);
+      const shell = points[i].kind >= HE_WD && points[i].t <= shellUntil;
       const last = this.chapters[this.chapters.length - 1];
-      if (last && last.kind === c) last.last = i;
-      else this.chapters.push({ kind: c, first: i, last: i, share: 0, start: 0 });
+      if (last && last.kind === c && !!last.shell === shell) last.last = i;
+      else this.chapters.push({ kind: c, first: i, last: i, share: 0, start: 0, ...(shell ? { shell } : {}) });
     }
     // (a chapter's share as the square root of its steps: the long climbs given more, the brief ones never lost; what is
-    // left at the end, which only cools, a tenth)
-    const left = this.chapters.filter((c) => c.kind >= HE_WD).length;
-    const burning = 1 - REMNANT_SHARE * left;
+    // left at the end, which only cools, a tenth; the shell it threw off, SHELL_SHARE)
+    const left = this.chapters.filter((c) => c.kind >= HE_WD && !c.shell).length;
+    const shells = this.chapters.filter((c) => c.shell).length;
+    const burning = 1 - REMNANT_SHARE * left - SHELL_SHARE * shells;
     const weights = this.chapters.map((c) => (c.kind >= HE_WD ? 0 : Math.sqrt(c.last - c.first + 1)));
     const shares = weights.map(() => 0);
     const floored = new Set<number>();
@@ -78,7 +87,12 @@ export class LifeTimeline {
     }
     for (const j of floored) shares[j] = SHARE_LEAST;
     const anyBurning = weights.some((w) => w > 0);
-    weights.forEach((w, j) => { shares[j] = w > 0 ? shares[j] * burning : anyBurning ? REMNANT_SHARE : 1 / left; });
+    // (a life shown from what is left: its chapters shared in the same proportions)
+    const fixed = REMNANT_SHARE * left + SHELL_SHARE * shells;
+    weights.forEach((w, j) => {
+      const own = this.chapters[j].shell ? SHELL_SHARE : REMNANT_SHARE;
+      shares[j] = w > 0 ? shares[j] * burning : anyBurning ? own : own / fixed;
+    });
     let start = 0;
     this.chapters.forEach((c, k) => { c.share = shares[k]; c.start = start; start += shares[k]; });
   }
@@ -150,6 +164,38 @@ export function lifeFrom(points: LifePoint[], t: number): LifePoint[] {
   const lerpLog = (x: number, y: number) => Math.exp(Math.log(x) + (Math.log(y) - Math.log(x)) * f);
   const first: LifePoint = { t, kind: a.kind, mt: a.mt + (b.mt - a.mt) * f, mc: a.mc + (b.mc - a.mc) * f, l: lerpLog(a.l, b.l), r: lerpLog(a.r, b.r) };
   return [first, ...points.slice(k)];
+}
+
+/**
+ * The state of a life at time `t` (Myr), between the two points it falls between as `lifeFrom` puts it (light and size as
+ * their logarithms, the rest straight; the kind of the point before). Before the first point, the first; after the last,
+ * the last.
+ */
+export function pointAt(points: LifePoint[], t: number): LifePoint {
+  const k = points.findIndex((p) => p.t > t);
+  if (k === 0) return { ...points[0] };
+  if (k < 0) return { ...points[points.length - 1], t };
+  const a = points[k - 1], b = points[k];
+  const f = (t - a.t) / (b.t - a.t);
+  const lerpLog = (x: number, y: number) => Math.exp(Math.log(x) + (Math.log(y) - Math.log(x)) * f);
+  return { t, kind: a.kind, mt: a.mt + (b.mt - a.mt) * f, mc: a.mc + (b.mc - a.mc) * f, l: lerpLog(a.l, b.l), r: lerpLog(a.r, b.r) };
+}
+
+/**
+ * The life with the first `years` of what it leaves drawn out, for the shell it throws off to be shown (a planetary
+ * nebula, a supernova remnant: src/sim/StarShell.ts): `n` points after the first point of what is left, at times growing
+ * as a geometric series from `first` to `years` years after it, so that the showing (step by step within a chapter: see
+ * `at`) goes through the shell's age on a logarithmic axis, its first weeks and its last thousands of years each given
+ * their time. The points of what is left before then are given way to; the rest kept. `until`: the time (Myr) of the last
+ * of them, for the timeline's `shellUntil`. A life that leaves nothing behind it, or starts from what is left, as it is.
+ */
+export function withShell(points: LifePoint[], first: number, years: number, n = 60): { points: LifePoint[]; until: number } {
+  const k = points.findIndex((p) => p.kind >= HE_WD);
+  if (k <= 0) return { points, until: -Infinity };
+  const t0 = points[k].t, until = t0 + years / 1e6;
+  const drawn: LifePoint[] = [];
+  for (let j = 0; j < n; j++) drawn.push(pointAt(points, j === n - 1 ? until : t0 + (first * (years / first) ** (j / (n - 1))) / 1e6));
+  return { points: [...points.slice(0, k + 1), ...drawn, ...points.slice(k + 1).filter((p) => p.t > until)], until };
 }
 
 /** how far a point is from a star's light `l` (L☉) and temperature `t` (K) on the HR diagram, as `nearestNow` measures it */

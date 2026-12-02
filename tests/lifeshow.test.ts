@@ -5,7 +5,9 @@ import { stateToElements } from '../src/astro/kepler';
 import { LifeShow, SUN_AGE, WHITE_DWARF_SHOWN } from '../src/app/LifeShow';
 import { SUN_RADIUS } from '../src/core/units';
 import type { BodiesLayer } from '../src/render/Bodies';
-import { CO_WD, GIANT, HE_WD, MS } from '../src/sim/StarLife';
+import { CO_WD, GIANT, HE_WD, LATE_AGB, MS } from '../src/sim/StarLife';
+import { NEBULA_SPEED, planetaryNebula } from '../src/sim/StarShell';
+import { AU } from '../src/core/units';
 import type { Body } from '../src/universe/Body';
 import { SolarSystem } from '../src/universe/SolarSystem';
 
@@ -152,5 +154,52 @@ describe("the Sun's life watched", () => {
     // (and the clock of the showing: from today to the white dwarf, as the card says)
     s.show.skip();
     expect(s.show.fromNow / 1000).toBeCloseTo(7.9 + WHITE_DWARF_SHOWN / 1000, 0);
+  });
+
+  it('throws off a planetary nebula at the end of its AGB: a chapter of its own, said once it lights up, the eye drawn back to keep it in sight, held as it fades, then home', () => {
+    const s = setup();
+    const th = s.show.thrown!, ch = s.show.timeline.chapters, k = ch.findIndex((c) => c.shell), shell = ch[k], after = ch[k + 1];
+    expect(th.kind).toBe('planetary');
+    expect(ch[k - 1].kind).toBe(LATE_AGB);
+    expect(after.kind).toBe(CO_WD);
+    // (at the step for an age: its first, thirty years, then each step as far again through the decades to 25,000)
+    const uFor = (age: number) => shell.start + (shell.share * (1 + (59 * Math.log(age / 30)) / Math.log(25000 / 30))) / 61;
+    const ageNow = () => (s.show.drawn.t - th.t0) * 1e6;
+    // before it: none, the eye at home (3.2 AU)
+    at(s, shell.start - 1e-6);
+    expect(s.show.shell).toBeNull();
+    expect(s.show.inShell).toBe(false);
+    expect(s.show.shellWords).toBeNull();
+    expect(s.show.view).toBe(3.2 * AU);
+    // its 2,000th year: lit, 25 km/s out from where the star was, the eye back as far as its barrel reaches
+    at(s, uFor(2000));
+    expect(ageNow() / 2000).toBeCloseTo(1, 2);
+    const pn = s.show.shell!;
+    expect(s.show.inShell).toBe(true);
+    expect(s.show.shellWords).toBe('Planetary nebula');
+    expect(pn).toEqual(planetaryNebula(ageNow(), th.r0));
+    expect(pn.glow).toBe(1);
+    expect(pn.radius / AU).toBeGreaterThan(10000);
+    expect(s.show.view).toBeCloseTo(1.6 * pn.radius, 0);
+    expect(s.show.news.join(' ')).toContain("The Sun's outer layers drift off as a planetary nebula, glowing round the white dwarf at its heart for some 25,000 years.");
+    // held as it fades: at its end, the eye as far back as at 8,000 years
+    at(s, shell.start + shell.share * (1 - 1e-6));
+    expect(s.show.view).toBeCloseTo(1.6 * planetaryNebula(8000, th.r0).radius, 0);
+    // home again over the first 60 % of what follows, smoothly in the logarithm (half way, half way in it); nothing drawn
+    at(s, after.start + 0.3 * after.share);
+    expect(s.show.shell).toBeNull();
+    expect(Math.log(s.show.view)).toBeCloseTo((Math.log(3.2 * AU) + Math.log(1.6 * planetaryNebula(8000, th.r0).radius)) / 2, 6);
+    at(s, after.start + 0.6 * after.share + 1e-9);
+    expect(s.show.view).toBe(3.2 * AU);
+    // said once, however long it is watched; skipped over, not said
+    const said = (t: string[]) => t.join(' ').split('planetary nebula').length - 1;
+    expect(said(s.show.news)).toBe(1);
+    const t = setup();
+    t.show.skip();
+    expect(said(t.show.news)).toBe(0);
+    expect(t.show.shell).toBeNull();
+    expect(t.show.view).toBe(3.2 * AU);
+    // (25 km/s: a thousand years on, 5,300 AU out)
+    expect((NEBULA_SPEED * 1000 * 3.15576e7) / AU).toBeCloseTo(5274, -1);
   });
 });

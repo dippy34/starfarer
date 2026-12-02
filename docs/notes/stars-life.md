@@ -109,3 +109,50 @@ star from its visual magnitude with Torres's bolometric correction comes out low
 M☉): the radius and temperature are used instead. A star 0.3 or more from every burning point (a white dwarf, a brown
 dwarf) is not weighed.
 
+
+## The shell it throws off: a planetary nebula, a supernova remnant
+
+At its end a star throws off what is left of its envelope (`src/sim/StarShell.ts`), and the showing gives it a chapter of
+its own (`LifeTimeline.withShell`, `SHELL_SHARE` 15 %, between the last burning chapter and the remnant's, which keeps
+its tenth):
+
+- *A planetary nebula* (a white dwarf left): a shell spreading from where the star's surface was at a steady speed.
+  Planetary nebulae are seen expanding at a few tens of km/s and fading within a few tens of thousands of years as they
+  thin out and their star cools: 25 km/s here (5,300 AU in a thousand years, 0.67 light years by 8,000), lit over its
+  first three centuries, fading evenly in the logarithm of its age from 3,000 to 25,000 years (its light spread by then
+  over a shell eight times as wide). The formulae's white dwarf is hot at once (eq. 90 at its birth: 53 L☉, 0.013 R☉,
+  some 140,000 K), so the nebula is lit from the start; the post-AGB star's few thousand years crossing to it are not in
+  them.
+- *A supernova remnant* (a neutron star, a black hole, or nothing left): the ejecta, all the star's mass but what is left
+  (Betelgeuse's winds leave it some 10 M☉ to explode; the neutron star 2.2 M☉; some 8 M☉ thrown out), coast at first at
+  the speed of the edge of a uniform sphere of ejecta of their kinetic energy, E = 3/10 M v², v = (10E/3M)^½ (4,600
+  km/s for 8 M☉), then slow as a blast wave (Sedov 1959, Taylor 1950: R = 1.15 (E t²/ρ)^⅕ for γ = 5/3), joined as
+  (R_free⁻³ + R_blast⁻³)^-⅓ (within a quarter of both where they cross, near its first thousand years, and the one that
+  holds away from it). E = 10⁵¹ erg and one hydrogen atom per cm³ (1.4 times its mass with helium), the usual round
+  numbers: the blast wave is 12.5 pc out at 10,000 years, as the textbooks have it. Dark while the explosion's flash
+  fades, lit over its first decades, fading evenly in the logarithm of its age from 5,000 to 30,000 years: 90 light years
+  across by 12,000 years, 127 by 30,000 (the catalogue's Veil, some tens of thousands of years old, is 160 across at
+  735 pc; its Cassiopeia A, some 350 years old, 16 across, where this has 10, its ejecta slower than Cas A's). A
+  red supergiant explodes into its own wind, not the even gas taken here: its remnant's first centuries would differ.
+
+*The time:* the shell's chapter goes through its age on a logarithmic axis (60 steps from its first 30 years, or a
+remnant's first 11 days while the flash fades, to its end), so that its first decades and its last thousands of years
+each have their time; the step from its end to the remnant's next point (a white dwarf's 100,000th year) closes it.
+
+*How it is drawn* (`src/render/DeepSkyLayer.ts` `lifeShell`, `shellLooks`): as the catalogued nebulae are, a volume of
+glowing gas marched through on the graphics chip. The Sun's nebula a barrel seen 25° off its axis, as the Ring Nebula is
+(teal [O III] inside, red Hα and [N II] at its rim); another star's a barrel or an hourglass (the Dumbbell) by its name.
+A remnant a shell of bright knots while young (Cassiopeia A, some 350 years old) going over to a thin, wispy shell (the
+Veil) from its 300th year to its 3,000th. Each volume is the shell's radius over where VOL_FRAG puts that shape's shell
+(the barrel's waist at 0.48 of it). Their star is drawn by its own layer (`uCore` 0), and while the shell glows the
+worlds round it are drawn their real size (`BodiesLayer.bigHeld`: drawn larger, the far dwarf planets were dark specks on
+the glowing gas). A catalogue star seen from tens of light years is still drawn by the near stars as it then is (a
+neutron star: nothing to see), and the star field leaves its catalogue twin out (`StarFieldLayer.update`'s `hidePc`).
+
+*The eye* (`LifeShow.view`, `App.frameLife`): the stage's home (the Sun's 3.2 AU; another star's biggest, or its
+planets' widened orbits) until the shell is shown, then as far as the shell reaches (1.6 of a nebula's radius, along its
+barrel's axis; 1.35 of a remnant's, its shock ahead of it), not during a supernova's flash (framed as the star was), held
+once the shell fades (at 8,000 and 12,000 years: the Sun's nebula from 3.3 light years, Betelgeuse's remnant from 180),
+then home over the first 60 % of the remnant's chapter, smoothly in the logarithm. The explorer's own zoom is kept, as a
+share of that, and the eye goes no faster than e⁸ times nearer or farther a second (a Skip, a Replay: it goes there, it
+does not jump). Closed far out, it flies back home.

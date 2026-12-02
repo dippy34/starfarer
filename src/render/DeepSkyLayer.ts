@@ -1,11 +1,12 @@
 import { VIEW_CONE } from './Cull';
 import {
-  AdditiveBlending, BackSide, BufferAttribute, BufferGeometry, DataTexture, Group, Matrix3, Mesh, PlaneGeometry, Points, ShaderMaterial, SphereGeometry, Vector3, Vector4,
+  AdditiveBlending, BackSide, BufferAttribute, BufferGeometry, Data3DTexture, DataTexture, Group, Matrix3, Mesh, PlaneGeometry, Points, ShaderMaterial, SphereGeometry, Vector3, Vector4,
 } from 'three';
 import { teffToLut } from '../astro/photometry';
 import { raDecToVector } from '../core/frames';
 import type { UPos } from '../core/upos';
 import type { DeepSkyObject } from '../universe/DeepSky';
+import type { Shell } from '../sim/StarShell';
 import { noise3D } from './Noise3D';
 import { STAR_FRAG, STAR_VERT } from './StarField';
 import { VOLUME_JITTER, VOLUMES } from './Renderer';
@@ -138,6 +139,7 @@ uniform float uShape;
 uniform float uSeed;
 uniform float uGain;
 uniform float uBright;
+uniform float uCore;    // 1: its star drawn at its heart (a planetary nebula's, the Crab's pulsar); 0: drawn by its own layer
 uniform float uFade;    // gives way to the far glow when a few pixels small
 uniform float uLite;
 uniform float uPixAng;
@@ -388,7 +390,7 @@ void main() {
     }
   }
   // the dying star at a planetary nebula's centre, the pulsar in the Crab
-  if (uType > 0.5 && uType < 1.5 || uType > 1.5 && uType < 2.5 && uShape < 0.5) {
+  if (uCore > 0.5 && (uType > 0.5 && uType < 1.5 || uType > 1.5 && uType < 2.5 && uShape < 0.5)) {
     float ts = dot(-oc, dir);
     if (ts > 0.0) {
       float d = length(oc + dir * ts) / max(ts, 1e-3);
@@ -445,6 +447,51 @@ const LOOKS: Record<string, NebLook> = {
   'Cassiopeia A': { shape: 2, tilt: 0 },
 };
 
+/** a nebula's volume material (VOL_FRAG): `rot` world to its frame, `type` and `look` as VOL_FRAG reads them */
+function volumeMaterial(noise: Data3DTexture, gain: { value: number }, radius: number, rot: Matrix3, type: number, look: NebLook, seed: number, core: number): ShaderMaterial {
+  const tilt = ((look.tilt ?? 0) * Math.PI) / 180;
+  return new ShaderMaterial({
+    name: 'nebula-volume', vertexShader: VOL_VERT, fragmentShader: VOL_FRAG,
+    uniforms: {
+      uNoise: { value: noise }, uCenter: { value: new Vector3() }, uRadius: { value: radius }, uRot: { value: rot },
+      uType: { value: type }, uShape: { value: look.shape }, uSeed: { value: seed }, uGain: gain, uBright: { value: look.bright ?? 1 }, uCore: { value: core }, uFade: { value: 1 },
+      uLite: LITE.uLite, uPixAng: VOLUMES.pixelAngle, uJitter: VOLUMES.jitter, uAxes: { value: new Vector3(...(look.axes ?? [1, 1, 1])) },
+      uAxis: { value: new Vector3(Math.sin(tilt), 0, Math.cos(tilt)) },
+      uP: { value: new Vector4(...(look.p ?? [0.2, 0, 0, 0.3])) }, uQ: { value: new Vector4(...(look.q ?? [1, 3, 0, 0])) },
+      uClipScale: { value: 1 }, uPullIn: GLOBALS.uPullIn, uDepthK: GLOBALS.uDepthK,
+    },
+    transparent: true, depthWrite: false, blending: AdditiveBlending, side: BackSide,
+  });
+}
+
+/**
+ * The shell a star throws off at its end, as its life is watched (src/app/LifeShow.ts, src/sim/StarShell.ts), drawn as the
+ * catalogued ones are: a planetary nebula a barrel seen near its axis, as the Ring Nebula is (or, `bipolar`, an hourglass,
+ * as the Dumbbell); a supernova remnant a shell of bright knots while it is young (Cassiopeia A, some 350 years old) going
+ * over to a thin, wispy shell (the Veil, some tens of thousands) over its third century to its third millennium. Each
+ * look's volume reaches past the shell (its `bound` against the shell's radius: where VOL_FRAG puts each shape's shell).
+ */
+export interface LifeShellView {
+  /** where its star is */
+  at: UPos;
+  shell: Shell;
+  /** its axis (world): a planetary nebula's barrel's or hourglass's */
+  axis: Vector3;
+  seed: number;
+  bipolar: boolean;
+}
+
+/** how bright a shell is drawn against the catalogued nebulae (whose light is uBright 1): one seen up close, at its brightest */
+const LIFE_BRIGHT = 1.6;
+
+/** each look of a shell at its age: its shape, its volume's radius against the shell's, and its share of the shell's light */
+export function shellLooks(s: Shell, bipolar: boolean): { type: number; shape: number; bound: number; share: number }[] {
+  if (s.kind === 'planetary') return [bipolar ? { type: 1, shape: 1, bound: 1 / 0.55, share: 1 } : { type: 1, shape: 0, bound: 1 / 0.48, share: 1 }];
+  const a = Math.log(Math.max(s.age, 1e-6)), f = Math.min(1, Math.max(0, (a - Math.log(300)) / (Math.log(3000) - Math.log(300))));
+  const veil = f * f * (3 - 2 * f);
+  return [{ type: 2, shape: 2, bound: 1 / 0.72, share: 1 - veil }, { type: 2, shape: 1, bound: 1 / 0.88, share: veil }];
+}
+
 function lookOf(o: DeepSkyObject): NebLook {
   const known = LOOKS[o.name];
   if (known) return known;
@@ -467,6 +514,9 @@ export class DeepSkyLayer {
   private far = new Map<DeepSkyObject, Mesh>();
   private stars = new Map<DeepSkyObject, Points>();
   readonly gain = { value: 0.6 };
+  /** the shell of a star whose life is watched (`lifeShell`), and the volumes it is drawn with, made when first needed */
+  private life: LifeShellView | null = null;
+  private lifeMeshes: Mesh[] = [];
 
   constructor(readonly objects: DeepSkyObject[], psf: Record<string, { value: number }>, colorLut: DataTexture, vr = false) {
     this.group.name = 'deep-sky';
@@ -495,7 +545,7 @@ export class DeepSkyLayer {
         const mat = new ShaderMaterial({
           name: 'cluster-stars', vertexShader: STAR_VERT, fragmentShader: STAR_FRAG,
           uniforms: { ...psf, uOffset: { value: new Vector3() }, uScale: { value: 1 }, uAbsMin: { value: -12 }, uAbsStep: { value: 0.125 },
-            uHideRadius: { value: 0 }, uExtinction: { value: 0 }, uColorLut: { value: colorLut } },
+            uHideRadius: { value: 0 }, uHidePoint: { value: new Vector4() }, uExtinction: { value: 0 }, uColorLut: { value: colorLut } },
           transparent: true, depthWrite: false, depthTest: true, blending: AdditiveBlending,
         });
         const pts = new Points(g, mat);
@@ -514,20 +564,8 @@ export class DeepSkyLayer {
       const ex = N.clone().multiplyScalar(Math.cos(pa)).addScaledVector(E, Math.sin(pa)).normalize();
       const ey = new Vector3().crossVectors(L, ex).normalize();
       const rot = new Matrix3().set(ex.x, ex.y, ex.z, ey.x, ey.y, ey.z, L.x, L.y, L.z);
-      const tilt = ((look.tilt ?? 0) * Math.PI) / 180;
       const type = look.reflection ? 3 : k === 'emission' ? 0 : k === 'planetary' ? 1 : 2;
-      const m = new Mesh(sphere, new ShaderMaterial({
-        name: 'nebula-volume', vertexShader: VOL_VERT, fragmentShader: VOL_FRAG,
-        uniforms: {
-          uNoise: { value: noise }, uCenter: { value: new Vector3() }, uRadius: { value: o.radius }, uRot: { value: rot },
-          uType: { value: type }, uShape: { value: look.shape }, uSeed: { value: o.seed }, uGain: this.gain, uBright: { value: look.bright ?? 1 }, uFade: { value: 1 },
-          uLite: LITE.uLite, uPixAng: VOLUMES.pixelAngle, uJitter: VOLUMES.jitter, uAxes: { value: new Vector3(...(look.axes ?? [1, 1, 1])) },
-          uAxis: { value: new Vector3(Math.sin(tilt), 0, Math.cos(tilt)) },
-          uP: { value: new Vector4(...(look.p ?? [0.2, 0, 0, 0.3])) }, uQ: { value: new Vector4(...(look.q ?? [1, 3, 0, 0])) },
-          uClipScale: { value: 1 }, uPullIn: GLOBALS.uPullIn, uDepthK: GLOBALS.uDepthK,
-        },
-        transparent: true, depthWrite: false, blending: AdditiveBlending, side: BackSide,
-      }));
+      const m = new Mesh(sphere, volumeMaterial(noise, this.gain, o.radius, rot, type, look, o.seed, 1));
       m.matrixAutoUpdate = false;
       m.frustumCulled = false;
       m.renderOrder = -1;
@@ -552,6 +590,51 @@ export class DeepSkyLayer {
       this.group.add(far);
       this.far.set(o, far);
     }
+  }
+
+  /** The shell a star whose life is watched throws off, as it is now (null: none), drawn from the next `update`. */
+  lifeShell(v: LifeShellView | null): void {
+    this.life = v;
+  }
+
+  /** the volumes the shell of a watched life is drawn with: the shell's looks, each with its own (VOL_FRAG's uniforms set in `update`) */
+  private placeLife(cam: UPos): void {
+    const v = this.life;
+    const looks = v ? shellLooks(v.shell, v.bipolar) : [];
+    while (this.lifeMeshes.length < looks.length) {
+      // (its frame the world's: its axis says which way it lies)
+      const m = new Mesh(new SphereGeometry(1, 32, 16), volumeMaterial(noise3D().tex, this.gain, 1, new Matrix3(), 1, { shape: 0 }, 0, 0));
+      m.matrixAutoUpdate = false;
+      m.frustumCulled = false;
+      m.renderOrder = -1;
+      m.name = 'life-shell';
+      m.layers.set(VOLUMES.layer);
+      VOLUMES.meshes.add(m);
+      this.group.add(m);
+      this.lifeMeshes.push(m);
+    }
+    const rel = new Vector3();
+    this.lifeMeshes.forEach((m, i) => {
+      const look = looks[i];
+      m.visible = false;
+      if (!v || !look || look.share * v.shell.glow <= 1e-3) return;
+      const bound = v.shell.radius * look.bound;
+      v.at.sub(cam, rel);
+      const dist = rel.length();
+      if (!VIEW_CONE.sees(rel.x, rel.y, rel.z, bound)) return;
+      const u = (m.material as ShaderMaterial).uniforms;
+      u.uType.value = look.type;
+      u.uShape.value = look.shape;
+      u.uSeed.value = v.seed;
+      u.uBright.value = LIFE_BRIGHT * look.share * v.shell.glow;
+      (u.uAxis.value as Vector3).copy(v.axis).normalize();
+      u.uRadius.value = bound;
+      (u.uCenter.value as Vector3).copy(rel);
+      u.uClipScale.value = 1 / Math.max(dist, bound);
+      m.matrix.makeScale(bound, bound, bound).setPosition(rel);
+      m.matrixWorldNeedsUpdate = true;
+      m.visible = true;
+    });
   }
 
   /** One nebula volume, for compiling its shader ahead of time. */
@@ -628,6 +711,7 @@ export class DeepSkyLayer {
         pts.visible = seen && dist < o.radius * 400;
       }
     }
+    this.placeLife(cam);
   }
 
   /**

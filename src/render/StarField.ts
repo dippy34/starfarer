@@ -1,6 +1,6 @@
 import {
   AdditiveBlending, BufferAttribute, BufferGeometry, DataTexture, Group, LinearFilter, Points, RGBAFormat,
-  ShaderMaterial, Vector3,
+  ShaderMaterial, Vector3, Vector4,
 } from 'three';
 import { buildStarColorLut } from '../astro/photometry';
 import type { StarCatalog, StarNode } from '../universe/StarCatalog';
@@ -20,6 +20,7 @@ uniform float uScale;      // pc per position unit
 uniform float uAbsMin;
 uniform float uAbsStep;
 uniform float uHideRadius; // pc: closer stars are drawn by the near-star renderer
+uniform vec4 uHidePoint;   // xyz: a star drawn by the near-star renderer however far it is (pc, from the camera); w: how near it a star is it (0: none)
 uniform float uExtinction; // mag of dust between the eye and this group of stars
 uniform sampler2D uColorLut;
 varying vec3 vColor;
@@ -34,7 +35,7 @@ void main() {
   float m = absMag + 1.50515 * log2(max(d, 1e-9)) - 5.0 + uExtinction;  // 5 log10(d) = 1.50515 log2(d)
   float energy;
   float radius = psfSetup(magToIrradiance(m), energy);
-  if (radius <= 0.0 || d < uHideRadius) {
+  if (radius <= 0.0 || d < uHideRadius || (uHidePoint.w > 0.0 && distance(rel, uHidePoint.xyz) < uHidePoint.w)) {
     // culled: outside the clip volume. (A point size <= 0 is undefined in GLSL ES and crashes
     // some software rasterisers, so keep it at 1.)
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
@@ -64,6 +65,9 @@ void main() {
 ${OUTPUT_FRAGMENT}
   #include <logdepthbuf_fragment>
 }`;
+
+/** how near the star a near star is drawn for (`update`'s `hidePc`) its catalogue twin must be to be left out (pc: as the app pairs them) */
+const HIDE_POINT = 0.03;
 
 export class StarFieldLayer {
   readonly group = new Group();
@@ -105,6 +109,7 @@ export class StarFieldLayer {
         uAbsMin: { value: -12 },
         uAbsStep: { value: 0.125 },
         uHideRadius: { value: 0.0 },
+        uHidePoint: { value: new Vector4() },
         uExtinction: { value: 0.0 },
         uColorLut: { value: this.colorLut },
       },
@@ -144,8 +149,11 @@ export class StarFieldLayer {
     this.objects.delete(n.id);
   }
 
-  /** `camPc`: camera position in parsecs (double). */
-  update(camPc: Vector3, hideRadiusPc: number): void {
+  /**
+   * `camPc`: camera position in parsecs (double); stars nearer than `hideRadiusPc` to it are left to the near stars, and so
+   * is the star at `hidePc` (pc) however far it is (a star whose life is watched: its catalogue light is not its light then).
+   */
+  update(camPc: Vector3, hideRadiusPc: number, hidePc: Vector3 | null = null): void {
     for (const p of this.objects.values()) p.visible = false;
     for (const n of this.catalog.needed) {
       if (n.drawCount === 0) continue;
@@ -157,6 +165,8 @@ export class StarFieldLayer {
       u.uOffset.value.set(origin[0] - camPc.x, origin[1] - camPc.y, origin[2] - camPc.z);
       u.uScale.value = scale;
       u.uHideRadius.value = hideRadiusPc;
+      if (hidePc) (u.uHidePoint.value as Vector4).set(hidePc.x - camPc.x, hidePc.y - camPc.y, hidePc.z - camPc.z, HIDE_POINT);
+      else (u.uHidePoint.value as Vector4).w = 0;
       pts.geometry.setDrawRange(0, n.drawCount);
       pts.visible = true;
     }

@@ -5,6 +5,8 @@ import { SUN_RADIUS } from '../src/core/units';
 import type { NearStarsLayer } from '../src/render/NearStars';
 import { fitMass } from '../src/sim/LifeTimeline';
 import { HE_BURNING, HE_WD, NEUTRON_STAR, lifeOf } from '../src/sim/StarLife';
+import { remnantRadius } from '../src/sim/StarShell';
+import { LY } from '../src/core/units';
 import type { PlanetarySystem } from '../src/universe/Planets';
 import type { CatalogStar } from '../src/universe/Stars';
 
@@ -104,5 +106,47 @@ describe("another star's life: weighed by its light and colour", () => {
     show.close();
     expect(star.radius / SUN_RADIUS).toBeCloseTo(764, 9);
     expect(star.lifeAbsMag).toBeNull();
+  });
+
+  it("a supernova's remnant: dark while the flash fades (framed as the star was), then lit and sweeping out, 90 light years across in 12,000 years; said once", () => {
+    const star = catalogue('Betelgeuse', 764, 3794, -5.85);
+    const show = LifeShow.forStar(star, near().layer, system(0, 'light', [40]))!;
+    const th = show.thrown!, ch = show.timeline.chapters, k = ch.findIndex((c) => c.shell), shell = ch[k];
+    expect(th.kind).toBe('remnant');
+    // (what it throws out: all but the neutron star it leaves, of what its winds have left it: some 8 Suns)
+    const before = show.points[shell.first - 1].mt, left = show.points[show.points.length - 1].mt;
+    expect(th.ejecta / 1.98847e30).toBeCloseTo(before - left, 9);
+    expect(before - left).toBeGreaterThan(6);
+    expect(before - left).toBeLessThan(10);
+    const sn = (show as unknown as { supernova: { u: number } }).supernova;
+    expect(sn.u).toBe(shell.start);
+    // the flash: no remnant yet, the eye where it was
+    show.u = sn.u + 0.02;
+    show.frame(0);
+    expect(show.shell).toBeNull();
+    expect(show.view).toBe(show.stage.home);
+    expect(show.shellWords).toBe('Supernova');
+    // its 1,000th year: lit, some 12 light years out (where its coasting gives way to the blast wave); the eye back to keep it in sight
+    show.u = shell.start + (shell.share * (1 + (59 * Math.log(1000 / 0.03)) / Math.log(30000 / 0.03))) / 61;
+    show.frame(0);
+    const age = (show.drawn.t - th.t0) * 1e6;
+    // (within 1 %: between two of its steps the time goes straight, not through the decades)
+    expect(Math.abs(age / 1000 - 1)).toBeLessThan(0.01);
+    const snr = show.shell!;
+    expect(snr.kind).toBe('remnant');
+    expect(snr.glow).toBe(1);
+    expect(show.shellWords).toBe('Supernova remnant');
+    expect(snr.radius).toBeCloseTo(remnantRadius(age, th.ejecta), 0);
+    expect(snr.radius / LY).toBeGreaterThan(8);
+    expect(snr.radius / LY).toBeLessThan(14);
+    expect(show.view).toBeCloseTo(1.35 * snr.radius, 0);
+    expect(show.news.join(' ')).toContain('Its blast sweeps up the gas round it: a supernova remnant 90 light years across in 12,000 years.');
+    expect(show.news.join(' ').split('supernova remnant').length - 1).toBe(1);
+    // then home over what follows, the star (a neutron star) as it was framed
+    show.skip();
+    expect(show.view).toBe(show.stage.home);
+    expect(show.shell).toBeNull();
+    expect(show.shellWords).toBeNull();
+    show.close();
   });
 });
