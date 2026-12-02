@@ -1,5 +1,39 @@
 [
  {
+  "id": "20261202-062522-make-your-own-galaxy",
+  "at": "2026-12-02T06:25:22+00:00",
+  "kind": "live",
+  "title": "Make your own galaxy",
+  "text": "A galaxy's card now has Add: a spiral, an elliptical or a dwarf galaxy of your own appears beside it, as big as real galaxies with as many stars. Throw it, change its mass, or watch it fall in and merge.",
+  "link": "",
+  "pictures": [
+   {
+    "src": "20261202-062522-make-your-own-galaxy-1.jpg",
+    "w": 780,
+    "h": 1688,
+    "caption": "Andromeda's card: Add a galaxy"
+   },
+   {
+    "src": "20261202-062522-make-your-own-galaxy-2.jpg",
+    "w": 780,
+    "h": 1688,
+    "caption": "A new spiral appears above Andromeda"
+   },
+   {
+    "src": "20261202-062522-make-your-own-galaxy-3.jpg",
+    "w": 780,
+    "h": 1688,
+    "caption": "453 million years on: falling in"
+   },
+   {
+    "src": "20261202-062522-make-your-own-galaxy-4.jpg",
+    "w": 780,
+    "h": 1688,
+    "caption": "1.1 billion years on: merging, stars flung out"
+   }
+  ]
+ },
+ {
   "id": "20261202-042400-floodlights-and-a-new-space-stat",
   "at": "2026-12-02T04:24:00+00:00",
   "kind": "live",
@@ -250,22 +284,6 @@
     "w": 390,
     "h": 844,
     "caption": "A black hole made at TRAPPIST-1: its star and planets now go round it"
-   }
-  ]
- },
- {
-  "id": "20261129-104929-landing-in-the-sunlight",
-  "at": "2026-11-29T10:49:29+00:00",
-  "kind": "live",
-  "title": "Landing in the sunlight",
-  "text": "Land now comes down where a person would step: in sunlight, on level ground, or into the water if you are over the sea. From the night side you glide round into the morning. On a phone, walking aims for 50 frames a second and no box of words covers the view.",
-  "link": "https://dev.starfarer.pages.dev",
-  "pictures": [
-   {
-    "src": "20261129-104929-landing-in-the-sunlight-1.jpg",
-    "w": 390,
-    "h": 844,
-    "caption": "Landed from over the night side: in the morning light, on level ground"
    }
   ]
  }
