@@ -1,5 +1,55 @@
 [
  {
+  "id": "20261202-080720-shared-collisions-play-again",
+  "at": "2026-12-02T08:07:20+00:00",
+  "kind": "live",
+  "title": "Shared collisions play again",
+  "text": "Open a shared galaxy collision and it plays again from the start, up to the moment it was shared, so the stars are flung into the same tails as on the sender's phone. Skip goes straight there.",
+  "link": "",
+  "pictures": [
+   {
+    "src": "20261202-080720-shared-collisions-play-again-1.jpg",
+    "w": 780,
+    "h": 1688,
+    "caption": "Your collision, 1 billion years on: Share"
+   },
+   {
+    "src": "20261202-080720-shared-collisions-play-again-2.jpg",
+    "w": 780,
+    "h": 1688,
+    "caption": "Opened on another phone: it plays again (Skip to jump)"
+   },
+   {
+    "src": "20261202-080720-shared-collisions-play-again-3.jpg",
+    "w": 780,
+    "h": 1688,
+    "caption": "At the end: the same tails as the sender's"
+   }
+  ]
+ },
+ {
+  "id": "20261202-070419-share-your-galaxies",
+  "at": "2026-12-02T07:04:19+00:00",
+  "kind": "live",
+  "title": "Share your galaxies",
+  "text": "A link or a save now keeps the galaxies you changed or made: where each one is and how it moves, exactly. Whoever opens it can press Watch and see them carry on from there.",
+  "link": "",
+  "pictures": [
+   {
+    "src": "20261202-070419-share-your-galaxies-1.jpg",
+    "w": 780,
+    "h": 1688,
+    "caption": "Your galaxies 778 million years on: Share"
+   },
+   {
+    "src": "20261202-070419-share-your-galaxies-2.jpg",
+    "w": 780,
+    "h": 1688,
+    "caption": "Opened on another phone: every galaxy where it was (its stars laid out afresh)"
+   }
+  ]
+ },
+ {
   "id": "20261202-062522-make-your-own-galaxy",
   "at": "2026-12-02T06:25:22+00:00",
   "kind": "live",
@@ -252,38 +302,6 @@
     "w": 960,
     "h": 1634,
     "caption": "How to play"
-   }
-  ]
- },
- {
-  "id": "20261130-041747-see-what-you-make-on-a-phone",
-  "at": "2026-11-30T04:17:47+00:00",
-  "kind": "live",
-  "title": "See what you make, on a phone",
-  "text": "Making a world on a phone, the card keeps to the lower part of the screen with Done first, and the new world appears in the clear sky above it. On the testers' site since 30 Nov.",
-  "link": "https://starfarer.pages.dev",
-  "pictures": [
-   {
-    "src": "20261130-041747-see-what-you-make-on-a-phone-1.jpg",
-    "w": 390,
-    "h": 844,
-    "caption": "A new rocky world being placed, in sight above the card"
-   }
-  ]
- },
- {
-  "id": "20261129-104930-make-anything-anywhere",
-  "at": "2026-11-29T10:49:30+00:00",
-  "kind": "live",
-  "title": "Make anything, anywhere",
-  "text": "Create no longer moves the camera: what you make appears where you are looking. Anything can be made by anything with a mass, and round other stars too: a black hole made at TRAPPIST-1 pulls its planets.",
-  "link": "https://dev.starfarer.pages.dev",
-  "pictures": [
-   {
-    "src": "20261129-104930-make-anything-anywhere-1.jpg",
-    "w": 390,
-    "h": 844,
-    "caption": "A black hole made at TRAPPIST-1: its star and planets now go round it"
    }
   ]
  }
