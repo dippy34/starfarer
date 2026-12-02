@@ -84,8 +84,11 @@ export class FreeFly {
     this.on = false;
     this.stick.x = this.stick.y = 0;
     this.vert = 0;
-    if (this.padEl) this.padEl.hidden = true;
-    this.app.hud.root.style.removeProperty('--free-room');
+    if (this.padEl) {
+      this.padEl.hidden = true;
+      // (the room the pad took under the panels, given back: there is room only where there is a pad)
+      this.app.hud.root.style.removeProperty('--free-room');
+    }
     if (this.dragBefore) this.app.rig.touchDrag = this.dragBefore;
     this.dragBefore = null;
   }
