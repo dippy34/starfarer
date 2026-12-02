@@ -2970,3 +2970,36 @@ white from 12 radii; the Sun's glare hides the
 labels of the inner planets from 2.8 AU. The details card prints masses as "5.9722e+24 kg"; the
 headset's travel still flies to distances tuned for its own field of view (`VR.arrivalDistance`)
 and its grip-stick orbit now turns round the place the camera is at, not round a far selection.
+
+## God mode at the galaxies (2 Dec 2026)
+
+The owner's fix list, #9: god mode was "still missing for ... galaxies", its last piece. A galaxy weighed in our data (33:
+the Milky Way, M31 and M33 as van der Marel et al. 2012 modelled them, 30 more by their stars, z0MGS) has Mass (a tenth to
+ten times), Move (drag it; let go it keeps its speed, goes in a circle round the galaxy that pulls it most, or, a flick or
+Throw, is thrown as fast as the finger went) and Remove; the Milky Way has Mass and Remove (everything is seen from it: its
+centre stays, and with it the Sun and the sky; the others move about it). On the cards of the three of measured motion,
+*Watch its future* plays what the measurements say happens to them. All on the galaxies' own clock: billions of years
+pass while the rest of the app's date stands; the clock chip says "1.1 billion years on · galaxy time", the live pill and
+its sheet what happened ("Milky Way and Andromeda Galaxy came within 130,000 light years of each other", "... have merged").
+*The physics* (`src/sim/GalaxyDynamics.ts`; docs/notes/galaxies.md): the galaxies' centres move by van der Marel et al.'s
+semi-analytic method (Hernquist spheres, Chandrasekhar's dynamical friction with their fitted Coulomb logarithm, the centre
+of mass kept still), checked against their canonical N-body run: M31 by first 4.14 Gyr from now, 43.7 kpc off (theirs 3.97,
+35.0), merged at 5.80 Gyr (theirs 6.29; Monte Carlo 5.86), M33 round M31 at 0.92 Gyr and 79.6 kpc (theirs the same). The
+stars of the three heaviest galaxies of a group (36,000 in all, 14,000 on a phone) are sampled from each galaxy's own look
+and are test particles in every galaxy's pull (halo and bulge as Hernquist spheres, the disc by Freeman's rotation curve:
+the Milky Way turns at 239 km/s at the Sun, as their model did); asleep in their places until another galaxy's tide reaches
+them, then set going on their orbits. *Drawn* (`src/render/GalaxySwarm.ts`): soft sprites as wide as the stars about them are
+apart, each an equal share of its galaxy's light in the volumes' own units; the volumes of galaxies drawn as stars hidden.
+*The group* (`src/app/GalaxyLive.ts`): every weighed galaxy within 1.5 Mpc of the one changed; the unweighed ones within 300
+kpc ride with the one that pulls them most (M32 with M31, the Magellanic Clouds with the Milky Way). *The app's side*
+(`src/app/GalaxyGod.ts`): the powers, the watch (the closest two cross the distance between them in ten seconds), Undo (one
+change back; the change that began it undone is Back to reality), Back to reality (every galaxy to the last bit of its
+place), and the HUD's words; `powersFor` takes the galaxies' state (one live physics at a time: galaxies or worlds).
+*Checks:* unit galaxydyn (their worked halo example, their canonical scale lengths and concentrations, the Jeans dispersion
+against Hernquist's closed form, Freeman's disc, the three rotation speeds, the canonical run, the spins 32.6° and 76.2°
+from the orbit, a galaxy of stars alone for a Gyr), galaxylive (the group, the riders, M31's first pass, Back to reality),
+galaxygod (the words, the watch, Undo, one group at a time), powersFor; everywhere, deep, beside Andromeda and the Milky Way:
+the new powers, Mass and Move undone to the last bit, their Mass's words, Andromeda's future watched and put back
+(docs/notes/testing.md, 2 Dec). *Next here:* making a galaxy (Create); saves and links that keep a collision; galaxies'
+own measured motions beyond the big three (Gaia's for the Magellanic Clouds and the dwarfs); the newer M31 motion
+(Sawala et al. 2025) as a choice.

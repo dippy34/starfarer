@@ -100,6 +100,10 @@ import { VRSupport } from './VR';
 import { FreeFly } from './FreeFly';
 import { cannotWalkReason, isGasWorld, Walk } from './Walk';
 import { PERF } from '../perf/Perf';
+import { GalaxyLive } from './GalaxyLive';
+import { futureWords, GALAXY_LEFT_OUT, GalaxyGod } from './GalaxyGod';
+import { GalaxySwarm } from '../render/GalaxySwarm';
+import { loadGalaxyMasses, type MassEntry } from '../universe/GalaxyMass';
 
 /** a picture of a world being made, as the card takes it */
 type HudPortrait = NonNullable<NonNullable<NonNullable<HudState['selection']>['place']>['portrait']>;
@@ -323,6 +327,14 @@ export class App {
   stay = true;
   /** other galaxies (SIMBAD) */
   galaxies!: GalaxiesLayer;
+  /** god mode at the galaxies (src/app/GalaxyLive.ts): live physics for whole galaxies, on a clock of its own */
+  galaxyLive!: GalaxyLive;
+  /** the galaxies of god mode drawn as stars */
+  swarm!: GalaxySwarm;
+  /** what the galaxies weigh (public/data/galaxy-masses.json), once loaded */
+  readonly galaxyMasses = new Map<string, MassEntry>();
+  /** god mode at the galaxies, the app's side: their powers, their clock and their watch */
+  galaxyGod!: GalaxyGod;
   /** nebulae and star clusters (SIMBAD) */
   deepSky!: DeepSkyLayer;
   /** the searchable catalogue of ~200,000 real objects (universe/Catalog.ts, public/data/catalog) */
@@ -582,6 +594,10 @@ export class App {
     const m87 = galaxyList.find((g) => g.name === 'M87'), m87bh = blackHoles.find((b) => b.name === 'M87*');
     if (m87 && m87bh) m87.upos.copy(m87bh.upos);
     app.galaxies = new GalaxiesLayer(galaxyList, starField.psf, lean);
+    app.swarm = new GalaxySwarm(app.galaxies.gain, starField.psf, lean);
+    app.galaxyLive = new GalaxyLive({ galaxies: app.galaxies.galaxies, milkyWay: app.milkyWay, masses: app.galaxyMasses, model: (g) => app.galaxies.modelOf(g) });
+    app.galaxyGod = new GalaxyGod(app);
+    void loadGalaxyMasses(DATA).then((m) => { for (const [k, v] of m) app.galaxyMasses.set(k, v); }).catch((e) => console.warn('galaxy masses', e));
     app.deepSky = new DeepSkyLayer(dso, starField.psf, starField.colorLut, lean);
     // [catalog] real objects to search and visit; picked ones join the layers above
     app.objCatalog = new Catalog(`${DATA}/catalog`, {
@@ -594,7 +610,7 @@ export class App {
     if (new URLSearchParams(location.search).get('procedural') === '0') app.procStars.enabled = false;
     const mw = new URLSearchParams(location.search).get('mw');
     if (mw !== null) sky.brightness = Number(mw);
-    renderer.scene.add(sky.mesh, bodies.group, atmospheres.group, orbits.group, small.group, near.group, app.holes.group, app.jets.group, app.procStars.group, app.exo.group, app.terrain.group, app.rocks.group, app.mwVolume.mesh, app.cometTails.group, app.debrisLayer.group, app.craft.group, app.galaxies.group, app.deepSky.group, ...starFields.map((f) => f.group));
+    renderer.scene.add(sky.mesh, bodies.group, atmospheres.group, orbits.group, small.group, near.group, app.holes.group, app.jets.group, app.procStars.group, app.exo.group, app.terrain.group, app.rocks.group, app.mwVolume.mesh, app.swarm.points, app.cometTails.group, app.debrisLayer.group, app.craft.group, app.galaxies.group, app.deepSky.group, ...starFields.map((f) => f.group));
     small.build(smallData);
     app.lean = lean;
     app.vr = new VRSupport(app, xrCapable, DATA);
@@ -1090,6 +1106,8 @@ export class App {
    * but not watched, not told, and not to be undone (the save is the way back to it).
    */
   private leaveChanges(): void {
+    // (the galaxies too: a collision of galaxies is not kept in saves and links yet)
+    this.galaxyGod?.reality(true);
     this.mover.stop();
     this.run.end();
     this.pending = null;
@@ -1139,7 +1157,7 @@ export class App {
   private bindKeys(): void {
     // (a finger on the view, or the wheel, takes the camera back from a watch at once: time keeps the watch's pace)
     this.input.onDown = () => { this.glide = null; this.frameAsked = null; };
-    this.input.grab = (x, y, touch, t) => this.mover.grab(x, y, touch, t);
+    this.input.grab = (x, y, touch, t) => this.galaxyGod.grab(x, y, touch, t) ?? this.mover.grab(x, y, touch, t);
     this.input.onTap = (x, y, touch) => {
       if (!touch && this.walk.onClick()) return; // walking: the click grabs the mouse
       if (touch && this.photoMode) { this.act('photo'); return; } // a tap brings the controls back
@@ -1199,6 +1217,7 @@ export class App {
   // ------------------------------------------------------------------ the interface's requests (HudHost)
   /** What a button of the interface, or the key that stands for it, does. */
   act(action: HudAction): void {
+    if (this.galaxyAct(action)) return;
     switch (action) {
       // (at a world with ground, the card's button lands on it: "its own little go on to it", the owner, 28 Nov 2026)
       case 'go':
@@ -1273,6 +1292,44 @@ export class App {
       case 'share': void this.share(); break;
       case 'save': this.saveScene(); break;
     }
+  }
+
+  /**
+   * What the galaxies' god mode does with the HUD's actions (src/app/GalaxyGod.ts): on a weighed galaxy's
+   * card, Remove and Move; while galaxies are simulated, the watch, Undo, Back to reality and the Time
+   * sheet act on them and their clock. True: done here.
+   */
+  private galaxyAct(action: HudAction): boolean {
+    const gg = this.galaxyGod, sel = this.selection;
+    if (!gg) return false;
+    const galaxy = gg.isGalaxy(sel) ? sel : null;
+    switch (action) {
+      case 'remove': if (galaxy && this.powersOf(galaxy).remove.works) { gg.remove(galaxy); return true; } return !!galaxy;
+      case 'move': if (galaxy) { gg.toggleMove(this.powersOf(galaxy).move.works ? galaxy : null); return true; } return false;
+      case 'move-keep': case 'move-circle': case 'move-throw':
+        if (galaxy && gg.moving === galaxy) { gg.how = action === 'move-keep' ? 'keep' : action === 'move-circle' ? 'circle' : 'throw'; return true; }
+        return false;
+      case 'watch-start': case 'replay':
+        if (gg.on) { gg.watch(); return true; }
+        // (a galaxy of measured motion: its own future, before anything is changed)
+        if (galaxy && this.galaxyFuture(galaxy)) { gg.watch(galaxy); return true; }
+        return false;
+      case 'watch-stop': case 'watch-close': if (gg.on) { gg.stop(); return true; } return false;
+      case 'undo': if (gg.on) { gg.undo(); return true; } return false;
+      case 'reality': case 'now': case 'today': if (gg.on) { gg.reality(); return true; } return false;
+      case 'pause': if (gg.on) { gg.togglePause(); return true; } return false;
+      case 'faster': if (gg.on) { gg.faster(); return true; } return false;
+      case 'slower': if (gg.on) { gg.slower(); return true; } return false;
+      case 'reverse': if (gg.on) { this.hud.toast("The galaxies' clock only runs forwards"); return true; } return false;
+    }
+    return false;
+  }
+
+  /** A galaxy whose group has a measured motion (the Local Group's: the Milky Way, M31 and M33), when nothing is simulated: Watch shows its future. */
+  private galaxyFuture(g: Galaxy | MilkyWay): boolean {
+    if (this.galaxyGod.on || this.physics.on || !this.powersOf(g).mass.works) return false;
+    const e = this.galaxyMasses.get(g.name);
+    return e?.from === 'vdm2012';
   }
 
   /** Photo mode: every control and name off (or back to how they were). */
@@ -1714,7 +1771,9 @@ export class App {
     // catalogue and its companion star: the hole's, Systems.holeSystem)
     const companion = o instanceof CatalogStar && this.isCompanion(o);
     const system = o instanceof CatalogStar || o instanceof BlackHole ? this.systemAt(o) ?? undefined : undefined;
-    return { system, companion, live: this.liveWhere(), undo: !this.physics.on && this.holds(this.physics) };
+    const gg = this.galaxyGod;
+    const galaxies = gg && { on: gg.on, ...(gg.isGalaxy(o) ? { weighed: gg.weighed(o), elsewhere: gg.elsewhere(o), gone: gg.on && this.galaxyLive.gone(o) } : {}) };
+    return { system, companion, live: this.liveWhere(), undo: !this.physics.on && this.holds(this.physics), galaxies };
   }
 
   /** The one table of which powers work on `o`, here and now (src/app/powersFor.ts). */
@@ -2085,6 +2144,8 @@ export class App {
     if (this.isEmpty()) { this.create(); return; }
     if (this.game.active) this.game.setMode('off');
     if (this.walk.active) this.walk.exit(true);
+    // (galaxies being simulated are let go first: one live physics at a time)
+    this.galaxyGod?.reality(true);
     // (another star's changed system is let go first: live physics runs in one system at a time)
     if (this.exoSim && this.holds(this.exoSim.physics)) this.leaveChanges();
     this.useLive(this.solar);
@@ -2438,6 +2499,7 @@ export class App {
 
   /** A finger (or the pointer) has come down on the mass slider, or lifted from it: one change from the moment it comes down until it lifts. */
   massHeld(held: boolean): void {
+    if (this.galaxyGod?.isGalaxy(this.selection)) { if (this.powersOf(this.selection).mass.works || !held) this.galaxyGod.massHeld(this.selection, held); return; }
     // (a real black hole's mass: a change of the hole itself, no live physics)
     if (!held) this.endHoleChange();
     if (this.selection instanceof BlackHole && !this.holeLive(this.selection)) {
@@ -2807,6 +2869,10 @@ export class App {
    * on. (Without a finger on the slider, its arrow keys: a run of them is one change.)
    */
   setMass(slider: number): void {
+    if (this.galaxyGod?.isGalaxy(this.selection)) {
+      if (this.powersOf(this.selection).mass.works) this.galaxyGod.setMass(this.selection, Math.max(HOLE_FACTOR[0], Math.min(HOLE_FACTOR[1], massFactor(slider))));
+      return;
+    }
     // (a real black hole: the hole itself, unless live physics runs round it: then through its simulation, below)
     if (this.selection instanceof BlackHole && !this.holeLive(this.selection)) { this.setHoleMass(this.selection, slider); return; }
     const b = this.powerBody();
@@ -4536,6 +4602,30 @@ export class App {
     this.renderer.gl.setAnimationLoop(() => this.frame());
   }
 
+  /**
+   * The galaxies of god mode (src/app/GalaxyLive.ts): their clock goes on (GalaxyGod.frame), as far as a few
+   * milliseconds a frame allow, and every galaxy taking part, or riding with one, is put where it has got to.
+   * Those drawn as stars have their volumes hidden.
+   */
+  private tickGalaxies(rawDt: number): void {
+    const live = this.galaxyLive;
+    if (!live?.on) {
+      if (this.galaxies?.hidden.size) this.galaxies.hidden.clear();
+      this.mwVolume.hidden = false;
+      return;
+    }
+    this.galaxyGod.frame(rawDt, this.lean ? 6 : 8);
+    live.place();
+    this.galaxies.hidden.clear();
+    this.mwVolume.hidden = false;
+    for (const m of live.members) {
+      if (!m.stars && m.centre.on) continue;
+      if (m.obj === this.milkyWay) this.mwVolume.hidden = true;
+      else this.galaxies.hidden.add(m.obj as Galaxy);
+    }
+    for (const r of live.riders) if (!r.host.centre.on && r.obj !== this.milkyWay) this.galaxies.hidden.add(r.obj as Galaxy);
+  }
+
   frame(): void {
     const now = performance.now();
     PERF.frameStart(now);
@@ -4580,6 +4670,8 @@ export class App {
     this.drawExo(jd);
     HITCH.lap('solarSystem');
     for (const h of this.blackHoles) h.update(jd);
+    // (the galaxies of god mode move on their own clock, before the camera follows one of them)
+    this.tickGalaxies(rawDt);
     // planets and spacecraft move before the camera follows its anchor (which may be one of them)
     for (const sys of this.activeSystems) sys.update(jd);
     // (the real spacecraft flew their paths in the real Solar System: in live physics they have none)
@@ -4754,6 +4846,8 @@ export class App {
     this.mwVolume.update(this.rig.upos, this.camGal, this.sky.modelK, SkyLayer.MODEL_REF, this.sky.modelExp);
     HITCH.lap('sky');
     this.galaxies.update(this.rig.upos, pixelAngle, xStar / xDark, smoothstep(300, 1500, sunDistPc), this.view.quat);
+    if (this.galaxyLive.on) this.swarm.update(this.galaxyLive, this.rig.upos, MilkyWayVolume.weight(this.camGal), smoothstep(300, 1500, sunDistPc));
+    else this.swarm.clear();
     HITCH.lap('galaxies');
     this.deepSky.update(this.rig.upos, this.camPc, pixelAngle, xStar / xDark);
     HITCH.lap('deepSky');
@@ -4910,6 +5004,9 @@ export class App {
       const worked = warmth ? [...this.worked.rows, ...warmth.worked] : this.worked.rows;
       // (a fact that is worked out is shown there, with its working: not twice)
       const rows: [string, string][] = [['Distance', distanceText(distanceTo(this, sel))], ...sel.info().filter(([k]) => !worked.some((w) => w.label === k)), ...this.awe.rows(sel, d)];
+      // (the Local Group's big three: their future as measured, and how sure it is: GalaxyGod.futureWords)
+      const future = this.galaxyGod.isGalaxy(sel) ? futureWords(sel.name) : null;
+      if (future) rows.push(['Its future', future]);
       if (sel instanceof CatalogStar && !this.isCompanion(sel)) {
         const sys = this.systems.of(sel);
         if (sys) rows.push(['Planets', sys.real ? `${sys.planets.length} confirmed (NASA Exoplanet Archive)` : `${sys.planets.length} generated (not observed)`]);
@@ -4926,6 +5023,12 @@ export class App {
       };
       // a real black hole: its mass, from a tenth of the measured one to ten times it (no live physics: nothing round it is simulated;
       // once live physics runs round it, through its simulation, below)
+      // a galaxy weighed in our data: its mass (a tenth to ten times), Move and Remove, through the galaxies' own live physics
+      if (this.galaxyGod.isGalaxy(sel)) {
+        if (available.mass.works) selection.mass = this.galaxyGod.cardMass(sel);
+        if (available.move.works) selection.move = this.galaxyGod.cardMove(sel);
+        selection.removable = available.remove.works;
+      }
       const holeLive = sel instanceof BlackHole && this.holeLive(sel);
       if (sel instanceof BlackHole && available.mass.works && !holeLive) {
         const factor = sel.factor;
@@ -4974,6 +5077,9 @@ export class App {
       }
     }
     const status = this.physics.status();
+    const gg = this.galaxyGod, galaxiesOn = !!gg?.on;
+    // (a galaxy of measured motion, nothing simulated: Watch shows its future)
+    const future = !galaxiesOn && gg?.isGalaxy(this.selection) && this.galaxyFuture(this.selection);
     // (two worlds about to hit: time runs slower than asked, and the chips say how fast it runs)
     const slowed = this.slow.cap < Math.abs(c.rate), runs = slowed ? this.slow.cap : c.rate;
     const kept = status && !c.paused && status.share < 0.9 ? c.rate * status.share : 0;
@@ -5018,16 +5124,22 @@ export class App {
       place,
       placeDetail,
       date: formatUtc(c.jdTdb),
-      rate: this.rateText(runs),
-      paused: c.paused,
-      reversed: c.rate < 0,
+      rate: galaxiesOn ? gg.speed() : this.rateText(runs),
+      paused: galaxiesOn ? gg.rate <= 0 : c.paused,
+      reversed: galaxiesOn ? false : c.rate < 0,
       selection,
-      live: status && { since: status.since, mark, slow, rails: status.rails, leftOut: status.leftOut, log: status.log, where },
+      live: galaxiesOn
+        ? { since: '', mark: gg.mark(), slow: gg.behind ? 'it cannot keep up' : '', rails: '', leftOut: GALAXY_LEFT_OUT, log: gg.log(), where: null, about: gg.about(), back: 'Puts every galaxy back where it is now', quiet: 'Nothing has come close yet.' }
+        : status && { since: status.since, mark, slow, rails: status.rails, leftOut: status.leftOut, log: status.log, where },
       realWhat: where ? `${where}'s real orbits again` : 'the real Solar System again',
-      undo: this.history.size > 0 && (this.physics.on || this.realAgain > 0 || this.hasHoleStep()),
+      undo: galaxiesOn ? gg.canUndo : this.history.size > 0 && (this.physics.on || this.realAgain > 0 || this.hasHoleStep()),
+      // (one short line, a phone's width beside the place chip: "1.3 billion years on"; the Time sheet says it is the galaxies' clock)
+      era: galaxiesOn ? { when: gg.when(), line: '' } : null,
       realAgain: !this.physics.on && this.realAgain > 0 && this.history.size > 0,
       holeUndo: this.holeAgain > 0 && this.hasHoleStep(),
-      watch: this.watch.state === 'idle' ? null
+      watch: galaxiesOn ? (gg.watching || gg.rate > 0 ? { text: `Watching: ${gg.speed()}`, ended: false } : gg.offered ? { text: 'Watch what it does', ended: false, offer: true } : null)
+        : future ? { text: 'Watch its future', ended: false, offer: true }
+        : this.watch.state === 'idle' ? null
         : this.watch.state === 'offered' ? { text: 'Watch what it does', ended: false, offer: true }
         : this.watch.watching ? { text: slowed ? `Slowed: ${rateWords(runs)}` : `Watching: ${rateWords(this.watch.rate)}`, ended: false }
           : { text: `Watched: ${spanWords(this.watch.shown)}`, ended: true, replay: !!this.replayFrom },
@@ -5049,7 +5161,7 @@ export class App {
       canWalk: this.input.touch && !this.game.active && this.walk.canStartHere(),
       // (not at the present moment at real time: a day or more away, any other rate, backwards, or paused; not in live physics)
       today: !this.physics.on && (Math.abs(c.jdTdb - (Date.now() / 86_400_000 + 2_440_587.5)) > 1 || c.rate !== 1 || c.paused) ? 'Back to now' : '',
-      speed: clockSpeedWords(runs),
+      speed: galaxiesOn ? gg.speed() : clockSpeedWords(runs),
       status: [
         `${this.fps.toFixed(0)} fps`,
         `${(drawn / 1e3).toFixed(0)}k stars drawn, ${(loaded / 1e6).toFixed(2)}M of ${(total / 1e6).toFixed(2)}M loaded`,
