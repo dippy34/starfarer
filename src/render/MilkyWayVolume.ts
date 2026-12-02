@@ -181,10 +181,13 @@ export class MilkyWayVolume {
     return this.mesh.visible ? (this.mat.uniforms.uWeight.value as number) * (this.mat.uniforms.uModelK.value as number) : 0;
   }
 
+  /** not drawn: the Milky Way is drawn as stars by god mode at the galaxies (src/render/GalaxySwarm.ts), or taken away */
+  hidden = false;
+
   /** `k`, `ref`, `exp`: the sky's current model mapping (SkyLayer). */
   update(cam: UPos, camGal: Vector3, k: number, ref: number, exp: number): void {
     const w = MilkyWayVolume.weight(camGal);
-    this.mesh.visible = w > 0.001 && k > 0;
+    this.mesh.visible = !this.hidden && w > 0.001 && k > 0;
     if (!this.mesh.visible) return;
     const rel = this.centre.sub(cam, new Vector3());
     const a = GALAXY.axes.elements;   // columns: galactocentric x, y, z in ICRF

@@ -1,0 +1,297 @@
+{
+ "source": "z0MGS (Leroy et al. 2019; IRSA) stellar masses, at the app's distances; the Milky Way, M31 and M33 as van der Marel et al. 2012 (Paper III, canonical model)",
+ "units": {
+  "mass": "solar masses",
+  "length": "kpc",
+  "vel": "km/s, Galactocentric rest frame (Paper II)"
+ },
+ "galaxies": [
+  {
+   "name": "Milky Way",
+   "from": "vdm2012",
+   "mVir": 1500000000000.0,
+   "cVir": 9.56,
+   "disc": 75000000000.0,
+   "rd": 3.0,
+   "bulge": 10000000000.0,
+   "rb": 0.6,
+   "vel": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "Andromeda Galaxy",
+   "from": "vdm2012",
+   "mVir": 1500000000000.0,
+   "cVir": 9.56,
+   "disc": 120000000000.0,
+   "rd": 5.0,
+   "bulge": 19000000000.0,
+   "rb": 1.0,
+   "vel": [
+    72.6,
+    -69.7,
+    50.9
+   ],
+   "approaching": 225.0
+  },
+  {
+   "name": "Triangulum Galaxy",
+   "from": "vdm2012",
+   "mVir": 150000000000.0,
+   "cVir": 11.37,
+   "disc": 9000000000.0,
+   "rd": 1.3,
+   "bulge": 0.0,
+   "rb": 0.0,
+   "vel": [
+    43.1,
+    101.3,
+    138.8
+   ],
+   "approaching": 0.0
+  },
+  {
+   "name": "IC 1613",
+   "from": "z0mgs",
+   "mStar": 101600000.0,
+   "pgc": 3844,
+   "logMassZ0": 8.03,
+   "distZ0Mpc": 0.75
+  },
+  {
+   "name": "WLM",
+   "from": "z0mgs",
+   "mStar": 20450000.0,
+   "pgc": 143,
+   "logMassZ0": 7.311,
+   "distZ0Mpc": 0.98
+  },
+  {
+   "name": "Bode's Galaxy",
+   "from": "z0mgs",
+   "mStar": 46960000000.0,
+   "pgc": 28630,
+   "logMassZ0": 10.681,
+   "distZ0Mpc": 3.65
+  },
+  {
+   "name": "Sculptor Galaxy",
+   "from": "z0mgs",
+   "mStar": 27570000000.0,
+   "pgc": 2789,
+   "logMassZ0": 10.469,
+   "distZ0Mpc": 3.68
+  },
+  {
+   "name": "Centaurus A",
+   "from": "z0mgs",
+   "mStar": 90710000000.0,
+   "pgc": 46957,
+   "logMassZ0": 10.923,
+   "distZ0Mpc": 3.57
+  },
+  {
+   "name": "Pinwheel Galaxy",
+   "from": "z0mgs",
+   "mStar": 23380000000.0,
+   "pgc": 50063,
+   "logMassZ0": 10.386,
+   "distZ0Mpc": 6.96
+  },
+  {
+   "name": "Whirlpool Galaxy",
+   "from": "z0mgs",
+   "mStar": 45230000000.0,
+   "pgc": 47404,
+   "logMassZ0": 10.733,
+   "distZ0Mpc": 8.58
+  },
+  {
+   "name": "Sombrero Galaxy",
+   "from": "z0mgs",
+   "mStar": 171200000000.0,
+   "pgc": 42407,
+   "logMassZ0": 11.09,
+   "distZ0Mpc": 9.55
+  },
+  {
+   "name": "M87",
+   "from": "z0mgs",
+   "mStar": 197200000000.0,
+   "pgc": 41361,
+   "logMassZ0": 11.292,
+   "distZ0Mpc": 16.7
+  },
+  {
+   "name": "Black Eye Galaxy",
+   "from": "z0mgs",
+   "mStar": 23390000000.0,
+   "pgc": 44182,
+   "logMassZ0": 10.2,
+   "distZ0Mpc": 4.36
+  },
+  {
+   "name": "Sunflower Galaxy",
+   "from": "z0mgs",
+   "mStar": 45290000000.0,
+   "pgc": 46153,
+   "logMassZ0": 10.724,
+   "distZ0Mpc": 8.87
+  },
+  {
+   "name": "Southern Pinwheel",
+   "from": "z0mgs",
+   "mStar": 22110000000.0,
+   "pgc": 48082,
+   "logMassZ0": 10.407,
+   "distZ0Mpc": 4.92
+  },
+  {
+   "name": "M94",
+   "from": "z0mgs",
+   "mStar": 24420000000.0,
+   "pgc": 43495,
+   "logMassZ0": 10.334,
+   "distZ0Mpc": 4.4
+  },
+  {
+   "name": "Needle Galaxy",
+   "from": "z0mgs",
+   "mStar": 94370000000.0,
+   "pgc": 42038,
+   "logMassZ0": 10.879,
+   "distZ0Mpc": 12.0
+  },
+  {
+   "name": "M106",
+   "from": "z0mgs",
+   "mStar": 43790000000.0,
+   "pgc": 39600,
+   "logMassZ0": 10.668,
+   "distZ0Mpc": 7.61
+  },
+  {
+   "name": "IC 342",
+   "from": "z0mgs",
+   "mStar": 12290000000.0,
+   "pgc": 13826,
+   "logMassZ0": 9.811,
+   "distZ0Mpc": 2.29
+  },
+  {
+   "name": "NGC 300",
+   "from": "z0mgs",
+   "mStar": 1819000000.0,
+   "pgc": 3238,
+   "logMassZ0": 9.294,
+   "distZ0Mpc": 2.08
+  },
+  {
+   "name": "NGC 55",
+   "from": "z0mgs",
+   "mStar": 2183000000.0,
+   "pgc": 1014,
+   "logMassZ0": 9.388,
+   "distZ0Mpc": 2.11
+  },
+  {
+   "name": "M74",
+   "from": "z0mgs",
+   "mStar": 13000000000.0,
+   "pgc": 5974,
+   "logMassZ0": 10.235,
+   "distZ0Mpc": 9.77
+  },
+  {
+   "name": "M77",
+   "from": "z0mgs",
+   "mStar": 69200000000.0,
+   "pgc": 10266,
+   "logMassZ0": 10.706,
+   "distZ0Mpc": 12.3
+  },
+  {
+   "name": "NGC 1300",
+   "from": "z0mgs",
+   "mStar": 20050000000.0,
+   "pgc": 12412,
+   "logMassZ0": 10.843,
+   "distZ0Mpc": 26.1
+  },
+  {
+   "name": "M100",
+   "from": "z0mgs",
+   "mStar": 47070000000.0,
+   "pgc": 40153,
+   "logMassZ0": 10.708,
+   "distZ0Mpc": 15.2
+  },
+  {
+   "name": "M49",
+   "from": "z0mgs",
+   "mStar": 280300000000.0,
+   "pgc": 41220,
+   "logMassZ0": 11.448,
+   "distZ0Mpc": 16.8
+  },
+  {
+   "name": "M60",
+   "from": "z0mgs",
+   "mStar": 208900000000.0,
+   "pgc": 42831,
+   "logMassZ0": 11.27,
+   "distZ0Mpc": 16.4
+  },
+  {
+   "name": "NGC 4631",
+   "from": "z0mgs",
+   "mStar": 11250000000.0,
+   "pgc": 42637,
+   "logMassZ0": 10.045,
+   "distZ0Mpc": 7.3
+  },
+  {
+   "name": "NGC 891",
+   "from": "z0mgs",
+   "mStar": 47270000000.0,
+   "pgc": 9031,
+   "logMassZ0": 10.72,
+   "distZ0Mpc": 9.91
+  },
+  {
+   "name": "M66",
+   "from": "z0mgs",
+   "mStar": 36370000000.0,
+   "pgc": 34695,
+   "logMassZ0": 10.673,
+   "distZ0Mpc": 10.57
+  },
+  {
+   "name": "M65",
+   "from": "z0mgs",
+   "mStar": 64230000000.0,
+   "pgc": 34612,
+   "logMassZ0": 10.644,
+   "distZ0Mpc": 10.1
+  },
+  {
+   "name": "Sextans B",
+   "from": "z0mgs",
+   "mStar": 22340000.0,
+   "pgc": 28913,
+   "logMassZ0": 7.374,
+   "distZ0Mpc": 1.43
+  },
+  {
+   "name": "NGC 5195",
+   "from": "z0mgs",
+   "mStar": 19310000000.0,
+   "pgc": 47413,
+   "logMassZ0": 10.363,
+   "distZ0Mpc": 8.58
+  }
+ ]
+}

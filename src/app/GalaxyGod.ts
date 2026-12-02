@@ -1,0 +1,433 @@
+/**
+ * God mode at the galaxies, the app's side (the simulation is src/app/GalaxyLive.ts): the powers on a
+ * galaxy's card (Mass, Move with Throw, Remove), the watch and the galaxies' own clock, Undo and Back to
+ * reality, and what the live pill, the clock chip and the Time sheet say while galaxies are simulated.
+ *
+ * As with worlds: a change makes nothing happen by itself. Time waits (the galaxies' clock stands at the
+ * moment of the change) and Watch is offered; watched, the clock goes at a pace at which what happens can
+ * be seen (`watchRate`: the time the closest two galaxies take to cross the distance between them, in ten
+ * seconds), as fast or slow as the Time sheet then makes it. Its clock is its own: billions of years pass
+ * while the date of the rest of the app stands still.
+ *
+ * Galaxies of measured motion (the Milky Way, M31 and M33) have a future of their own: on their cards,
+ * Watch shows it before anything is changed.
+ */
+import { type Quaternion, Vector3 } from 'three';
+import { KPC, LY } from '../core/units';
+import type { Hold } from './Input';
+import { FLICK_SLOWEST, fingerVelocity, onPlane, type FingerAt } from './Powers';
+import { G, KMS, type Vec } from '../sim/GalaxyDynamics';
+import { Galaxy } from '../universe/Galaxies';
+import type { MilkyWay } from '../universe/MilkyWay';
+import type { SpaceObject } from '../universe/Body';
+import { galDir, galOfIcrf, type GalaxyLive, type GalaxyObj, type GalaxyState, type Member } from './GalaxyLive';
+import type { GalaxySwarm } from '../render/GalaxySwarm';
+import type { GalaxiesLayer } from '../render/GalaxiesLayer';
+import type { CameraRig } from './CameraRig';
+
+/** What god mode at the galaxies needs of the app. */
+export interface GalaxyApp {
+  readonly galaxyLive: GalaxyLive;
+  readonly swarm: GalaxySwarm;
+  readonly galaxies: GalaxiesLayer;
+  readonly milkyWay: MilkyWay;
+  readonly rig: CameraRig;
+  readonly lean: boolean;
+  readonly hud: { toast(text: string, seconds?: number): void };
+  project(rel: Vector3): { x: number; y: number } | null;
+  readonly view: { pixelRatio: number; pixelAngle: number; quat: Quaternion };
+}
+
+/** the stars drawn for the galaxies in all: a phone's or a headset's, a computer's */
+const STARS_LEAN = 14_000, STARS = 36_000;
+/** a watch goes at a pace at which the closest two galaxies cross the distance between them in this many seconds */
+const WATCH_CROSS = 10;
+/** the slowest and fastest the galaxies' clock goes (Gyr a second) */
+export const RATE_MOST = 1, RATE_LEAST = 0.001;
+/** a flick throws a galaxy as if the galaxies' clock went this fast while the finger moved it (Gyr a second), at most `THROW_MOST` km/s */
+const THROW_CLOCK = 0.1, THROW_MOST = 3000;
+/** how near the middle of a galaxy a finger (or the pointer) must come down to take hold of it (px) */
+const REACH_FINGER = 40, REACH_POINTER = 16;
+/** Undo goes back this many changes at most */
+const UNDO_MOST = 8;
+
+/** What the simulation of the galaxies leaves out, for the live sheet (docs/notes: galaxies). */
+export const GALAXY_LEFT_OUT: readonly string[] = [
+  "Each galaxy's dark matter keeps its shape: it pulls as a whole, and is slowed by the others' (as van der Marel and others modelled the Milky Way, M31 and M33 in 2012), but it is not torn or spread",
+  'The stars pull nothing: only the galaxies as wholes pull them, and each star shown stands for millions',
+  'Gas and dust, and the new stars a collision lights up',
+  'The expansion of the universe: far galaxies stay where they are',
+  'Small galaxies with no mass in our data ride along with the big one they are near',
+  "Which way a galaxy turns, where it is not measured (it is for the Milky Way, M31 and M33)",
+  'Saves and links do not keep a collision of galaxies yet',
+];
+
+/** A stretch of the galaxies' time in words: "4.1 billion years", "350 million years", "20,000 years". */
+export function yearsWords(gyr: number): string {
+  const y = Math.abs(gyr) * 1e9;
+  const sig = (x: number) => Number(x.toPrecision(x < 10 ? 2 : 3)).toLocaleString('en-US');
+  if (y >= 1e9) return `${sig(y / 1e9)} billion years`;
+  if (y >= 1e6) return `${sig(y / 1e6)} million years`;
+  return `${Math.round(y).toLocaleString('en-US')} years`;
+}
+
+/** A galaxy's mass in words: "1.5 trillion Suns", "45 billion Suns". */
+export function galaxyMassWords(msun: number): string {
+  const sig = (x: number) => Number(x.toPrecision(2)).toLocaleString('en-US');
+  if (msun >= 1e12) return `${sig(msun / 1e12)} trillion Suns`;
+  if (msun >= 1e9) return `${sig(msun / 1e9)} billion Suns`;
+  return `${sig(msun / 1e6)} million Suns`;
+}
+
+/** A distance between galaxies in words: "130,000 light years", "2.6 million light years". */
+export function galaxyFarWords(kpc: number): string {
+  const ly = (kpc * KPC) / LY;
+  if (ly >= 1e6) return `${Number((ly / 1e6).toPrecision(2))} million light years`;
+  return `${Number(ly.toPrecision(2)).toLocaleString('en-US')} light years`;
+}
+
+/**
+ * The future of the Local Group's big three as van der Marel et al. (2012, Paper III) measured it, for their cards, with how sure
+ * it is: the newer measurement of M31's motion (Sawala et al. 2025, Gaia DR3 and HST) makes a merger within 10 billion years about
+ * as likely as not. Null for any other galaxy.
+ */
+export function futureWords(name: string): string | null {
+  const unsure = 'as measured in 2012; with newer measurements (2025) a merger within 10 billion years is about as likely as not';
+  if (name === 'Andromeda Galaxy') return `Comes by the Milky Way in about 4 billion years, and they merge about 2 billion years later (${unsure})`;
+  if (name === 'Milky Way') return `Andromeda comes by in about 4 billion years, and they merge about 2 billion years later (${unsure})`;
+  if (name === 'Triangulum Galaxy') return 'Goes round Andromeda, and then round the galaxy the Milky Way and Andromeda make (as measured in 2012)';
+  return null;
+}
+
+const isGalaxy = (o: SpaceObject | null | undefined): o is GalaxyObj => !!o && o.kind === 'galaxy' && 'upos' in o && (o instanceof Galaxy || o.key === 'galaxy:mw');
+
+export class GalaxyGod {
+  /** the galaxies' clock (Gyr a second; 0: standing) */
+  rate = 0;
+  /** watching: the clock goes at the watch's pace, `watchRate` */
+  watching = false;
+  /** a change has been made and its watch is offered */
+  offered = false;
+  /** the galaxy whose Move is on, and what it does where it is let go */
+  moving: GalaxyObj | null = null;
+  how: 'keep' | 'circle' | 'throw' = 'keep';
+  holding = false;
+  /** the stepping could not keep up lately: the clock went slower than asked */
+  behind = false;
+  /** the states before each change, newest last; 'begun': the change began the simulation (undone, nothing is simulated) */
+  private undos: (GalaxyState | 'begun')[] = [];
+  /** the rate asked for while watching, as a share of the watch's pace (the Time sheet's Faster and Slower) */
+  private pace = 1;
+
+  constructor(private app: GalaxyApp) {}
+
+  get live(): GalaxyLive { return this.app.galaxyLive; }
+  get on(): boolean { return this.live.on; }
+  isGalaxy(o: SpaceObject | null | undefined): o is GalaxyObj { return isGalaxy(o); }
+
+  /** whether it is weighed in our data (else it cannot take part: it may ride with one that is) */
+  weighed(o: GalaxyObj): boolean { return this.live.world.masses.has(o.name); }
+
+  /** the member it is, or null; `start`: begin the simulation of its group if none runs (`began` says whether it did) */
+  member(o: GalaxyObj, start = false): Member | null {
+    this.began = false;
+    const m = this.live.member(o);
+    if (m || !start || this.on || !this.weighed(o)) return m ?? null;
+    this.live.begin(o, this.app.lean ? STARS_LEAN : STARS);
+    this.app.swarm.build(this.live, (g) => this.app.galaxies.modelOf(g));
+    this.began = true;
+    return this.live.member(o) ?? null;
+  }
+  /** the last `member` call began the simulation */
+  private began = false;
+
+  /** whether a galaxy simulation runs and this galaxy is not in it (one at a time) */
+  elsewhere(o: GalaxyObj): boolean { return this.on && !this.live.member(o) && !this.live.riders.some((r) => r.obj === o); }
+
+  // ---- changes ----
+
+  /** Kept for Undo before a change (`begun`: the simulation began for it); the watch of what came before ends, and the change's is offered. */
+  private change(begun = false): void {
+    this.undos.push(begun ? 'begun' : this.live.snapshot());
+    if (this.undos.length > UNDO_MOST) this.undos.shift();
+    this.watching = false;
+    this.rate = 0;
+    this.offered = true;
+  }
+
+  /** Mass: the slider from a tenth of its mass to ten times it (`factor`) */
+  setMass(o: GalaxyObj, factor: number): void {
+    const m = this.member(o, true);
+    if (!m || factor === m.scale) { if (this.began && !this.massHolding) this.reality(true); return; }
+    if (!this.massHolding) this.change(this.began);
+    this.live.setScale(m, factor);
+  }
+
+  /** a finger on the mass slider: one change from when it comes down until it lifts */
+  massHolding = false;
+  massHeld(o: GalaxyObj, held: boolean): void {
+    if (held && !this.massHolding && this.member(o, true)) this.change(this.began);
+    this.massHolding = held;
+  }
+
+  /** Remove: the galaxy taken away, its stars and the small ones riding with it */
+  remove(o: GalaxyObj): void {
+    const m = this.member(o, true);
+    if (!m || !m.centre.on) return;
+    this.change(this.began);
+    this.live.remove(m);
+    if (this.moving === o) this.moving = null;
+    this.app.hud.toast(`${o.name} taken away: Undo brings it back`);
+  }
+
+  /** Move on (or off) for a galaxy */
+  toggleMove(o: GalaxyObj | null): void {
+    // (Move turned off with nothing moved: a simulation begun only for it is ended, as if it had never begun)
+    if (this.moveBegan && !this.holding) { this.moveBegan = false; this.moving = null; if (!this.undos.length) this.reality(true); return; }
+    this.moving = o && this.moving !== o && this.member(o, true) ? o : null;
+    // (Move on its own changes nothing: a simulation begun only for it is Back to reality's to end, or the first drag's to keep)
+    this.moveBegan = this.moving ? this.began : false;
+    this.how = 'keep';
+  }
+  /** Move's simulation was begun by turning Move on: the first hold is the change that began it */
+  private moveBegan = false;
+
+  /**
+   * A finger (or the pointer) come down on the view: if Move is on for a galaxy and it is on that galaxy,
+   * it takes hold of it. The galaxy goes where the finger goes, across the view; let go it keeps its
+   * speed, goes in a circle round the galaxy that pulls it most, or (a flick, or Throw) is thrown the way
+   * the finger went. One change, the galaxies' clock standing while it is held.
+   */
+  grab(x: number, y: number, touch: boolean, t: number): Hold | null {
+    const o = this.moving, m = o && this.live.member(o);
+    if (!o || !m || !m.centre.on) return null;
+    const rel = o.upos.sub(this.app.rig.upos, new Vector3());
+    const at = this.app.project(rel);
+    if (!at) return null;
+    const radiusPx = Math.atan2(o.radius, rel.length()) / this.app.view.pixelAngle / this.app.view.pixelRatio;
+    if (Math.hypot(at.x - x, at.y - y) > Math.max(radiusPx * 0.6, touch ? REACH_FINGER : REACH_POINTER)) return null;
+    this.change(this.moveBegan);
+    this.moveBegan = false;
+    this.offered = false;
+    this.holding = true;
+    // (across the view: the plane through the galaxy square to the line of sight, in the app's axes from the eye)
+    const sight = rel.clone().normalize();
+    const n: Vec = [sight.x, sight.y, sight.z];
+    const through: Vec = [rel.x, rel.y, rel.z];
+    const hit0 = onPlane(this.app.rig.ray(x, y).toArray() as Vec, through, n);
+    const off = hit0 ? rel.clone().sub(new Vector3(...hit0)) : new Vector3();
+    const places: FingerAt[] = [{ t, x, y }];
+    // (where the finger is, on the plane: from the eye, in the app's axes)
+    const onView = (px: number, py: number): Vector3 | null => {
+      const hit = onPlane(this.app.rig.ray(px, py).toArray() as Vec, through, n);
+      return hit ? new Vector3(...hit).add(off) : null;
+    };
+    const put = (px: number, py: number) => {
+      const p = onView(px, py);
+      if (p) this.live.moveTo(m, galOfIcrf(this.app.rig.upos.toVector3(new Vector3()).add(p)));
+    };
+    return {
+      move: (px, py, pt) => { places.push({ t: pt, x: px, y: py }); put(px, py); },
+      end: (px, py, pt, cancelled) => {
+        places.push({ t: pt, x: px, y: py });
+        put(px, py);
+        this.holding = false;
+        this.offered = true;
+        if (cancelled) return;
+        // (a flick, or Throw and a finger still moving as it lifts: thrown the way it went, as fast; a finger that rested first keeps its speed)
+        const v = fingerVelocity(places);
+        const a = onView(px, py), b = onView(px - v.dx * 0.05, py - v.dy * 0.05);
+        if ((v.speed >= FLICK_SLOWEST || (this.how === 'throw' && v.speed >= FLICK_SLOWEST / 5)) && a && b) this.throwBy(m, a.sub(b).multiplyScalar(1 / 0.05));
+        else if (this.how === 'circle') this.circle(m);
+      },
+    };
+  }
+
+  /**
+   * Thrown the way the finger went, as fast as it went: `mps`, the finger's speed across the view in metres
+   * a second of ours, in the app's axes, as kpc a second, and a Gyr of the galaxies' clock to THROW_CLOCK seconds.
+   */
+  throwBy(m: Member, mps: Vector3): void {
+    const dirGal = galDir(mps.clone().multiplyScalar(1 / KPC / THROW_CLOCK));
+    const speed = Math.min(Math.hypot(...dirGal), THROW_MOST * KMS);
+    const len = Math.hypot(...dirGal) || 1;
+    this.live.throwAt(m, dirGal.map((c) => (c / len) * speed) as Vec);
+    this.app.hud.toast(`Thrown at ${Math.round(speed / KMS).toLocaleString('en-US')} km/s`);
+  }
+
+  /** on a circle round the galaxy that pulls it most, across the view, the way it was going (or the way that turns it about the view's axis) */
+  private circle(m: Member): void {
+    let best: Member | null = null, pull = 0;
+    for (const o of this.live.members) {
+      if (o === m || !o.centre.on) continue;
+      const d = Math.hypot(o.centre.pos[0] - m.centre.pos[0], o.centre.pos[1] - m.centre.pos[1], o.centre.pos[2] - m.centre.pos[2]);
+      const f = o.centre.halo.mass / (d * d);
+      if (f > pull) { pull = f; best = o; }
+    }
+    if (!best) return;
+    const r: Vec = [m.centre.pos[0] - best.centre.pos[0], m.centre.pos[1] - best.centre.pos[1], m.centre.pos[2] - best.centre.pos[2]];
+    const d = Math.hypot(...r);
+    const inside = (best.centre.halo.mass * d * d) / ((d + best.centre.halo.a) ** 2);
+    const v = Math.sqrt((G * inside) / d);
+    // (square to the line from it to the other, in the plane across the view)
+    const sight = galDir(new Vector3(0, 0, -1).applyQuaternion(this.app.view.quat));
+    let dir: Vec = [sight[1] * r[2] - sight[2] * r[1], sight[2] * r[0] - sight[0] * r[2], sight[0] * r[1] - sight[1] * r[0]];
+    const rel: Vec = [m.centre.vel[0] - best.centre.vel[0], m.centre.vel[1] - best.centre.vel[1], m.centre.vel[2] - best.centre.vel[2]];
+    if (dir[0] * rel[0] + dir[1] * rel[1] + dir[2] * rel[2] < 0) dir = dir.map((c) => -c) as Vec;
+    const len = Math.hypot(...dir) || 1;
+    const a = this.live.members.find((x) => x.obj === this.app.milkyWay && x.centre.on);
+    // (throwAt takes the velocity relative to the Milky Way: the other's motion added, the Milky Way's taken away)
+    const want = dir.map((c, i) => (c / len) * v + best!.centre.vel[i] - (a && a !== m ? a.centre.vel[i] : 0)) as Vec;
+    this.live.throwAt(m, want);
+    this.app.hud.toast(`Going round ${best.name} at ${Math.round(v / KMS)} km/s`);
+  }
+
+  // ---- the clock ----
+
+  /** the watch's pace (Gyr a second): the closest two galaxies cross the distance between them in WATCH_CROSS seconds */
+  watchRate(): number {
+    let tau = Infinity;
+    const ms = this.live.members.filter((m) => m.centre.on);
+    for (let i = 0; i < ms.length; i++) for (let j = i + 1; j < ms.length; j++) {
+      const a = ms[i].centre, b = ms[j].centre;
+      const r = Math.hypot(a.pos[0] - b.pos[0], a.pos[1] - b.pos[1], a.pos[2] - b.pos[2]);
+      const v = Math.hypot(a.vel[0] - b.vel[0], a.vel[1] - b.vel[1], a.vel[2] - b.vel[2]);
+      // (only pairs that matter to each other: within ten times the bigger one's halo scale)
+      if (r > 10 * Math.max(a.halo.a, b.halo.a) + 200) continue;
+      tau = Math.min(tau, Math.max(r, 5) / Math.max(v, 10));
+    }
+    if (!Number.isFinite(tau)) tau = 2;
+    return Math.min(0.25, Math.max(0.004, tau / WATCH_CROSS)) * this.pace;
+  }
+
+  /** Watch: the galaxies' clock goes at the watch's pace (beginning the simulation for a galaxy of measured motion) */
+  watch(o?: GalaxyObj | null): void {
+    if (o && !this.member(o, true)) return;
+    if (!this.on) return;
+    this.watching = true;
+    this.offered = false;
+    this.pace = 1;
+    this.rate = this.watchRate();
+  }
+
+  stop(): void {
+    this.watching = false;
+    this.rate = 0;
+    this.offered = this.on;
+  }
+
+  /** each frame: the clock on (as far as `budgetMs` of stepping allows), and the watch's pace kept */
+  frame(rawDt: number, budgetMs: number): void {
+    if (!this.on) { this.rate = 0; this.watching = false; this.offered = false; return; }
+    if (this.holding || this.massHolding) return;
+    if (this.watching) {
+      // (the pace eases to the watch's, so that a close pass slows the clock without a jolt)
+      const want = this.watchRate();
+      this.rate += (want - this.rate) * Math.min(1, rawDt * 2);
+    }
+    if (this.rate <= 0) return;
+    const ask = this.rate * Math.min(rawDt, 0.25);
+    const got = this.live.advance(ask, budgetMs);
+    this.behind = got < ask * 0.75;
+  }
+
+  /** Time sheet: Pause and play */
+  togglePause(): void {
+    if (this.rate > 0) { this.watching = false; this.rate = 0; this.offered = true; }
+    else this.watch();
+  }
+
+  faster(): void {
+    if (!this.rate) { this.watch(); return; }
+    this.pace = Math.min(this.pace * 2, 64);
+    this.rate = Math.min(RATE_MOST, this.rate * 2);
+  }
+
+  slower(): void {
+    if (!this.rate) return;
+    this.pace = Math.max(this.pace / 2, 1 / 64);
+    this.rate = Math.max(RATE_LEAST, this.rate / 2);
+  }
+
+  // ---- Undo, Back to reality ----
+
+  get canUndo(): boolean { return this.on && this.undos.length > 0; }
+
+  /** Undo: back to just before the last change; the change that began the simulation undone, nothing is simulated */
+  undo(): void {
+    const s = this.undos.pop();
+    if (!s) return;
+    if (s === 'begun') { this.reality(true); this.app.hud.toast('The galaxies are back where they are'); return; }
+    this.live.restore(s);
+    this.watching = false;
+    this.rate = 0;
+    this.offered = true;
+  }
+
+  /** every galaxy back where it was, nothing simulated (`quiet`: no toast) */
+  reality(quiet = false): void {
+    if (!this.on) return;
+    this.live.end();
+    this.app.swarm.clear();
+    this.undos = [];
+    this.rate = 0;
+    this.watching = false;
+    this.offered = false;
+    this.moving = null;
+    if (!quiet) this.app.hud.toast('The galaxies are back where they are');
+  }
+
+  // ---- what is shown ----
+
+  /** the card's mass, for a weighed galaxy */
+  cardMass(o: GalaxyObj): { slider: number; words: string; times: string; says: string; theory: string; decades: number } | null {
+    const e = this.live.world.masses.get(o.name);
+    if (!e) return null;
+    const m = this.live.member(o);
+    const scale = m?.scale ?? 1;
+    const w = m?.weighed;
+    const mVir = w ? w.mVir : e.from === 'vdm2012' ? e.mVir : 0;
+    const words = mVir ? galaxyMassWords(mVir * scale) : 'its mass';
+    const how = e.from === 'vdm2012' ? '(as van der Marel and others modelled it, 2012)' : "(estimated from its stars' light)";
+    return { slider: Math.log10(scale), words: `${words} ${how}`, times: scale === 1 ? 'its real mass' : `${Number(scale.toPrecision(2))} times its real mass`, says: 'Its pull on the galaxies round it follows', theory: '', decades: 1 };
+  }
+
+  /** the card's Move */
+  cardMove(o: GalaxyObj): { on: boolean; how: 'keep' | 'circle' | 'throw'; placing: boolean; plane: string; orbit: string; ahead: string } {
+    const on = this.moving === o;
+    const m = this.live.member(o);
+    let orbit = '';
+    if (on && m) {
+      const a = this.live.members.find((x) => x.obj === this.app.milkyWay && x.centre.on);
+      const v = a && a !== m ? m.centre.vel.map((c, i) => c - a.centre.vel[i]) : m.centre.vel;
+      orbit = a && a !== m ? `Now ${Math.round(Math.hypot(...v) / KMS).toLocaleString('en-US')} km/s relative to the Milky Way.` : `Now ${Math.round(Math.hypot(...v) / KMS).toLocaleString('en-US')} km/s.`;
+    }
+    return { on, how: this.how, placing: false, plane: 'Drag it across your view; flick it to throw it.', orbit, ahead: '' };
+  }
+
+  /** the clock chip: how far on the galaxies' clock is, and how fast it goes */
+  when(): string { return this.live.t > 0 ? `${yearsWords(this.live.t)} on` : 'Now'; }
+  speed(): string { return this.rate > 0 ? `${yearsWords(this.rate)} a second` : 'Waiting'; }
+
+  /** what has happened, newest first, for the live sheet */
+  log(): { day: string; text: string }[] {
+    const name = (i: number) => this.live.members[Number(i)]?.name ?? 'a galaxy';
+    return this.live.log.map((e) => {
+      const [kind, i, j, r] = e.text.split(':');
+      const text = kind === 'closest' ? `${name(Number(i))} and ${name(Number(j))} came within ${galaxyFarWords(Number(r))} of each other`
+        : `${name(Number(i))} and ${name(Number(j))} have merged into one galaxy`;
+      return { day: `In ${yearsWords(e.t)}`, text };
+    }).reverse();
+  }
+
+  /** the line beside "Live" in the pill: what is live (the clock chip says how far on it is) */
+  mark(): string { return 'galaxies'; }
+
+  /** the live sheet's opening sentence */
+  about(): string {
+    const names = this.live.members.filter((m) => m.centre.on).map((m) => m.name);
+    const list = names.length > 3 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : names.join(', ').replace(/, ([^,]*)$/, ' and $1');
+    return `${list} pull on each other, and slow each other down as they pass. Their stars follow. Billions of years go by on the galaxies' own clock; everything else stays as it is now.`;
+  }
+}
+
