@@ -1,5 +1,6 @@
 import { Matrix4, Vector2, Vector3 } from 'three';
 import { type Finish, GROUP, MeshBuilder, PATTERN, roundedPolygon, roundedPolyline } from './shipGeometry';
+import type { Flood } from './shipShader';
 import { paintText, textWidth } from './stencil';
 
 /**
@@ -14,7 +15,10 @@ import { paintText, textWidth } from './stencil';
  *    a dull red while it burns; the navigation lights on their tips (red to port, green to
  *    starboard), a strobe on the engine;
  *  - the fusion torch: the reactor's housing and a magnetic nozzle (field coils held by struts
- *    round an open throat), the plume a glow that follows the throttle.
+ *    round an open throat), the plume a glow that follows the throttle;
+ *  - floodlights that light the hull where the star's light fails: one on each radiator's tip on
+ *    the name, a pair on the strobe's mast over the radiators and their registration, one under
+ *    the strobe along the spine to the canopy.
  * Pure geometry (no three.js objects but its maths): `ShipModel` makes the meshes.
  */
 
@@ -35,6 +39,8 @@ export interface ShipDesign {
   glows: GlowSpec[];
   /** the lamps that light the hull near them: port, starboard, strobe */
   lamps: [Vector3, Vector3, Vector3];
+  /** the floodlights on the hull */
+  floods: Flood[];
   /** where the plume leaves the nozzle (model space), and its axis */
   throat: Vector3;
   /** length and span (m) */
@@ -64,6 +70,20 @@ const RAD_EDGE: Finish = { color: [0.6, 0.61, 0.62], rough: 0.36, metal: 0, patt
 const MARK: Finish = { color: [1, 1, 1], rough: 0.5, metal: 0, pattern: PATTERN.plain, group: GROUP.radiatorMark };
 const MARK_DARK: Finish = { color: [1, 1, 1], rough: 0.5, metal: 0, pattern: PATTERN.plain, group: GROUP.hullMark };
 const lamp = (color: [number, number, number], group: number): Finish => ({ color, rough: 0.3, metal: 0, pattern: PATTERN.emit, group });
+/** a floodlight's lens: lit while the floods are on */
+const FLOOD_LENS: Finish = { color: [1.0, 0.95, 0.86], rough: 0.2, metal: 0, pattern: PATTERN.emit, group: GROUP.flood };
+
+/**
+ * A floodlight's fixture: a small dark housing on a stub, its lens facing `dir` (`size`: the
+ * housing's width, m). The light itself is the shader's (`Flood`).
+ */
+export function floodFixture(b: MeshBuilder, pos: Vector3, dir: Vector3, size: number, housing: Finish): void {
+  const d = dir.clone().normalize();
+  const up = Math.abs(d.y) > 0.9 ? new Vector3(1, 0, 0) : new Vector3(0, 1, 0);
+  const m = new Matrix4().lookAt(d, new Vector3(), up).premultiply(new Matrix4().makeTranslation(pos.x, pos.y, pos.z));
+  b.box(0, 0, -size * 0.45, size, size * 0.8, size * 1.1, housing, size * 0.15, m);
+  b.box(0, 0, size * 0.12, size * 0.8, size * 0.6, size * 0.06, FLOOD_LENS, size * 0.1, m);
+}
 const FIELD: Finish = { color: [1, 1, 1], rough: 0.3, metal: 0, pattern: PATTERN.emit, group: GROUP.field };
 const THROAT: Finish = { color: [0.75, 0.85, 1.0], rough: 0.3, metal: 0, pattern: PATTERN.emit, group: GROUP.throat };
 /** the bell's inside: dark metal, lit by the throat while the torch burns, glowing with its heat after */
@@ -349,6 +369,36 @@ export function buildShip(): ShipDesign {
   b.box(0, 1.37, 4.9, 0.1, 0.07, 0.1, lamp([1, 1, 1], GROUP.strobe), 0.03);
   // a red beacon under the cabin
   b.box(0, -0.78, -3.8, 0.12, 0.07, 0.12, lamp([1.0, 0.06, 0.03], GROUP.beacon), 0.03);
+
+  // ---- the floodlights (what they light, and from where: the chase view looks down from behind)
+  const floods: Flood[] = [];
+  {
+    const tipPod = V(RAD.span + 0.1, 0, RAD.tipLead + 0.5).applyMatrix4(rad);
+    // on a stalk on each radiator's tip pod, at its tail, on the name on the cabin's flank (high
+    // enough that the beam clears the radiator's top)
+    for (const sgn of [-1, 1]) {
+      const pos = V(sgn * (tipPod.x - 0.1), tipPod.y + 0.42, tipPod.z + 0.55);
+      b.box(pos.x, tipPod.y + 0.22, pos.z, 0.05, 0.3, 0.05, DARK_METAL, 0.015);
+      const dir = V(sgn * 1.52, -0.1, -3.45).sub(pos);
+      floodFixture(b, pos, dir, 0.11, DARK_METAL);
+      floods.push({ pos, dir, cone: 17, level: 0.55, at: dir.length() });
+    }
+    // a crossbar on the strobe's mast, a lamp at each end over a radiator's root and its registration
+    b.box(0, 1.19, 4.9, 0.62, 0.05, 0.05, DARK_METAL, 0.015);
+    for (const sgn of [-1, 1]) {
+      const pos = V(sgn * 0.33, 1.2, 4.9);
+      const dir = V(sgn * 3.2, 0.42, 3.5).sub(pos);
+      floodFixture(b, pos, dir, 0.09, DARK_METAL);
+      floods.push({ pos, dir, cone: 38, level: 0.6, at: dir.length() });
+    }
+    // on the mast's front, under the strobe, along the spine to the canopy (over the docking collar)
+    {
+      const pos = V(0, 1.23, 4.76);
+      const dir = V(0, 1.4, -4.2).sub(pos);
+      floodFixture(b, pos, dir, 0.1, DARK_METAL);
+      floods.push({ pos, dir, cone: 14, level: 0.5, at: dir.length() });
+    }
+  }
   // the name on the cabin's flanks, at their widest, reading from nose to tail on both sides
   {
     const name = 'STARFARER', h = 0.26;
@@ -384,6 +434,7 @@ export function buildShip(): ShipDesign {
     hull: b,
     glows,
     lamps: [port, star, V(0, 1.42, 4.9)],
+    floods,
     throat: V(0, 0, 6.0),
     length: 17.4,
     span: 2 * (tipLamp.x + 0.15),

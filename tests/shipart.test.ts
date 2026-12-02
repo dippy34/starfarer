@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
-import { MeshBuilder, PATTERN, roundedPolygon, smoothPath } from '../src/game/shipGeometry';
+import { Vector3, Vector4 } from 'three';
+import { GROUP, MeshBuilder, PATTERN, roundedPolygon, smoothPath } from '../src/game/shipGeometry';
 import { canopyFrame } from '../src/game/cockpitDesign';
 import { buildShip } from '../src/game/shipDesign';
 import { ViewMask } from '../src/render/ViewMask';
-import { starStrength, worldShine } from '../src/game/ShipLight';
+import { floodsWanted, starStrength, worldShine } from '../src/game/ShipLight';
 import { ShipModel } from '../src/game/ShipModel';
+import { FLOODS, type Flood, setFloods, SHIP_LIGHT } from '../src/game/shipShader';
+import { buildStation, PORT, RING } from '../src/game/stationDesign';
+import { Station } from '../src/game/Station';
+import { UPos } from '../src/core/upos';
 import { layoutLabels, type LabelCandidate } from '../src/render/Labels';
 
 /** Share of triangles whose winding turns them the way their vertices' normals point (degenerate ones left out). */
@@ -23,6 +27,45 @@ function agreement(b: MeshBuilder): { agree: number; total: number; nan: number 
     if (face.dot(n(i).add(n(j)).add(n(k))) > 0) agree++;
   }
   return { agree, total, nan };
+}
+
+/**
+ * Where a beam first meets a mesh: the distance along the ray from `from` (direction `dir`, a unit
+ * vector) to the nearest triangle it crosses (Möller and Trumbore 1997), or Infinity.
+ */
+function firstHit(b: MeshBuilder, from: Vector3, dir: Vector3): number {
+  const p = (i: number) => new Vector3(b.pos[i * 3], b.pos[i * 3 + 1], b.pos[i * 3 + 2]);
+  let best = Infinity;
+  const e1 = new Vector3(), e2 = new Vector3(), h = new Vector3(), s = new Vector3(), q = new Vector3();
+  for (let t = 0; t < b.idx.length; t += 3) {
+    const a = p(b.idx[t]);
+    e1.subVectors(p(b.idx[t + 1]), a);
+    e2.subVectors(p(b.idx[t + 2]), a);
+    h.crossVectors(dir, e2);
+    const det = e1.dot(h);
+    if (Math.abs(det) < 1e-12) continue;
+    s.subVectors(from, a);
+    const u = s.dot(h) / det;
+    if (u < 0 || u > 1) continue;
+    q.crossVectors(s, e1);
+    const v = dir.dot(q) / det;
+    if (v < 0 || u + v > 1) continue;
+    const d = e2.dot(q) / det;
+    if (d > 1e-6 && d < best) best = d;
+  }
+  return best;
+}
+
+/** each flood's beam, from just past its own lamp, meets the mesh where it is aimed (within `tol` metres): the misses */
+function floodsOff(b: MeshBuilder, floods: Flood[], tol: number): { at: number; hit: number }[] {
+  const misses: { at: number; hit: number }[] = [];
+  for (const f of floods) {
+    const d = f.dir.clone().normalize(), aim = f.dir.length();
+    // (from a metre out, past its own housing and lens)
+    const hit = firstHit(b, f.pos.clone().addScaledVector(d, 1), d) + 1;
+    if (!(Math.abs(hit - aim) < tol)) misses.push({ at: +aim.toFixed(2), hit: +hit.toFixed(2) });
+  }
+  return misses;
 }
 
 describe('ship geometry', () => {
@@ -53,6 +96,21 @@ describe('ship geometry', () => {
       }
       if (name !== 'sweep') expect(out / b.vertexCount, name).toBeGreaterThan(0.9);
     }
+  });
+
+  it('a lathe closed on its axis turns its faces outwards there too (the point on the axis faces along it)', () => {
+    const f = { color: [1, 1, 1] as [number, number, number], rough: 0.5, metal: 0, pattern: PATTERN.paint };
+    const b = new MeshBuilder();
+    // (a closed can: its bottom on the axis at z = -1, its top at z = 1)
+    b.lathe([[0, -1], [1, -1], [1, 1], [0, 1]], 12, f);
+    let n = 0;
+    for (let v = 0; v < b.vertexCount; v++) {
+      if (Math.hypot(b.pos[v * 3], b.pos[v * 3 + 1]) > 1e-9) continue;
+      n++;
+      expect(b.nrm[v * 3 + 2]).toBeCloseTo(Math.sign(b.pos[v * 3 + 2]), 6);
+    }
+    expect(n).toBe(24);
+    expect(agreement(b).agree / agreement(b).total).toBeGreaterThan(0.99);
   });
 
   it('the ship is modest in triangles, sound, and turns its faces outwards', () => {
@@ -184,6 +242,99 @@ describe('the ship\'s light', () => {
     const night = worldShine(new Vector3(4 * R, 0, 0), R, toSun, 6.96e8, 0.367, [1, 1, 1], 1);
     expect(night.sunSeen).toBe(0);
     expect(lum(night.radiance)).toBeLessThan(1e-6);
+  });
+});
+
+describe("the ship's floodlights", () => {
+  it("are wanted where the star's light fails: off by the Earth and by Jupiter, coming on past Saturn, full by Neptune, between the stars and in a world's shadow", () => {
+    const at = (au: number) => floodsWanted(starStrength(Math.PI / au ** 2));
+    expect(at(1)).toBe(0);
+    expect(at(5.2)).toBe(0);
+    expect(at(9.5)).toBeLessThan(0.1);
+    expect(at(19.2)).toBeGreaterThan(0.4);
+    expect(at(30)).toBeGreaterThan(0.9);
+    expect(floodsWanted(0)).toBe(1);
+  });
+
+  it('are mounted on the hull, each beam meeting the hull where it is aimed; their lenses are part of it', () => {
+    const d = buildShip();
+    expect(d.floods.length).toBeGreaterThanOrEqual(4);
+    expect(d.floods.length).toBeLessThanOrEqual(FLOODS);
+    expect(floodsOff(d.hull, d.floods, 0.6)).toEqual([]);
+    let lens = 0;
+    for (let v = 0; v < d.hull.vertexCount; v++) if (d.hull.mat[v * 4 + 3] === GROUP.flood) lens++;
+    expect(lens).toBeGreaterThan(0);
+    // (left and right alike)
+    const xs = d.floods.map((f) => f.pos.x).sort((a, b) => a - b);
+    for (let i = 0; i < xs.length; i++) expect(xs[i]).toBeCloseTo(-xs[xs.length - 1 - i], 6);
+  });
+
+  it("go into a material's uniforms as their strength (the level times the distance squared) and their beam's edge (its cosine); the rest off", () => {
+    const pos = Array.from({ length: FLOODS }, () => new Vector4()), dir = Array.from({ length: FLOODS }, () => new Vector4());
+    setFloods(pos, dir, [{ pos: new Vector3(1, 2, 3), dir: new Vector3(0, 0, -2), cone: 60, level: 0.5, at: 4 }]);
+    expect(pos[0].toArray()).toEqual([1, 2, 3, 8]);
+    expect(dir[0].x).toBe(0);
+    expect(dir[0].z).toBe(-1);
+    expect(dir[0].w).toBeCloseTo(0.5, 9);
+    for (let i = 1; i < FLOODS; i++) expect(pos[i].w).toBe(0);
+    expect(() => setFloods(pos, dir, Array(FLOODS + 1).fill({ pos: new Vector3(), dir: new Vector3(0, 0, 1), cone: 10, level: 1, at: 1 }))).toThrow();
+  });
+});
+
+describe('the station', () => {
+  it('is sound, modest in triangles, and turns its faces outwards', () => {
+    const d = buildStation();
+    let tris = 0;
+    for (const [name, b] of [['hub', d.hub], ['ring', d.ring], ['arrays', d.arrays]] as [string, MeshBuilder][]) {
+      const a = agreement(b);
+      expect(a.nan, name).toBe(0);
+      expect(a.agree / a.total, name).toBeGreaterThan(0.99);
+      tris += b.triangleCount;
+    }
+    expect(tris).toBeGreaterThan(3000);
+    expect(tris).toBeLessThan(40000);
+  });
+
+  it("is the size the game has it: a ring 300 m across within its 160 m, the docking port's face 75 m out on its axis", () => {
+    const d = buildStation();
+    const ring = d.ring.bounds(), hub = d.hub.bounds();
+    expect(RING.r).toBe(150);
+    expect(Math.max(ring.max.x, -ring.min.x, ring.max.y, -ring.min.y)).toBeGreaterThan(155);
+    expect(Math.max(ring.max.x, -ring.min.x, ring.max.y, -ring.min.y)).toBeLessThanOrEqual(160);
+    expect(d.reach).toBeLessThanOrEqual(160);
+    expect(d.port).toBe(PORT);
+    expect(PORT).toBe(75);
+    // (the hatch's face and the lit cross on it, a few centimetres proud)
+    expect(hub.max.z).toBeGreaterThanOrEqual(PORT);
+    expect(hub.max.z).toBeLessThan(PORT + 0.5);
+    // (the wings reach out beyond the ring, behind it)
+    const arrays = d.arrays.bounds();
+    expect(arrays.max.x).toBeGreaterThan(100);
+    expect(d.arraysAt + arrays.max.z).toBeLessThan(-RING.hz);
+  });
+
+  it('its floodlights light its hub: each beam meets it where it is aimed', () => {
+    const d = buildStation();
+    expect(d.floods.length).toBeLessThanOrEqual(FLOODS);
+    expect(floodsOff(d.hub, d.floods, 1.5)).toEqual([]);
+  });
+
+  it('turns its ring for 1 g on its floor, and its wings to the star', () => {
+    const body = { id: 'earth', name: 'Earth', upos: new UPos() } as never;
+    const st = new Station(body, 7e6, new Vector3(1, 0, 0), new Vector3(0, 1, 0), 0, 5400, 3);
+    expect(st.portOffset).toBe(75);
+    const was = SHIP_LIGHT.uSunDir.value.clone();
+    SHIP_LIGHT.uSunDir.value.set(0.3, -0.5, 0.8).normalize();
+    st.update(2460000, 10);
+    const g = st.group.children.find((c) => c.children.some((m) => (m as { geometry?: { attributes: { position: { count: number } } } }).geometry?.attributes.position.count === buildStation().ring.vertexCount))!;
+    const w = g.rotation.z / 10;
+    expect((w * w * RING.r) / 9.81).toBeCloseTo(1, 1);
+    // (the wings' cells face +y in their own frame; the station's x is the orbit's a, here x)
+    const wings = st.group.children.find((c) => c.position.z === buildStation().arraysAt)!;
+    const n = new Vector3(0, 1, 0).applyEuler(wings.rotation);
+    const sun = SHIP_LIGHT.uSunDir.value.clone().setX(0).normalize();
+    expect(n.dot(sun)).toBeGreaterThan(0.9999);
+    SHIP_LIGHT.uSunDir.value.copy(was);
   });
 });
 

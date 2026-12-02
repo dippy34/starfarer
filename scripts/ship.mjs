@@ -11,7 +11,9 @@
 //     frame drawn with and without them is the same inside the frame and the ship, to the pixel,
 //     the bloom's glow aside)
 //   - in the chase view the ship is on the screen, not under the interface's cards, and lit (brighter
-//     than the sky round it)
+//     than the sky round it); its floodlights off in the Sun's light, and in deep space, where that
+//     light fails, on: its hull lit by them (brighter than the sky, and than with them off)
+//   - a station is drawn in the ship's own materials, cheaply
 //   - the drive shows: the torch's plume and hot radiators, the reactionless drive's band and no plume
 //   - what the ship and the cockpit cost: draw calls and triangles
 // Usage: node scripts/ship.mjs [baseUrl] [outDir]
@@ -314,6 +316,7 @@ for (const orient of ['up', 'side']) {
     return { ship: +(inS / Math.max(nIn, 1)).toFixed(1), around: +(out / Math.max(nOut, 1)).toFixed(1), n: nIn };
   });
   check(`${tag}: the ship is lit by the Sun (brighter than the sky round it)`, st.n > 100 && st.ship > 30 && st.ship > st.around * 2.5, JSON.stringify(st));
+
   await page.evaluate(() => { for (const c of document.querySelectorAll('.hud-slot > *')) c.style.display = ''; window.app.hud.covers(); });
 
   // (back in the cockpit, looking at Earth)
@@ -397,6 +400,9 @@ for (const orient of ['up', 'side']) {
       const a = window.app, g = a.game, r = a.renderer.gl;
       const count = () => { r.info.reset(); a.renderer.render(); return { calls: r.info.render.calls, tris: r.info.render.triangles }; };
       r.info.autoReset = false;
+      // (the ship is drawn in the chase view only)
+      g.setMode('chase');
+      a.frame();
       const chase = count();
       g.ship.group.visible = false;
       const none = count();
@@ -411,8 +417,98 @@ for (const orient of ['up', 'side']) {
       return { ship: { calls: chase.calls - none.calls, tris: chase.tris - none.tris }, cockpit: { calls: cockpit.calls - none2.calls, tris: cockpit.tris - none2.tris } };
     });
     check('the ship and the cockpit are cheap to draw (a few draw calls, under 20,000 triangles each)',
-      st.ship.calls <= 6 && st.ship.tris < 20000 && st.cockpit.calls <= 8 && st.cockpit.tris < 20000, JSON.stringify(st));
+      st.ship.calls >= 1 && st.ship.calls <= 6 && st.ship.tris > 5000 && st.ship.tris < 20000 && st.cockpit.calls <= 8 && st.cockpit.tris < 20000, JSON.stringify(st));
+    // the station of the world we orbit: in the ship's materials (its windows lit), cheap to draw
+    st = await page.evaluate(() => {
+      const a = window.app, g = a.game, r = a.renderer.gl;
+      const st = g.traffic.stations[0];
+      if (!st) return { station: null };
+      const mats = [];
+      st.group.traverse((o) => { if (o.isMesh) mats.push(o.material.name); });
+      const hull = [];
+      st.group.traverse((o) => { if (o.isMesh && o.material.name === 'ship-hull') hull.push(o.material.uniforms.uCh.value[0]); });
+      // (seen from 600 m in front of its docking port)
+      const was = { upos: a.rig.upos.clone(), quat: a.rig.quat.clone(), fq: g.flight.ship.quat.clone(), fu: g.flight.ship.upos.clone() };
+      g.flight.ship.upos.copy(st.upos).addVec(st.axis, 600);
+      a.rig.upos.copy(g.flight.ship.upos);
+      a.rig.lookAt(st.axis.clone().negate());
+      g.flight.ship.quat.copy(a.rig.quat);
+      g.traffic.place(a.rig.upos);
+      const count = () => { r.info.reset(); a.renderer.render(); return { calls: r.info.render.calls, tris: r.info.render.triangles }; };
+      r.info.autoReset = false;
+      const shown = count();
+      st.group.visible = false;
+      const none = count();
+      st.group.visible = true;
+      r.info.autoReset = true;
+      g.flight.ship.upos.copy(was.fu);
+      g.flight.ship.quat.copy(was.fq);
+      a.rig.upos.copy(was.upos);
+      a.rig.quat.copy(was.quat);
+      return { station: st.name, mats, windows: Math.min(...hull), calls: shown.calls - none.calls, tris: shown.tris - none.tris };
+    });
+    check('the station is drawn in the ship\'s own materials, its windows lit, cheaply (a few draw calls, under 40,000 triangles)',
+      !!st.station && st.mats.filter((m) => m === 'ship-hull').length === 3 && st.windows > 1 && st.calls <= 8 && st.tris > 3000 && st.tris < 40000, JSON.stringify(st));
   }
+  // ---- deep space, half a light year out: the Sun's light fails and the floodlights come on (last: the trip
+  // out and back would leave the predicted orbit and its tags to be worked out again for the checks above)
+  await page.evaluate(() => window.app.game.setMode('chase'));
+  await page.evaluate(() => { const c = document.querySelector('.hud-slot > .on'); if (c) c.style.display = 'none'; window.app.hud.covers(); });
+  // (turned as for "lit by the Sun" above: the same dark sky behind the ship, here and out there)
+  await page.evaluate(() => {
+    const a = window.app;
+    const s = a.findByName('Sun').upos.sub(a.rig.upos).normalize();
+    const d = a.findByName('Earth').upos.sub(a.rig.upos).normalize();
+    const away = d.clone().addScaledVector(s, -d.dot(s)).negate().normalize();
+    const f = s.clone().negate().multiplyScalar(Math.cos(Math.PI / 3)).addScaledVector(away, Math.sin(Math.PI / 3)).normalize();
+    const fwd = new d.constructor(0, 0, -1).applyQuaternion(a.rig.quat);
+    const R = new a.rig.quat.constructor().setFromUnitVectors(fwd, f);
+    a.game.flight.ship.quat.premultiply(R);
+    a.rig.quat.premultiply(R);
+  });
+  await step(page, 14);
+  const shipLight = () => page.evaluate(() => {
+    const a = window.app, t = window.shipTest, m = a.game.art.mask;
+    const f = t.pixels(), ratio = f.w / a.view.width;
+    let inS = 0, nIn = 0, out = 0, nOut = 0;
+    for (let y = 0; y < f.h; y += 3) {
+      for (let x = 0; x < f.w; x += 3) {
+        const i = (y * f.w + x) * 4;
+        const l = 0.2126 * f.px[i] + 0.7152 * f.px[i + 1] + 0.0722 * f.px[i + 2];
+        const cx = x / ratio, cy = (f.h - 1 - y) / ratio;
+        if (m.covers(cx, cy, -2)) { inS += l; nIn++; } else if (m.covers(cx, cy, 30)) { out += l; nOut++; }
+      }
+    }
+    return { ship: +(inS / Math.max(nIn, 1)).toFixed(1), around: +(out / Math.max(nOut, 1)).toFixed(1), n: nIn };
+  });
+  const floodsInSun = await page.evaluate(() => window.app.game.ship.hull.material.uniforms.uFlood.value);
+  await page.evaluate(() => {
+    const a = window.app, f = a.game.flight;
+    window.shipWas = { upos: f.ship.upos.clone(), vel: f.ship.vel.clone() };
+    const d = f.ship.upos.clone().sub(a.findByName('Sun').upos).normalize().multiplyScalar(0.5 * 9.4607e15);
+    f.ship.upos.copy(a.findByName('Sun').upos).addVec(d);
+    a.rig.upos.copy(f.ship.upos);
+  });
+  // (the lamps come up over a second)
+  await step(page, 20);
+  const on = await shipLight();
+  const floods = await page.evaluate(() => window.app.game.ship.hull.material.uniforms.uFlood.value);
+  // (the same frame with them off: the ship as it was in the dark before it had them)
+  await page.evaluate(() => { window.app.game.ship.hull.material.uniforms.uFlood.value = 0; });
+  const off = await shipLight();
+  await page.screenshot({ path: path.join(outDir, `ship-${orient}-chase-deep.png`), timeout: 300000 });
+  await page.evaluate(() => {
+    const a = window.app, f = a.game.flight, w = window.shipWas;
+    f.ship.upos.copy(w.upos);
+    f.ship.vel.copy(w.vel);
+    a.rig.upos.copy(f.ship.upos);
+  });
+  await step(page, 20);
+  const floodsBack = await page.evaluate(() => window.app.game.ship.hull.material.uniforms.uFlood.value);
+  check(`${tag}: its floodlights are off in the Sun's light, on in deep space, and light its hull there (brighter than the sky round it, and than with them off); back by Earth, off again`,
+    floodsInSun < 0.02 && floods > 0.98 && on.n > 100 && on.ship > on.around * 2.5 && on.ship > off.ship * 2 && on.ship > 12 && floodsBack < 0.02,
+    JSON.stringify({ floodsInSun, floods, on, off, floodsBack }));
+  await page.evaluate(() => { for (const c of document.querySelectorAll('.hud-slot > *')) c.style.display = ''; window.app.hud.covers(); });
   await ctx.close();
 }
 

@@ -65,6 +65,20 @@ export function starStrength(E: number): number {
   return Math.max(0, Math.min(1.3, 1 + 0.25 * Math.log10(E / Math.PI)));
 }
 
+/**
+ * The floodlights' light sensor: off where the star lights the ship well (at 1 AU, by Jupiter), coming
+ * on beyond Saturn, full by Neptune, between the stars and in a world's shadow. `sun`: the star's
+ * strength on the ship (`starStrength`, times the share of its disc not eclipsed).
+ */
+export function floodsWanted(sun: number): number {
+  const t = Math.min(1, Math.max(0, (sun - 0.2) / 0.35));
+  return 1 - t * t * (3 - 2 * t);
+}
+
+/** the floods' level follows the sensor over this long (s): lamps coming up, not a switch's flicker */
+const FLOOD_TAU = 0.6;
+let floodTime = -1;
+
 const _rel = new Vector3();
 
 /** Set SHIP_LIGHT from where the ship is (the camera's place): call once a frame while in the ship. */
@@ -109,4 +123,9 @@ export function updateShipLight(app: App, time: number): void {
     L.uPlanetSin.value = 0;
     L.uPlanetLight.value.set(0, 0, 0);
   }
+  // the floodlights: on where the star's light fails, coming up over a fraction of a second
+  const dt = floodTime < 0 ? Infinity : Math.max(0, Math.min(0.5, time - floodTime));
+  floodTime = time;
+  const want = floodsWanted(L.uSun.value);
+  L.uFlood.value = dt === Infinity ? want : L.uFlood.value + (want - L.uFlood.value) * (1 - Math.exp(-dt / FLOOD_TAU));
 }

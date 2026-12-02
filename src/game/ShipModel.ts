@@ -1,75 +1,6 @@
-import { BufferAttribute, BufferGeometry, DoubleSide, Group, Mesh, ShaderMaterial, Vector3 } from 'three';
-import { FIX_LOGDEPTH, GLOBALS, OUTPUT_FRAGMENT, PROJECT_PARS } from '../render/shaders/xr';
+import { BufferAttribute, BufferGeometry, Group, Mesh, type ShaderMaterial, Vector3 } from 'three';
 import { buildShip, type GlowSpec, type ShipDesign } from './shipDesign';
 import { glowMaterial, shipMaterial } from './shipShader';
-
-/**
- * Display-referred lighting for things right next to the viewer (stations; once the cockpit and the
- * ship too, which now have their own physically based shader, `shipShader.ts`): lit by the local
- * star, but shown at a pleasant brightness whatever the eye's adaptation to the sky, as a camera
- * would expose a close-up.
- */
-export const LIT_VERT = /* glsl */ `
-#include <common>
-#include <logdepthbuf_pars_vertex>
-${PROJECT_PARS}
-varying vec3 vN;
-varying vec3 vPos;
-void main() {
-  vN = normalize(mat3(modelMatrix) * normal);
-  vec4 wp = modelMatrix * vec4(position, 1.0);
-  vPos = wp.xyz;
-  gl_Position = projectView(viewMatrix * wp);
-  #include <logdepthbuf_vertex>
-${FIX_LOGDEPTH}
-}`;
-export const LIT_FRAG = /* glsl */ `
-#include <common>
-#include <logdepthbuf_pars_fragment>
-uniform vec3 uColor;
-uniform float uSpec;
-uniform float uEmit;        // self-lit fraction (screens, lamps)
-uniform vec3 uSunDir;       // world direction to the local star
-uniform float uSun;         // 0..1 strength of direct starlight (0 in deep space)
-uniform vec3 uSunColor;
-uniform float uFill;        // interior fill light
-varying vec3 vN;
-varying vec3 vPos;
-void main() {
-  vec3 n = normalize(vN);
-  vec3 V = normalize(-vPos);
-  if (dot(n, V) < 0.0) n = -n;
-  float mu0 = max(dot(n, uSunDir), 0.0);
-  vec3 H = normalize(uSunDir + V);
-  float spec = uSpec * pow(max(dot(n, H), 0.0), mix(10.0, 80.0, uSpec)) * 1.6;
-  vec3 c = uColor * (uFill * (0.6 + 0.4 * max(dot(n, V), 0.0)) + uSun * mu0 * uSunColor * 1.4) + spec * uSun * uSunColor;
-  c = mix(c, uColor * 1.6, uEmit);
-  gl_FragColor = vec4(c, 1.0);
-${OUTPUT_FRAGMENT}
-  #include <logdepthbuf_fragment>
-}`;
-
-export const LIGHT = {
-  uSunDir: { value: new Vector3(1, 0.4, 0.2).normalize() },
-  uSun: { value: 1 },
-  uSunColor: { value: new Vector3(1, 0.97, 0.92) },
-};
-
-const mats = new Map<string, ShaderMaterial>();
-/** Shared lit material (one per colour/finish). */
-export function litMaterial(color: [number, number, number], spec = 0.3, emit = 0, fill = 0.08): ShaderMaterial {
-  const key = `${color.join(',')}|${spec}|${emit}|${fill}`;
-  let m = mats.get(key);
-  if (!m) {
-    m = new ShaderMaterial({
-      name: 'lit', vertexShader: LIT_VERT, fragmentShader: LIT_FRAG, side: DoubleSide,
-      uniforms: { uColor: { value: new Vector3(...color) }, uSpec: { value: spec }, uEmit: { value: emit }, uFill: { value: fill },
-        ...LIGHT, uPullIn: GLOBALS.uPullIn, uDepthK: GLOBALS.uDepthK },
-    });
-    mats.set(key, m);
-  }
-  return m;
-}
 
 export interface ShipLook {
   hull: [number, number, number];
@@ -91,7 +22,7 @@ let lampGeo: BufferGeometry | null = null;
 let plumeGeo: BufferGeometry | null = null;
 
 /** Quads for glows: four corners each, every vertex carrying its quad's centre, size, colour and channel. */
-function glowGeometry(glows: GlowSpec[], origin = new Vector3()): BufferGeometry {
+export function glowGeometry(glows: GlowSpec[], origin = new Vector3()): BufferGeometry {
   const n = glows.length;
   const centre = new Float32Array(n * 12), corner = new Float32Array(n * 8), glow = new Float32Array(n * 16), chan = new Float32Array(n * 8);
   const idx = new Uint16Array(n * 6);
@@ -159,7 +90,7 @@ export class ShipModel {
     const { d, hull, lamps, plume } = shared();
     // (the player's ship casts shadows on itself: `ShipArt` draws its map; traffic far off does not)
     const own = look === PLAYER_LOOK;
-    this.hullMat = shipMaterial({ hull: look.hull, trim: look.trim, radiator: look.radiator, shadows: own, marks: own });
+    this.hullMat = shipMaterial({ hull: look.hull, trim: look.trim, radiator: look.radiator, shadows: own, marks: own, floods: d.floods });
     this.hull = new Mesh(hull, this.hullMat);
     // (another ship is culled when out of view; the player's is in view whenever it is shown)
     this.hull.frustumCulled = !own;
@@ -257,9 +188,10 @@ export class ShipModel {
   private setLevels(): void {
     const ch = this.hullMat.uniforms.uCh.value as number[];
     const lamps = this.lampMat.uniforms.uCh.value as number[];
-    // 0 cabin, 1 port, 2 starboard, 3 strobe, 4 field, 5 throat, 6 beacon, 7 plume
+    // 0 cabin, 1 port, 2 starboard, 3 strobe, 4 field, 5 throat, 6 beacon, 7 the floods' lenses (the
+    // glows' 7: the plume)
     const throat = Math.max(this.idle * 0.6, this.torch);
-    const hull = [1, 6, 6, 9, this.field, 2.5 * throat, 5, 0];
+    const hull = [1, 6, 6, 9, this.field, 2.5 * throat, 5, 4];
     for (let i = 0; i < 8; i++) ch[i] = hull[i];
     const glow = [0, 1.6, 1.6, 2.6, this.field * 0.8, 1.4 * throat, 1.2, 0];
     for (let i = 0; i < 8; i++) lamps[i] = glow[i];

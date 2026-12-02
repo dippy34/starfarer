@@ -1,13 +1,12 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
-import { blackbodyRGB, luminance, magToIrradiance } from '../astro/photometry';
 import { formatUtc } from '../core/time';
-import { AU, formatDistance, formatSpeed, PC } from '../core/units';
+import { formatDistance, formatSpeed } from '../core/units';
 import type { App } from '../app/App';
 import { Body } from '../universe/Body';
 import { ShipAudio } from './Audio';
 import { Cockpit } from './Cockpit';
 import { Missions } from './Missions';
-import { LIGHT, ShipModel } from './ShipModel';
+import { ShipModel } from './ShipModel';
 import { ShipArt } from './ShipArt';
 import { Traffic, TrafficShip } from './Traffic';
 import { HudMarkers } from './HudMarkers';
@@ -190,7 +189,6 @@ export class Game {
     this.art.update(dt);
     if (!this.active) return;
     const app = this.app, rig = app.rig;
-    this.updateLight();
     // traffic around the world we ride along with
     // (riding along with a station or ship keeps the traffic of the world it orbits)
     const a = rig.anchor;
@@ -487,23 +485,6 @@ export class Game {
         lock: fr.refusal ? 'DRIVE TOO WEAK' : '',
       };
     } else r.flight = null;
-  }
-
-  /** Light the cockpit and ship by the nearest star (or faintly, in deep space). */
-  private updateLight(): void {
-    const app = this.app, rig = app.rig;
-    const sun = app.system.sun;
-    const toSun = sun.upos.sub(rig.upos, new Vector3());
-    let dir = toSun.clone().normalize(), E = Math.PI * (AU / Math.max(toSun.length(), 1)) ** 2, teff = sun.teff;
-    for (const s of app.near.stars) {
-      const rel = s.upos.sub(rig.upos, new Vector3());
-      const Es = magToIrradiance(s.absMag + 5 * Math.log10(Math.max(rel.length(), 1) / PC) - 5);
-      if (Es > E) { E = Es; dir = rel.normalize(); teff = s.teff; }
-    }
-    LIGHT.uSunDir.value.copy(dir);
-    LIGHT.uSun.value = Math.max(0, Math.min(1.3, 1 + 0.25 * Math.log10(E / Math.PI)));
-    const c = blackbodyRGB(teff), l = luminance(c);
-    LIGHT.uSunColor.value.set(c[0] / l, c[1] / l, c[2] / l);
   }
 
   /** Objects whose shaders the app compiles up front. */

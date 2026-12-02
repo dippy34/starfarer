@@ -224,7 +224,7 @@ updates are kept, as JPEGs at most 960 px wide, to keep the site under GitHub Pa
     galaxies (`build_galaxies.py`, `src/universe/Galaxies.ts`, `src/render/GalaxiesLayer.ts`), nebulae and
     clusters (`build_deepsky.py`, `src/universe/DeepSky.ts`, `src/render/DeepSkyLayer.ts`).
   - Game mode (`src/game/`): `Game.ts` (modes, warp, docking, landing, light), `Cockpit.ts`, `ShipModel.ts`
-    (display-referred `litMaterial`), `WarpFx.ts`, `Traffic.ts` + `Station.ts`, `Missions.ts`, `Audio.ts`
+    (the ship's own shader: `shipShader.ts`), `WarpFx.ts`, `Traffic.ts` + `Station.ts` (`stationDesign.ts`), `Missions.ts`, `Audio.ts`
     (Web Audio synthesis). CameraRig got `inertia`, `braking`, `thrust`, `stop()`, `gotoRemaining`.
   - VR quality tier: `LITE.uLite` (1 while presenting) trims the heavy procedural shaders.
   - Planet terrain (replaces the old single landing patch): `src/render/PlanetTerrain.ts` — a
@@ -3003,3 +3003,35 @@ the new powers, Mass and Move undone to the last bit, their Mass's words, Androm
 (docs/notes/testing.md, 2 Dec). *Next here:* making a galaxy (Create); saves and links that keep a collision; galaxies'
 own measured motions beyond the big three (Gaia's for the Magellanic Clouds and the dwarfs); the newer M31 motion
 (Sawala et al. 2025) as a choice.
+
+## Floodlights on the ship, and a new station (2 Dec 2026)
+
+The owner's fix list, #12: "The hull's floodlights are missing in deep space, and the stations' material looks plain."
+*Floodlights* (`shipShader.ts`: `Flood`, `FLOODS` = 6 a material, `setFloods`; `ShipLight.floodsWanted`): lamps mounted on
+a hull that light the hull itself (diffuse and specular, the inverse square of the distance, a soft-edged beam). A light
+sensor turns them on where the star's light fails: off by the Earth and by Jupiter, coming on past Saturn, full by Neptune,
+between the stars and in a world's shadow (`SHIP_LIGHT.uFlood`, following the sensor over 0.6 s); their lenses (light channel
+7, `GROUP.flood`) light with them. The ship carries five (`shipDesign.ts`): one on a stalk on each radiator's tip pod on the
+name on the cabin's flank, a pair on a crossbar on the strobe's mast over the radiators' roots and their registration, one on
+the mast's front along the spine to the canopy (over the docking collar). Each beam is checked to meet the hull where it is
+aimed (the first ones grazed the radiator and were blocked by the collar). A ship drawn larger is lit the same (the strength
+grows with the model's scale squared): the traffic's ships have them too.
+*The station* (`stationDesign.ts`, `Station.ts`; the old flat `litMaterial` is gone): in the ship's own materials, its plates
+four times the ship's (`MeshBuilder.uvScale`). A ring 300 m across of sixteen modules joined by collars, decks of windows
+along both sides (a new pattern, `windows`: rooms of eight windows lit or dark as a whole, warm or cool, blended to their
+average where finer than a pixel or two), a blue band on each, red beacons on the rim, four spokes from a drum that turns
+with it; the hub fixed: the forward module with a band of windows, a cone to the docking tunnel and collar (green to
+starboard, red to port, white above, a ring of white lights round the hatch, a lit cross on it), four floodlights on the
+module's shoulder on the cone, the tunnel and the collar; behind the drum a service module in gold foil, a truss with two
+white radiators floodlit from arms off it, solar wings (a new pattern, `solar`: cells under glass, glinting) that turn to the
+star, strobes on their tips, the power module in silver foil and a dish. Five draw calls, about 18,000 triangles, built once
+and shared. The docking port's face is 75 m out on the axis, as before (the docking computer is unchanged).
+*Fixed on the way:* a lathe's point on its axis (a dish's middle, a hatch's, the throat's) had its normal the wrong way
+(`MeshBuilder.grid`: the fallback set before the flip): the station's hatch was lit from behind in the middle.
+*Checks:* unit shipart (the axis normals; the sensor's thresholds; the floods aimed at the hull, each beam traced to where
+it meets it, left and right alike; `setFloods`; the station sound, its size and port, its floods on its hub, its ring at 1 g
+and its wings to the star); ship.mjs, upright and sideways: the floods off by the Earth, on half a light year out and
+lighting the hull (brighter than the sky round it and than the same frame with them off), off again back by the Earth; the
+station in the ship's materials, its windows lit, five draw calls. *Next here:* names or numbers painted on the station; the
+spokes and the drum floodlit from the hub as the ring turns under them (the ring's material would take the hub's floods
+turned back by the ring's angle each frame); shadows from the floods.

@@ -12,15 +12,15 @@ import { BufferAttribute, BufferGeometry, Matrix3, Matrix4, Vector2, Vector3 } f
  */
 
 /** Surface patterns, drawn by the ship shader (shipShader.ts). */
-export const PATTERN = { paint: 0, brushed: 1, tiles: 2, radiator: 3, foil: 4, dark: 5, emit: 6, glass: 7, plain: 8, bell: 9 } as const;
+export const PATTERN = { paint: 0, brushed: 1, tiles: 2, radiator: 3, foil: 4, dark: 5, emit: 6, glass: 7, plain: 8, bell: 9, windows: 10, solar: 11 } as const;
 /**
  * Groups: 0 = as built; 1 = the hull's paint (a look's `hull` colour); 2 = trim paint (`trim`);
  * 3 = the radiators' coating (`radiator`); 4 and 5 = markings painted on the radiators and on the
  * hull (light on a dark coat, dark on a light one);
  * light channels 10 + n (n: 0 cabin, 1 port lamp, 2 starboard lamp, 3 strobe, 4 field emitters,
- * 5 engine throat and hot nozzle, 6 beacon).
+ * 5 engine throat and hot nozzle, 6 beacon, 7 the floodlights' lenses: lit when they are on).
  */
-export const GROUP = { none: 0, hull: 1, trim: 2, radiator: 3, radiatorMark: 4, hullMark: 5, cabin: 10, port: 11, starboard: 12, strobe: 13, field: 14, throat: 15, beacon: 16 } as const;
+export const GROUP = { none: 0, hull: 1, trim: 2, radiator: 3, radiatorMark: 4, hullMark: 5, cabin: 10, port: 11, starboard: 12, strobe: 13, field: 14, throat: 15, beacon: 16, flood: 17 } as const;
 
 export interface Finish {
   color: [number, number, number];
@@ -104,6 +104,11 @@ export class MeshBuilder {
   readonly idx: number[] = [];
   /** transform applied to everything added (set with `at`) */
   private m = new Matrix4();
+  /**
+   * Texture coordinates per metre (1: the patterns' sizes in metres, as on the ship). A station,
+   * twenty times the ship's size, takes larger plates: fewer to the metre.
+   */
+  uvScale = 1;
 
   get vertexCount(): number {
     return this.pos.length / 3;
@@ -124,7 +129,7 @@ export class MeshBuilder {
     _n.copy(n).applyMatrix3(_nm).normalize();
     this.pos.push(_p.x, _p.y, _p.z);
     this.nrm.push(_n.x, _n.y, _n.z);
-    this.uv.push(u, v);
+    this.uv.push(u * this.uvScale, v * this.uvScale);
     this.col.push(f.color[0], f.color[1], f.color[2]);
     this.mat.push(f.rough, f.metal, f.pattern, f.group ?? 0);
     return this.vertexCount - 1;
@@ -173,11 +178,18 @@ export class MeshBuilder {
         else if (dupBefore && !dupAfter) tA.subVectors(next, p);
         else tA.subVectors(next, prev);
         if (tA.lengthSq() < 1e-20) tA.subVectors(next, prev);
+        // (a ring shrunk to a point, as a lathe's on its axis: the way round taken from the ring
+        // beside it, so the point's normal is its neighbours', the side the surface faces)
+        if (tA.lengthSq() < 1e-20 && R > 1) {
+          const nb = rings[i === 0 ? 1 : i - 1];
+          const at2 = (k: number) => (closed ? nb[((k % N) + N) % N] : nb[Math.max(0, Math.min(N - 1, k))]);
+          tA.subVectors(at2(j + 1), at2(j - 1));
+        }
         // along the rings
         const a = rings[Math.max(0, i - 1)][j], b = rings[Math.min(R - 1, i + 1)][j];
         tB.subVectors(b, a);
         nn.crossVectors(tB, tA);
-        if (nn.lengthSq() < 1e-20) nn.set(0, 0, i === 0 ? -1 : 1);
+        if (nn.lengthSq() < 1e-20) nn.set(0, 0, (i === 0) !== flip ? -1 : 1);
         nn.normalize();
         if (flip) nn.negate();
         this.vertex(p, nn, u, vAt[i][j], f);

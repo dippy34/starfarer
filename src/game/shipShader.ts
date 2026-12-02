@@ -1,6 +1,6 @@
 import {
   AdditiveBlending, DataTexture, FrontSide, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, RGBAFormat, ShaderMaterial,
-  type Side, UnsignedByteType, Vector3,
+  type Side, UnsignedByteType, Vector3, Vector4,
 } from 'three';
 import { FIX_LOGDEPTH, GLOBALS, OUTPUT_FRAGMENT, PROJECT_PARS } from '../render/shaders/xr';
 import { SHADOW, SHADOW_GLSL } from './shipShadow';
@@ -27,9 +27,31 @@ export const SHIP_LIGHT = {
   uPlanetLight: { value: new Vector3() },
   /** seconds, for the lights' patterns */
   uTime: { value: 0 },
+  /**
+   * The floodlights' level, 0 (off) .. 1: a light sensor on every ship and station turns them on
+   * where the star's light fails, in deep space and in a world's shadow (`ShipLight.ts`).
+   */
+  uFlood: { value: 0 },
 };
 
-/** A white surface square to the star at 1 AU is shown at this level (display-referred, as `litMaterial`). */
+/** How many floodlights a material can carry. */
+export const FLOODS = 6;
+
+/**
+ * A floodlight mounted on a hull, lighting the hull itself (model space): where it is, the way it
+ * points, the half-angle of its beam (degrees; soft-edged), and its strength: a white plate square
+ * to the beam at `at` metres from the lamp shows `level` (display units, as `KEY`), falling off as
+ * the inverse square of the distance.
+ */
+export interface Flood {
+  pos: Vector3;
+  dir: Vector3;
+  cone: number;
+  level: number;
+  at: number;
+}
+
+/** A white surface square to the star at 1 AU is shown at this level (display-referred: a camera exposing for the close-up). */
 export const KEY = 1.4;
 
 /**
@@ -104,6 +126,7 @@ uniform vec3 uPlanetDir;
 uniform float uPlanetSin;
 uniform vec3 uPlanetLight;
 uniform float uTime;
+uniform float uFlood;
 const float KEY = ${KEY.toFixed(3)};
 float D_GGX(float NoH, float a) {
   float a2 = a * a;
@@ -133,6 +156,16 @@ vec3 starLight(vec3 N, vec3 V, vec3 dif, vec3 F0, float a, float shadow) {
   vec3 F = F_Schlick(F0, VoH);
   vec3 E = uSunColor * (uSun * KEY * PI) * NoL * shadow;
   return (dif * (1.0 / PI) * (1.0 - F) + D * V_Smith(NoV, NoL, a) * F) * E;
+}
+/** a lamp's light (direction L to it, irradiance E on a plate square to it: a white plate shows E): diffuse and specular */
+vec3 lampLight(vec3 N, vec3 V, vec3 L, vec3 dif, vec3 F0, float a, vec3 E) {
+  float NoL = dot(N, L);
+  if (NoL <= 0.0) return vec3(0.0);
+  float NoV = clamp(dot(N, V), 1e-3, 1.0);
+  vec3 H = normalize(L + V);
+  float D = D_GGX(clamp(dot(N, H), 0.0, 1.0), a);
+  vec3 F = F_Schlick(F0, clamp(dot(V, H), 0.0, 1.0));
+  return (dif * (1.0 - F) + PI * D * V_Smith(NoV, NoL, a) * F) * E * NoL;
 }
 /** a world's sunlit disc: its light on the side turned to it, and its picture in what shines */
 vec3 planetLight(vec3 N, vec3 V, vec3 dif, vec3 F0, float a) {
@@ -235,6 +268,10 @@ uniform float uHeat;
 /** local lamps (model space) and their light: port, starboard, strobe */
 uniform vec3 uLampPos[3];
 uniform vec3 uLampCol[3];
+/** floodlights (model space): xyz where, w strength (0: none); xyz the way it points, w the cosine of its beam's edge */
+uniform vec4 uFloodPos[${FLOODS}];
+uniform vec4 uFloodDir[${FLOODS}];
+uniform vec3 uFloodCol;
 /** the canopy glass seen from outside: a faint light from the cabin */
 uniform vec3 uCabin;
 /** the drive emitters' colour */
@@ -353,6 +390,8 @@ void main() {
     float lvl = 0.0;
     for (int i = 0; i < 8; i++) if (ch == i) lvl = uCh[i];
     lvl *= lampPattern(ch, uTime + uPhase);
+    // (the floodlights' lenses: lit when the floods are)
+    if (ch == 7) lvl *= uFlood;
     if (grp == 14) {
       // the drive's emitters: a slow travelling shimmer along them (time taken modulo 20 pi, where
       // both waves come round whole: small arguments, as a coarse GPU sine wants)
@@ -377,6 +416,49 @@ void main() {
     float hot = uHeat * (0.35 + 0.65 * deep);
     emit += mix(vec3(0.8, 0.07, 0.01), vec3(1.0, 0.38, 0.08), smoothstep(0.5, 1.0, hot)) * hot * hot * 1.2;
   }
+  else if (pat == 10) {
+    // a habitat's side: painted plates and decks of windows (cells of 0.55 by 1 across u and v), lit
+    // from inside (the cabin channel), warm or cool, some dark: rooms of eight windows, each room lit
+    // or not as a whole (so that from afar the deck is a string of lit and dark stretches); finer than
+    // a pixel or two the windows blend to their room's average instead of shimmering
+    vec2 size = vec2(0.55, 1.0);
+    vec2 cell = floor(vUv / size);
+    vec2 f = (fract(vUv / size) - 0.5) * size;
+    vec2 hw = vec2(0.13, 0.2);
+    float px = foot * 0.7;
+    float win = smoothstep(hw.x + px, hw.x - px, abs(f.x)) * smoothstep(hw.y + px, hw.y - px, abs(f.y));
+    vec2 room = floor(cell / vec2(8.0, 1.0));
+    float roomLit = step(0.3, hash12(room + 23.0)) * (0.6 + 0.4 * hash12(room + 29.0));
+    float lit = roomLit * step(0.12, hash12(cell + 41.0));
+    float warm = hash12(room + 7.0);
+    vec3 glow = warm < 0.18 ? vec3(0.62, 0.78, 1.0) : mix(vec3(1.0, 0.7, 0.4), vec3(1.0, 0.86, 0.62), warm);
+    glow *= 0.75 + 0.25 * hash12(cell + 3.0);
+    float vis = clamp(min(size.x, size.y) / (foot * 3.0) - 0.5, 0.0, 1.0);
+    // (the average of a room: its windows' share of it, times its light; finer still than a room, the
+    // deck's average: the rooms seven in ten lit, at 0.8 on average)
+    float share = (4.0 * hw.x * hw.y) / (size.x * size.y);
+    vec3 avg = glow * roomLit * 0.88 * 0.875 * share;
+    float roomVis = clamp(8.0 * size.x / (foot * 3.0) - 0.5, 0.0, 1.0);
+    avg = mix(vec3(1.0, 0.8, 0.55) * 0.7 * 0.8 * 0.88 * 0.875 * share, avg, roomVis);
+    emit += uCh[0] * mix(avg, glow * lit * win, vis);
+    float glass = mix(share, win, vis);
+    base = mix(base * (0.95 + 0.06 * texture2D(uNoise, vUv * 0.35).r), vec3(0.01, 0.011, 0.013), glass);
+    rough = mix(rough, 0.08, glass);
+  } else if (pat == 11) {
+    // solar cells under glass: dark blue squares with a hair of silver between, wider gaps every
+    // eight; glossy, so the star glints in them
+    vec2 g = vUv / 0.12;
+    vec2 f = abs(fract(g) - 0.5);
+    float px = foot / 0.12;
+    float line = 1.0 - smoothstep(0.47 - px, 0.47, max(f.x, f.y));
+    vec2 gs = abs(fract(vUv / 0.96) - 0.5);
+    float gap = 1.0 - smoothstep(0.485 - foot / 0.96, 0.485, max(gs.x, gs.y));
+    float vis = clamp(0.12 / (foot * 3.0) - 0.3, 0.0, 1.0);
+    float metalLine = (1.0 - (1.0 - line) * (1.0 - gap)) * vis + 0.12 * (1.0 - vis);
+    base = mix(base * (0.9 + 0.2 * hash12(floor(g) + 5.0) * vis), vec3(0.55, 0.56, 0.58), metalLine);
+    metal = mix(metal, 1.0, metalLine);
+    rough = mix(0.12, 0.35, metalLine);
+  }
   if (bump != vec2(0.0)) N = normalize(N - (bump.x * T + bump.y * B));
   float a = max(rough * rough, 0.0025);
   vec3 F0 = mix(vec3(0.04), base, metal);
@@ -395,6 +477,26 @@ void main() {
     float NoL = max(dot(N, L), 0.0);
     c += dif * lc * NoL / (1.0 + r2);
   }
+  // the floodlights: lamps on the hull that light it where the star's light fails (uFlood); their
+  // strength grows with the square of the model's scale, so a ship drawn larger is lit the same
+  if (uFlood > 0.0) {
+    float s2 = dot(modelMatrix[0].xyz, modelMatrix[0].xyz);
+    for (int i = 0; i < ${FLOODS}; i++) {
+      vec4 fp = uFloodPos[i];
+      if (fp.w <= 0.0) continue;
+      vec3 d = (modelMatrix * vec4(fp.xyz, 1.0)).xyz - vPos;
+      float r2 = dot(d, d);
+      vec3 L = d * inversesqrt(r2);
+      if (dot(N, L) <= 0.0) continue;
+      vec4 fd = uFloodDir[i];
+      float cd = dot(-L, normalize(mat3(modelMatrix) * fd.xyz));
+      // (a soft-edged beam: full within 60 % of its half-angle, nothing beyond its edge)
+      float spot = smoothstep(fd.w, mix(fd.w, 1.0, 0.64), cd);
+      if (spot <= 0.0) continue;
+      float E = uFlood * fp.w * s2 * spot / (r2 + 0.02 * s2);
+      c += lampLight(N, V, L, dif, F0, a, uFloodCol * E);
+    }
+  }
   c += emit;
   gl_FragColor = vec4(c, 1.0);
 ${OUTPUT_FRAGMENT}
@@ -402,7 +504,10 @@ ${OUTPUT_FRAGMENT}
 }`;
 
 /** One look of the hull material: paint colours, light channels, lamps. */
-export function shipMaterial(opts: { hull?: [number, number, number]; trim?: [number, number, number]; radiator?: [number, number, number]; side?: Side; shadows?: boolean; marks?: boolean } = {}): ShaderMaterial {
+export function shipMaterial(opts: { hull?: [number, number, number]; trim?: [number, number, number]; radiator?: [number, number, number]; side?: Side; shadows?: boolean; marks?: boolean; floods?: Flood[]; floodColor?: [number, number, number] } = {}): ShaderMaterial {
+  const floodPos = Array.from({ length: FLOODS }, () => new Vector4());
+  const floodDir = Array.from({ length: FLOODS }, () => new Vector4(0, 0, 1, 1));
+  setFloods(floodPos, floodDir, opts.floods ?? []);
   return new ShaderMaterial({
     name: 'ship-hull',
     vertexShader: VERT,
@@ -420,6 +525,9 @@ export function shipMaterial(opts: { hull?: [number, number, number]; trim?: [nu
       uHeat: { value: 0 },
       uLampPos: { value: [new Vector3(), new Vector3(), new Vector3()] },
       uLampCol: { value: [new Vector3(), new Vector3(), new Vector3()] },
+      uFloodPos: { value: floodPos },
+      uFloodDir: { value: floodDir },
+      uFloodCol: { value: new Vector3(...(opts.floodColor ?? [1.0, 0.94, 0.85])) },
       uCabin: { value: new Vector3(0.5, 0.7, 1.0).multiplyScalar(0.004) },
       uField: { value: new Vector3(0.55, 0.85, 1.0) },
       // (the player's ship reads its shadow map; any other ship, and the cockpit, are left unshadowed)
@@ -428,6 +536,21 @@ export function shipMaterial(opts: { hull?: [number, number, number]; trim?: [nu
       uPullIn: GLOBALS.uPullIn, uDepthK: GLOBALS.uDepthK,
     },
   });
+}
+
+/**
+ * Put floods into a material's uniforms (`uFloodPos`, `uFloodDir`): strength from the level at its
+ * distance (level x at^2), the beam's edge as its cosine; the rest off.
+ */
+export function setFloods(pos: Vector4[], dir: Vector4[], floods: Flood[]): void {
+  if (floods.length > FLOODS) throw new Error(`at most ${FLOODS} floodlights`);
+  for (let i = 0; i < FLOODS; i++) {
+    const f = floods[i];
+    if (!f) { pos[i].set(0, 0, 0, 0); dir[i].set(0, 0, 1, 1); continue; }
+    const d = f.dir.clone().normalize();
+    pos[i].set(f.pos.x, f.pos.y, f.pos.z, f.level * f.at * f.at);
+    dir[i].set(d.x, d.y, d.z, Math.cos((f.cone * Math.PI) / 180));
+  }
 }
 
 /**
