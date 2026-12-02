@@ -1,0 +1,138 @@
+/**
+ * A star's life (src/sim/StarLife.ts) as a story to watch: its phases as chapters, each given a share of the showing
+ * (eleven billion years of main sequence and five million on the AGB would otherwise be a whole film and a blink),
+ * the life within a chapter shown step by step (StarLife's steps are made so that nothing changes by more than a tenth
+ * in one, so they pace the showing by what changes), and where a real star is in its life found from its light and
+ * colour.
+ */
+import { BLACK_HOLE, HE_GIANT, HE_MS, HE_WD, MS, MS_LOW, NEUTRON_STAR, NOTHING, type LifePoint, teff } from './StarLife';
+
+/** a moment of the life: the point before it (`i`) and how far toward the next (`f`), with the state there */
+export interface LifeMoment {
+  i: number;
+  f: number;
+  /** Myr since the zero-age main sequence */
+  t: number;
+  kind: number;
+  mt: number;
+  l: number;
+  r: number;
+  teff: number;
+}
+
+/** a chapter: a run of points of one kind (the main sequence's two kinds, and a helium star's three, are one chapter each) */
+export interface Chapter {
+  kind: number;
+  first: number;
+  last: number;
+  /** its share of the showing, and where it starts in it */
+  share: number;
+  start: number;
+}
+
+/** the chapter a kind belongs to: the main sequence's two kinds together, a naked helium star's three */
+export function chapterOf(kind: number): number {
+  if (kind === MS_LOW) return MS;
+  if (kind >= HE_MS && kind <= HE_GIANT) return HE_MS;
+  return kind;
+}
+
+/** no chapter of a burning star shown for less than this share of the whole (then all shares made to add to one again) */
+const SHARE_LEAST = 0.08;
+/** the share of what is left at the end */
+const REMNANT_SHARE = 0.1;
+
+export class LifeTimeline {
+  readonly chapters: Chapter[] = [];
+  readonly points: LifePoint[];
+  /** the point the showing starts from */
+  readonly from: number;
+
+  /** the life `points`, shown from point `from` on (a real star's now: see `nearestNow`) */
+  constructor(points: LifePoint[], from = 0) {
+    this.points = points;
+    this.from = from;
+    for (let i = from; i < points.length; i++) {
+      const c = chapterOf(points[i].kind);
+      const last = this.chapters[this.chapters.length - 1];
+      if (last && last.kind === c) last.last = i;
+      else this.chapters.push({ kind: c, first: i, last: i, share: 0, start: 0 });
+    }
+    // (a chapter's share as the square root of its steps: the long climbs given more, the brief ones never lost; what is
+    // left at the end, which only cools, a tenth)
+    const left = this.chapters.filter((c) => c.kind >= HE_WD).length;
+    const burning = 1 - REMNANT_SHARE * left;
+    const weights = this.chapters.map((c) => (c.kind >= HE_WD ? 0 : Math.sqrt(c.last - c.first + 1)));
+    const shares = weights.map(() => 0);
+    const floored = new Set<number>();
+    for (;;) {
+      // (those below the floor held at it, the rest of the room shared by weight, until none is below)
+      const free = weights.map((_, j) => j).filter((j) => weights[j] > 0 && !floored.has(j));
+      const room = 1 - SHARE_LEAST * floored.size, sum = free.reduce((a, j) => a + weights[j], 0);
+      let more = false;
+      for (const j of free) {
+        shares[j] = (room * weights[j]) / sum;
+        if (shares[j] < SHARE_LEAST) { floored.add(j); more = true; }
+      }
+      if (!more || free.length === 0) break;
+    }
+    for (const j of floored) shares[j] = SHARE_LEAST;
+    const anyBurning = weights.some((w) => w > 0);
+    weights.forEach((w, j) => { shares[j] = w > 0 ? shares[j] * burning : anyBurning ? REMNANT_SHARE : 1 / left; });
+    let start = 0;
+    this.chapters.forEach((c, k) => { c.share = shares[k]; c.start = start; start += shares[k]; });
+  }
+
+  /** the life at u of the showing (0 its start, 1 its end) */
+  at(u: number): LifeMoment {
+    const x = Math.min(1, Math.max(0, u));
+    let k = 0;
+    while (k < this.chapters.length - 1 && x >= this.chapters[k + 1].start) k++;
+    const c = this.chapters[k];
+    // (within a chapter, step by step; across into the next chapter's first point at its end)
+    const next = k + 1 < this.chapters.length ? this.chapters[k + 1].first : c.last;
+    const span = next - c.first;
+    const along = c.share > 0 ? (x - c.start) / c.share : 1;
+    const pos = c.first + Math.min(1, Math.max(0, along)) * span;
+    const i = Math.min(Math.floor(pos), this.points.length - 1);
+    const f = i + 1 < this.points.length ? pos - i : 0;
+    return this.moment(i, f);
+  }
+
+  /** the state between point i and the next, f of the way: luminosity and radius as their logarithms, the rest straight */
+  moment(i: number, f: number): LifeMoment {
+    const a = this.points[i], b = this.points[Math.min(i + 1, this.points.length - 1)];
+    const kind = f < 1 ? a.kind : b.kind;
+    const l = Math.exp(Math.log(a.l) + (Math.log(b.l) - Math.log(a.l)) * f);
+    const r = Math.exp(Math.log(a.r) + (Math.log(b.r) - Math.log(a.r)) * f);
+    return { i, f, t: a.t + (b.t - a.t) * f, kind, mt: a.mt + (b.mt - a.mt) * f, l, r, teff: teff(l, r) };
+  }
+
+  /** the last point: what the star ends as */
+  get end(): LifePoint {
+    return this.points[this.points.length - 1];
+  }
+}
+
+/**
+ * Where a star now is in a life of its mass: the point (still burning, not a remnant) nearest its luminosity and
+ * temperature on the Hertzsprung-Russell diagram (in decades of luminosity and tenths of a decade of temperature, so
+ * that a star's colour counts as much as its light). A Sun-like star near its start; a red supergiant near its end.
+ */
+export function nearestNow(points: LifePoint[], l: number, t: number): number {
+  let best = 0, bestD = Infinity;
+  const ll = Math.log10(l), lt = Math.log10(t);
+  for (let i = 0; i < points.length; i++) {
+    const p = points[i];
+    if (p.kind >= HE_WD) break;
+    const d = (Math.log10(p.l) - ll) ** 2 + (10 * (Math.log10(teff(p.l, p.r)) - lt)) ** 2;
+    if (d < bestD) { bestD = d; best = i; }
+  }
+  return best;
+}
+
+/** whether the life ends in a supernova (a neutron star, a black hole, or nothing left of a star that blew up) */
+export function endsInSupernova(points: LifePoint[]): boolean {
+  const e = points[points.length - 1].kind;
+  return e === NEUTRON_STAR || e === BLACK_HOLE || e === NOTHING;
+}
