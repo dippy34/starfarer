@@ -2023,7 +2023,7 @@ ORB6's AC orbit is graded 5); a pair with planets of its own keeps its planets' 
    impostor from outside.
 3. Unity port planning (the data pipeline outputs are engine-agnostic JSON/JPEG).
 4. Gravity for real, the owner's plan after step 1 (above): things that break and hit (done 1 Dec: "Breaking and hitting" above), black holes
-   that pull and eat, stars that live and die (the Sun's life to watch, 2 Dec: "Stars living and dying" below; other stars next),
+   that pull and eat, stars that live and die (the Sun's life and the near stars', Betelgeuse's supernova among them, to watch, 2 Dec: "Stars living and dying" below),
    deep time, the rest of God mode, a story mode; and
    for step 1 itself the stepping in a Web Worker and the powers in the headset.
 
@@ -3188,8 +3188,28 @@ crept 1,400 km a frame (and would keep whatever had moved it). Its barycentre is
 ever (`SolarSystem.plutoKept`). *Checks:* unit starlife (12), lifetimeline (5), lifeshow (6), plutokept (1); stars,
 "life:" (13, on a phone, frames stepped by hand).
 
-Next for it: other stars (Betelgeuse's supernova, Rigel, Sirius A): a catalogue star's `teff` and `radius` can be set
-but its `absMag` is read-only and its face is kept by its key (`NearStars.look`); the end kept as a change of god mode
-(the Mass power widening orbits as 1/M, not at once); a supernova's flash and its worlds flung free when a star loses
-more than half its mass at once.
+*Other stars* (2 Dec, the same showing): a catalogue star drawn up close (the near stars) is offered "Watch its life"
+too. It is weighed by its system's mass where that was measured (the archive's, its planets' orbits, a double star's),
+else by its light and colour, as a lone star is weighed: the mass whose life passes nearest it on the
+Hertzsprung-Russell diagram (`LifeTimeline.fitMass`: 0.1 to 100 M☉ three per cent apart, then a tenth of that; a
+quarter of a second here, about a second on a phone, said first: "Working out Betelgeuse's life from its light and
+colour…"). Its light is from its radius and temperature (`LifeShow.wholeLight`, R²T⁴: Betelgeuse's measured 764 R☉ at
+3,794 K, 109,000 Suns; its visual magnitude with the bolometric correction gave 40,000, and a star of 14 Suns that
+shrank at the start). Betelgeuse comes out 19 Suns (published 16.5-19), burning helium; Rigel 20, Polaris 5.3, Spica
+12.5, Vega 2.3, Proxima 0.13; a star poorer in metals than the Sun (Arcturus) comes out heavier than it is. A star whose
+light and colour fit no burning star (a white dwarf, a brown dwarf: `FIT_FARTHEST`) is told so plainly and not offered
+again. `LifeShow` is a core and a stage now (`LifeStage`: `SunStage`, `StarStage`). A catalogue star is drawn with
+`CatalogStar.lifeAbsMag`, its catalogue magnitude moved by as much as the formulae change its light (`shownAbsMag`, read
+by the near stars, the exposure and its planets' light; matching it to the star tiles keeps the catalogue's), and
+`NearStarsLayer.restyle`; its planets go out with `PlanetarySystem.lifeSpread` (their orbit lines drawn again) and are
+swallowed with `lifeGone`: 51 Pegasi's hot Jupiter when the star passes 13.5 R☉. A supernova: a flash of 10⁹ Suns over
+5 % of the showing, its fireball swelling to four times the star that was, white (8,000 K: hotter, a star's face is
+drawn blue), said when it comes; the worlds flung off when it loses more than half its mass at once (said); "What is
+left of Betelgeuse is a neutron star of 2.2 Suns, 20 km across." A supergiant is named by its colour (red, yellow,
+blue) and, stripped by its winds to under 20 R☉ before it explodes, "Stripped to its hot core"; the card's line says
+what the star is at the moment shown. *Checks:* unit starstage (4); stars, "Betelgeuse:" (9).
+
+Next for it: the end kept as a change of god mode (the Mass power widening orbits as 1/M, not at once); a black hole
+left drawn as the real ones are (BlackHoleLayer); the stars of the star field far off (only the near stars are offered);
+the paper's other metallicities (Arcturus).
 

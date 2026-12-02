@@ -14,6 +14,8 @@
 //     star's blue and nearly smooth
 //   - the Sun's whole life watched from the watch chip (src/app/LifeShow.ts): a red giant drawn at its size,
 //     Mercury swallowed, the worlds drifting out as it loses mass, a white dwarf at the end, and all as it was again
+//   - Betelgeuse's life: weighed by its light and colour, a red supergiant drawn at its size, its supernova's flash, a
+//     neutron star left, and all as it was again
 // Usage: node scripts/stars.mjs [baseUrl] [outDir]
 import { collectErrors, launchBrowser } from './lib/browser.mjs';
 import { phoneContext } from './lib/touch.mjs';
@@ -414,6 +416,90 @@ for (const [name, dist] of [['Betelgeuse', 4], ['Proxima Centauri', 4], ['Sirius
   await settle(page, 2);
   const earthChip = await chip();
   check('life: with the Earth chosen it is not offered', !earthChip.shown || earthChip.start !== 'Watch its life', JSON.stringify(earthChip));
+  await page.close();
+}
+
+// ------------------------------------------------------------------------- Betelgeuse's life, watched: a supernova
+// (another star's life: weighed by its light and colour, src/sim/LifeTimeline.ts fitMass; src/app/LifeShow.ts StarStage)
+{
+  const page = await ctx.newPage();
+  collectErrors(page, errors);
+  await page.goto(`${base}?menu=0&target=Betelgeuse&dist=4&time=2026-10-01T20:00:00Z&paused=1`, { waitUntil: 'load' });
+  await page.waitForFunction(() => window.app && window.app.frameCount > 30 && !document.getElementById('boot'), null, { timeout: 600000 });
+  await page.evaluate(() => window.app.renderer.gl.setAnimationLoop(null));
+  await settle(page, 5);
+  const chip = () => page.evaluate(() => {
+    const w = document.querySelector('#hud .hud-watch');
+    const seen = (sel) => { const e = w.querySelector(sel); return !!e && !e.hidden && getComputedStyle(e).display !== 'none'; };
+    return { shown: !w.hidden, text: w.querySelector('.watch-text').textContent, start: seen('.watch-start') ? w.querySelector('.watch-start').textContent.trim() : '', skip: seen('.watch-skip'), replay: seen('.watch-replay') };
+  });
+  const toast = () => page.evaluate(() => document.querySelector('#hud .hud-toast').textContent);
+  const star = () => page.evaluate(() => {
+    const a = window.app, s = a.selection, l = a.life;
+    return { name: s.name, radius: s.radius, teff: s.teff, lifeAbsMag: s.lifeAbsMag,
+      line: document.querySelector('#hud [data-sheet="card"]')?.textContent ?? '', life: l ? { m0: l.m0, weighed: l.weighed, kind: l.drawn.kind, r: l.drawn.r, l: l.drawn.l, sn: l.supernova?.u ?? null } : null };
+  });
+  const offered = await chip();
+  check('Betelgeuse: drawn up close, the watch chip offers "Watch its life"', offered.shown && offered.start === 'Watch its life', JSON.stringify(offered));
+  const before = await star();
+  await page.tap('#hud .hud-watch .watch-start');
+  const working = await toast();
+  await settle(page, 2);
+  const begun = await star(), said = await toast();
+  check("Betelgeuse: weighed by its light and colour (said while it is worked out), a star of 16 to 22 Suns burning helium",
+    working === "Working out Betelgeuse's life from its light and colour…" && begun.life && begun.life.weighed === 'fitted' && begun.life.m0 > 16 && begun.life.m0 < 22 && begun.life.kind === 4,
+    `"${working}"; ${begun.life && begun.life.m0.toFixed(2)} Suns, kind ${begun.life?.kind}`);
+  check('Betelgeuse: the toast says so in plain words, to its end: a supernova and a neutron star',
+    /^From its light and colour, a star of \d\d Suns\. Now burning helium, for [\d,.]+ (thousand |million )?years more\. At its biggest, a red supergiant [\d.]+ times its size now\. In [\d,.]+ (million )?years it explodes, a supernova, and leaves a neutron star of [\d.]+ Suns, 20 km across\.$/.test(said), `"${said}"`);
+  check("Betelgeuse: its card names what it is at the moment shown", /Burning helium ·/.test(begun.line), begun.line.slice(0, 80));
+  // (framed; then held in its red-supergiant years, measured)
+  await settle(page, 35);
+  await page.evaluate(() => { const l = window.app.life, c = l.timeline.chapters.find((ch) => ch.kind === 5); l.held = true; l.u = c.start + 0.5 * c.share; });
+  // (and the eye let settle on it: measured a frame after the jump, it was still opening up, (118, 2, 0) where it comes to
+  // (194, 32, 2) two seconds later and stays)
+  await settle(page, 30);
+  await page.evaluate(() => { const a = window.app; a.hud.setHidden(true); a.labels.enabled = false; a.orbits.enabled = false; });
+  const red = await measure(page);
+  const redStar = await star();
+  const expectR = await page.evaluate(() => {
+    const a = window.app, s = a.selection, d = a.rig.upos.sub(s.upos, a.system.sun.pos.clone()).length();
+    return (Math.asin(Math.min(1, s.radius / d)) / ((a.rig.fovY * Math.PI) / 180)) * a.renderer.gl.domElement.height;
+  });
+  await page.screenshot({ path: path.join(outDir, 'stars-betelgeuse-red.png') });
+  check('Betelgeuse: a red supergiant near its end, bigger than today, drawn that size and deep red',
+    // (a red supergiant's face at 3,200 K, the eye settled on it: (194, 32, 2); orange, white or dark would not pass. Its dark
+    // lanes, under half as bright as its cells, are not counted in the disk measured: 0.87 of the size drawn, where today's
+    // size would measure 0.52)
+    redStar.radius > before.radius && red.R / expectR > 0.8 && red.R / expectR < 1.15 && red.median[0] > 150 && red.median[1] < 0.3 * red.median[0] && red.median[2] < 0.1 * red.median[0],
+    `${(redStar.radius / 695700e3).toFixed(0)} R☉; disk ${red.R.toFixed(0)} px (${expectR.toFixed(0)} expected), median ${rgb(red.median)}`);
+  // (the supernova: just after it goes off)
+  await page.evaluate(() => { const l = window.app.life; l.u = l.supernova.u + 0.004; });
+  await settle(page, 1);
+  const boomSaid = await toast();
+  await settle(page, 30);
+  const flash = await measure(page);
+  const boom = await star();
+  await page.screenshot({ path: path.join(outDir, 'stars-betelgeuse-supernova.png') });
+  check('Betelgeuse: the supernova, a flash of a billion Suns, its fireball bigger than the star was and pale, not red',
+    boom.life.l > 3e8 && boom.radius > redStar.radius && flash.R > red.R && flash.median[1] > 0.75 * flash.median[0],
+    `${boom.life.l.toPrecision(2)} Suns, ${(boom.radius / 695700e3).toFixed(0)} R☉; disk ${flash.R.toFixed(0)} px, median ${rgb(flash.median)}`);
+  await page.evaluate(() => { const a = window.app; a.hud.setHidden(false); a.labels.enabled = true; a.orbits.enabled = true; a.life.held = false; });
+  await settle(page, 1);
+  check('Betelgeuse: and it is said when it comes', boomSaid === 'Betelgeuse explodes: a supernova, for a few weeks as bright as a billion Suns.', `"${boomSaid}"`);
+  // Skip: what is left
+  await page.tap('#hud .hud-watch .watch-skip');
+  await settle(page, 2);
+  const end = await star(), endChip = await chip(), endSaid = await toast();
+  check('Betelgeuse: Skip, and what is left is a neutron star, said so; its card says so too; the chip, watched, with Replay',
+    end.life.kind === 13 && /^What is left of Betelgeuse is a neutron star of [\d.]+ Suns, 20 km across\.$/.test(endSaid) && /Neutron star ·/.test(end.line)
+      && endChip.text === "Watched: Betelgeuse's life" && endChip.replay, `"${endSaid}"; ${end.line.slice(0, 60)}; ${JSON.stringify(endChip)}`);
+  // closed
+  await page.tap('#hud .hud-watch .watch-close');
+  await settle(page, 2);
+  const after = await star(), afterChip = await chip();
+  check('Betelgeuse: closed, as it was to the bit (its size, colour, brightness), and offered again',
+    after.radius === before.radius && after.teff === before.teff && after.lifeAbsMag === null && !after.life && afterChip.start === 'Watch its life'
+      && (await toast()) === 'Back to today: Betelgeuse as it is.', `${JSON.stringify(afterChip)}; "${await toast()}"`);
   await page.close();
 }
 

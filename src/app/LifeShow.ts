@@ -1,20 +1,24 @@
 /**
- * Watching the Sun's whole life (src/sim/StarLife.ts, Hurley, Pols & Tout 2000): from today to the white dwarf it
- * leaves, in about forty seconds, chapter by chapter (src/sim/LifeTimeline.ts). The Sun swells, reddens and brightens
- * as the formulae say, the worlds it reaches are swallowed, and the others drift out as it loses mass (slow mass loss
- * widens an orbit as 1/M, its shape kept: SolarSystem.spread). It is a showing, not a change: closed, the Sun and its
- * worlds are as they were, and nothing of it goes into a save or a link.
+ * Watching a star's whole life (src/sim/StarLife.ts, Hurley, Pols & Tout 2000): from today to what it leaves, in about
+ * forty seconds, chapter by chapter (src/sim/LifeTimeline.ts). The star swells, reddens and brightens as the formulae
+ * say, the worlds it reaches are swallowed, and the others drift out as it loses mass (slow mass loss widens an orbit
+ * as 1/M, its shape kept). It is a showing, not a change: closed, the star and its worlds are as they were, and nothing
+ * of it goes into a save or a link. Where it is shown is a stage (`LifeStage`): the Sun's in the Solar System (`SunStage`).
  *
- * The drawn star starts as the measured Sun and comes to the formulae's (a few per cent off it today: 0.956 L☉,
- * 0.985 R☉) over the first part of the showing, so that it does not jump at the start.
+ * The drawn star starts as the measured one and comes to the formulae's (the Sun's a few per cent off it today: 0.956
+ * L☉, 0.985 R☉) over the first part of the showing, so that it does not jump at the start.
  */
 import { SUN_RADIUS } from '../core/units';
 import type { BodiesLayer } from '../render/Bodies';
-import { LifeTimeline, chapterOf, lifeFrom, type LifeMoment } from '../sim/LifeTimeline';
+import { LifeTimeline, chapterOf, endsInSupernova, fitMass, lifeFrom, nearestNow, type LifeMoment } from '../sim/LifeTimeline';
 import { G, M_SUN } from '../sim/physics';
-import { HE_WD, MS, lifeOf, teff, type LifePoint } from '../sim/StarLife';
-import type { Body } from '../universe/Body';
+import { BLACK_HOLE, HE_WD, MS, NEUTRON_STAR, NOTHING, lifeOf, teff, track, type LifePoint } from '../sim/StarLife';
+import type { Body, SpaceObject } from '../universe/Body';
+import type { ExoPlanet, PlanetarySystem } from '../universe/Planets';
 import type { SolarSystem } from '../universe/SolarSystem';
+import { absMagForLight } from '../universe/StarRadii';
+import type { CatalogStar } from '../universe/Stars';
+import type { NearStarsLayer } from '../render/NearStars';
 import { lifeSummary, lifeYears, remnantWords } from './lifeWords';
 import { the } from './Powers';
 
@@ -28,6 +32,10 @@ export const WHITE_DWARF_SHOWN = 300;
 const BLEND = 0.06;
 /** the Sun's absolute visual magnitude, as the app has it (system.json) */
 const SUN_ABS = 4.83;
+/** a supernova, as shown: its light at the peak (L☉: a core collapse's, some 10⁹ Suns), and the share of the showing it fades over */
+const SUPERNOVA_PEAK = 1e9, SUPERNOVA_SHARE = 0.05;
+/** how far from a burning star's track a star's light and colour may be and still be weighed by it (the HR distance of `fitMass`) */
+export const FIT_FARTHEST = 0.3;
 
 /** what the drawn star is at a moment: size (R☉), temperature (K), light (L☉), mass (M☉) and kind */
 export interface Drawn {
@@ -39,8 +47,43 @@ export interface Drawn {
   t: number;
 }
 
+/** a world round a star whose life is watched, and how far from it it is today (m) */
+export interface StageWorld {
+  name: string;
+  d: number;
+  /** told of when swallowed (a planet or dwarf planet; not every small body) */
+  told: boolean;
+}
+
+/**
+ * A star's whole light (L☉) from its radius and temperature (Stefan-Boltzmann, T☉ 5,772 K): for a star whose radius was
+ * measured (Betelgeuse's, by interferometry) truer than its visual magnitude with a bolometric correction, and for the
+ * rest (their radius estimated from that magnitude: StarRadii.estimateStarRadius) the same.
+ */
+export function wholeLight(star: { radius: number; teff: number }): number {
+  return (star.radius / SUN_RADIUS) ** 2 * (star.teff / 5772) ** 4;
+}
+
+/** where a life is shown: the star drawn as it then is, and the worlds round it put where they then are */
+export interface LifeStage {
+  /** what was chosen, and the star's name as words say it ("the Sun", "Betelgeuse") */
+  readonly star: SpaceObject;
+  readonly name: string;
+  /** the star today as measured: radius (m), temperature (K), its whole light (L☉) */
+  readonly today: { radius: number; teff: number; l: number };
+  /** the worlds round it, nearest first */
+  readonly worlds: StageWorld[];
+  /** the star drawn at this moment (`d`), its pull `share` of today's, the worlds `k` times as far out */
+  draw(d: Drawn, share: number, k: number): void;
+  /** a world (and what goes round it) not there until `unswallow` */
+  swallow(w: StageWorld): void;
+  unswallow(): void;
+  /** everything as it was */
+  restore(): void;
+}
+
 export class LifeShow {
-  readonly star: Body;
+  readonly stage: LifeStage;
   readonly timeline: LifeTimeline;
   /** the life from today on (its first point today) */
   readonly points: LifePoint[];
@@ -55,38 +98,78 @@ export class LifeShow {
   drawn: Drawn;
   /** news not yet told: worlds swallowed, the end */
   readonly news: string[] = [];
-  /** the worlds round it and how far from it each is today (m), nearest first */
-  readonly worlds: { b: Body; d: number }[];
-  readonly swallowed: Body[] = [];
-  private was: { radius: number; radii: [number, number, number]; teff: number; absMag: number; gm: number };
+  readonly swallowed: StageWorld[] = [];
   /** for each point, the farthest the star's surface has reached so far, measured in today's distances (R / k, m) */
   private reach: number[];
-  private styled: { teff: number; r: number; kind: number } | null = null;
   private told = false;
+  /** where in the showing it explodes (a supernova), and its size just before (R☉); null: it does not */
+  private supernova: { u: number; r: number; told: boolean } | null = null;
+  /** how it was weighed: its mass measured, or worked out from its light and colour (`fitMass`) */
+  weighed: 'measured' | 'fitted' = 'measured';
 
-  constructor(star: Body, readonly system: SolarSystem, readonly bodies: BodiesLayer) {
-    this.star = star;
-    this.m0 = star.gm / (G * M_SUN);
-    // (to the end of its burning, and a while after: lived once to find when that is, then again to just then)
-    const whole = lifeOf(this.m0, 20000);
-    const left = whole.find((p) => p.kind >= HE_WD);
-    const life = left ? lifeOf(this.m0, left.t + WHITE_DWARF_SHOWN) : whole;
-    this.points = lifeFrom(life, SUN_AGE);
-    this.timeline = new LifeTimeline(this.points, 0);
-    this.was = { radius: star.radius, radii: [...star.radii] as [number, number, number], teff: star.teff, absMag: star.absMag, gm: star.gm };
-    // (what each world is from the star today: the clock stands still while it is watched)
-    this.worlds = system.bodies
-      .filter((b) => b.parent === star && b.valid && b.kind !== 'star')
-      .map((b) => ({ b, d: b.pos.distanceTo(star.pos) }))
-      .sort((a, b) => a.d - b.d);
+  /** the life `points` (the first today) of a star of `m0` M☉ today, shown on `stage` */
+  constructor(stage: LifeStage, points: LifePoint[], m0: number) {
+    this.stage = stage;
+    this.m0 = m0;
+    this.points = points;
+    this.timeline = new LifeTimeline(points, 0);
     let far = 0;
-    this.reach = this.points.map((p) => (far = Math.max(far, (this.scaleR(p.r, 1) * SUN_RADIUS * p.mt) / this.m0)));
+    this.reach = points.map((p) => (far = Math.max(far, (this.scaleR(p.r, 1) * SUN_RADIUS * p.mt) / m0)));
+    if (endsInSupernova(points)) {
+      const left = this.timeline.chapters.find((c) => c.kind >= HE_WD);
+      if (left && left.first > 0) this.supernova = { u: left.start, r: points[left.first - 1].r, told: false };
+    }
     this.drawn = this.drawnAt(this.timeline.at(0), 0);
+  }
+
+  /** the Sun's life from its age today, in the Solar System */
+  static forSun(sun: Body, system: SolarSystem, bodies: BodiesLayer): LifeShow {
+    const m0 = sun.gm / (G * M_SUN);
+    // (to the end of its burning, and a while after: lived once to find when that is, then again to just then)
+    const whole = lifeOf(m0, 20000);
+    const left = whole.find((p) => p.kind >= HE_WD);
+    const life = left ? lifeOf(m0, left.t + WHITE_DWARF_SHOWN) : whole;
+    return new LifeShow(new SunStage(sun, system, bodies), lifeFrom(life, SUN_AGE), m0);
+  }
+
+  /**
+   * A catalogue star's life, up close (drawn by `near`, its planets in `system`): weighed by its system's mass where that
+   * was measured (the planets' orbits, a double star's), else by its light and colour (`fitMass`). Null where its light and
+   * colour fit no burning star (a white dwarf, a brown dwarf: FIT_FARTHEST).
+   */
+  static forStar(star: CatalogStar, near: NearStarsLayer, system: PlanetarySystem | null): LifeShow | null {
+    const l = wholeLight(star);
+    const from = system?.hostMass.from;
+    const measured = system && system.hostMass.kg > 0 && (from === 'measured' || from === 'orbits' || from === 'reweighed' || from === 'pair');
+    const lives = (m: number) => {
+      // (to the end of its burning and a while after, or as long as the formulae go for a red dwarf: 1.3 of its main sequence)
+      const whole = lifeOf(m, Math.max(20000, 1.3 * track(m).tBgb + WHITE_DWARF_SHOWN));
+      const left = whole.find((p) => p.kind >= HE_WD);
+      return left ? lifeOf(m, left.t + WHITE_DWARF_SHOWN) : whole;
+    };
+    let m0: number, life: LifePoint[], now: number;
+    if (measured) {
+      m0 = system.hostMass.kg / M_SUN;
+      life = lives(m0);
+      now = nearestNow(life, l, star.teff);
+    } else {
+      const fit = fitMass(l, star.teff, lives);
+      if (fit.off > FIT_FARTHEST) return null;
+      ({ m: m0, life, now } = fit);
+    }
+    const show = new LifeShow(new StarStage(star, near, system), lifeFrom(life, life[now].t), m0);
+    show.weighed = measured ? 'measured' : 'fitted';
+    return show;
+  }
+
+  /** what was chosen */
+  get star(): SpaceObject {
+    return this.stage.star;
   }
 
   /** the measured star's size against the formulae's today, in R☉, leaning from it to them over the first part of the showing */
   private scaleR(r: number, lean: number): number {
-    const today = this.points[0].r, measured = this.was.radius / SUN_RADIUS;
+    const today = this.points[0].r, measured = this.stage.today.radius / SUN_RADIUS;
     return r * (measured / today) ** (1 - lean);
   }
 
@@ -95,9 +178,19 @@ export class LifeShow {
     const lean = u >= BLEND ? 1 : (u / BLEND) ** 2 * (3 - 2 * (u / BLEND));
     const p0 = this.points[0];
     const r = this.scaleR(m.r, lean);
-    const l = m.l * (10 ** (-0.4 * (this.was.absMag - SUN_ABS)) / p0.l) ** (1 - lean);
-    const t = m.teff * (this.was.teff / teff(p0.l, p0.r)) ** (1 - lean);
-    return { r, teff: t, l, mt: m.mt, kind: m.kind, t: m.t };
+    let l = m.l * (this.stage.today.l / p0.l) ** (1 - lean);
+    let t = m.teff * (this.stage.today.teff / teff(p0.l, p0.r)) ** (1 - lean);
+    let rr = r;
+    // (the supernova: a flash of a billion Suns that fades over SUPERNOVA_SHARE of the showing, its fireball swelling out of the
+    // star that was to four times its size, white (8,000 K: hotter, a star's face is drawn blue); then what is left)
+    const sn = this.supernova;
+    if (sn && u >= sn.u && u < sn.u + SUPERNOVA_SHARE) {
+      const f = (u - sn.u) / SUPERNOVA_SHARE;
+      l = Math.max(l, SUPERNOVA_PEAK * (1 - f) ** 3);
+      rr = Math.max(r, sn.r * (1 + 3 * Math.sqrt(f)) * (1 - f));
+      t = f < 0.8 ? 8000 : 8000 + (t - 8000) * ((f - 0.8) / 0.2);
+    }
+    return { r: rr, teff: t, l, mt: m.mt, kind: m.kind, t: m.t };
   }
 
   /** how many times as far out the worlds are now: the mass lost so far, slowly (a ∝ 1/M) */
@@ -131,50 +224,45 @@ export class LifeShow {
     this.u = 0;
     this.playing = true;
     this.told = false;
+    if (this.supernova) this.supernova.told = false;
     this.swallowed.length = 0;
-    this.system.lifeGone.clear();
+    this.stage.unswallow();
     this.apply();
   }
 
   private apply(): void {
     const m = this.timeline.at(this.u);
     const d = (this.drawn = this.drawnAt(m, this.u));
-    const star = this.star, sys = this.system;
-    const r = d.r * SUN_RADIUS;
-    const flat = this.was.radii[2] / this.was.radii[0];
-    star.radius = r;
-    star.radii = [r, r, r * flat];
-    star.teff = d.teff;
-    star.absMag = SUN_ABS - 2.5 * Math.log10(Math.max(d.l, 1e-12));
-    star.gm = this.was.gm * (d.mt / this.m0);
-    sys.sunShine = d.l;
-    sys.lifeSpread = this.spread;
-    // (its own face while it still burns hydrogen; then a giant's, a white dwarf's: made again only when it has changed
-    // enough to see, or the star has become something else)
-    const s = this.styled;
-    if (chapterOf(d.kind) === MS) {
-      if (s) { this.bodies.unstyle(star); this.styled = null; }
-    } else if (!s || Math.abs(d.teff / s.teff - 1) > 0.004 || Math.abs(d.r / s.r - 1) > 0.01 || chapterOf(d.kind) !== s.kind) {
-      this.bodies.restyle(star, d.teff, d.r, star.absMag);
-      this.styled = { teff: d.teff, r: d.r, kind: chapterOf(d.kind) };
-    }
-    this.bodies.sunLight(d.teff);
+    this.stage.draw(d, d.mt / this.m0, this.spread);
     // the worlds its surface has reached (so far, skipped to or not)
-    const reach = Math.max(this.reach[m.i], (r * d.mt) / this.m0);
-    for (const w of this.worlds) {
+    const reach = Math.max(this.reach[m.i], (d.r * SUN_RADIUS * d.mt) / this.m0);
+    const name = this.stage.name;
+    for (const w of this.stage.worlds) {
       if (w.d > reach) break;
-      if (this.swallowed.includes(w.b)) continue;
-      this.swallowed.push(w.b);
-      const all = [w.b];
-      for (let k = 0; k < all.length; k++) all.push(...all[k].children);
-      for (const b of all) sys.lifeGone.add(b);
-      if (w.b.kind === 'planet' || w.b.kind === 'dwarf') this.news.push(`${the(w.b.name)} was swallowed by ${the(star.name)}.`);
+      if (this.swallowed.includes(w)) continue;
+      this.swallowed.push(w);
+      this.stage.swallow(w);
+      if (w.told) this.news.push(`${w.name} was swallowed by ${name}.`);
+    }
+    const sn = this.supernova;
+    if (sn && !sn.told && this.u >= sn.u) {
+      sn.told = true;
+      const Name = name.replace(/^t/, 'T');
+      this.news.push(`${Name} explodes: a supernova, for a few weeks as bright as a billion Suns.`);
+      // (it loses most of its mass at once, not slowly: a world that was bound to more than twice what is left is flung away)
+      const left = this.points[this.points.length - 1].mt, before = this.points[Math.max(0, this.timeline.chapters.find((c) => c.kind >= HE_WD)!.first - 1)].mt;
+      const flung = left < before / 2 ? this.stage.worlds.filter((w) => !this.swallowed.includes(w)) : [];
+      for (const w of flung) { this.swallowed.push(w); this.stage.swallow(w); }
+      if (flung.some((w) => w.told)) this.news.push('Its worlds are flung off into space: what is left holds too little to keep them.');
     }
     if (!this.playing && !this.told) {
       this.told = true;
       const end = this.points[this.points.length - 1];
-      const kept = this.worlds.filter((w) => !this.swallowed.includes(w.b) && (w.b.kind === 'planet' || w.b.kind === 'dwarf'));
-      this.news.push(`${the(star.name).replace(/^t/, 'T')} is ${remnantWords(end)} now, ${lifeYears(end.t - this.points[0].t)} from today.`);
+      const kept = this.stage.worlds.filter((w) => !this.swallowed.includes(w) && w.told);
+      const Name = name.replace(/^t/, 'T');
+      if (end.kind === NEUTRON_STAR || end.kind === BLACK_HOLE) this.news.push(`What is left of ${name} is ${remnantWords(end)}.`);
+      else if (end.kind === NOTHING) this.news.push(`Nothing is left of ${name}: it blew itself apart.`);
+      else this.news.push(`${Name} is ${remnantWords(end)} now, ${lifeYears(end.t - this.points[0].t)} from today.`);
       if (end.kind >= HE_WD && kept.length) this.news.push(`The worlds it did not swallow are ${Number(this.spread.toPrecision(2))} times as far from it as today.`);
     }
   }
@@ -186,16 +274,130 @@ export class LifeShow {
 
   /** everything as it was */
   close(): void {
-    const star = this.star, sys = this.system, w = this.was;
-    star.radius = w.radius;
-    star.radii = [...w.radii] as [number, number, number];
-    star.teff = w.teff;
-    star.absMag = w.absMag;
-    star.gm = w.gm;
+    this.stage.restore();
+  }
+}
+
+/** the Sun's life in the Solar System: the Sun's own size, colour, light and pull, and the worlds round it */
+export class SunStage implements LifeStage {
+  readonly star: Body;
+  readonly name: string;
+  readonly today: { radius: number; teff: number; l: number };
+  readonly worlds: (StageWorld & { b: Body })[];
+  private was: { radii: [number, number, number]; gm: number; absMag: number };
+  private styled: { teff: number; r: number; kind: number } | null = null;
+
+  constructor(sun: Body, readonly system: SolarSystem, readonly bodies: BodiesLayer) {
+    this.star = sun;
+    this.name = the(sun.name);
+    this.today = { radius: sun.radius, teff: sun.teff, l: 10 ** (-0.4 * (sun.absMag - SUN_ABS)) };
+    this.was = { radii: [...sun.radii] as [number, number, number], gm: sun.gm, absMag: sun.absMag };
+    // (what each world is from it today: the clock stands still while it is watched)
+    this.worlds = system.bodies
+      .filter((b) => b.parent === sun && b.valid && b.kind !== 'star')
+      .map((b) => ({ b, name: the(b.name), d: b.pos.distanceTo(sun.pos), told: b.kind === 'planet' || b.kind === 'dwarf' }))
+      .sort((a, b) => a.d - b.d);
+  }
+
+  draw(d: Drawn, share: number, k: number): void {
+    const sun = this.star, sys = this.system;
+    const r = d.r * SUN_RADIUS;
+    const flat = this.was.radii[2] / this.was.radii[0];
+    sun.radius = r;
+    sun.radii = [r, r, r * flat];
+    sun.teff = d.teff;
+    sun.absMag = SUN_ABS - 2.5 * Math.log10(Math.max(d.l, 1e-12));
+    sun.gm = this.was.gm * share;
+    sys.sunShine = d.l;
+    sys.lifeSpread = k;
+    // (its own face while it still burns hydrogen; then a giant's, a white dwarf's: made again only when it has changed
+    // enough to see, or the star has become something else)
+    const s = this.styled;
+    if (chapterOf(d.kind) === MS) {
+      if (s) { this.bodies.unstyle(sun); this.styled = null; }
+    } else if (!s || Math.abs(d.teff / s.teff - 1) > 0.004 || Math.abs(d.r / s.r - 1) > 0.01 || chapterOf(d.kind) !== s.kind) {
+      this.bodies.restyle(sun, d.teff, d.r, sun.absMag);
+      this.styled = { teff: d.teff, r: d.r, kind: chapterOf(d.kind) };
+    }
+    this.bodies.sunLight(d.teff);
+  }
+
+  swallow(w: StageWorld): void {
+    const all = [(w as StageWorld & { b: Body }).b];
+    for (let k = 0; k < all.length; k++) all.push(...all[k].children);
+    for (const b of all) this.system.lifeGone.add(b);
+  }
+
+  unswallow(): void {
+    this.system.lifeGone.clear();
+  }
+
+  restore(): void {
+    const sun = this.star, sys = this.system, t = this.today;
+    sun.radius = t.radius;
+    sun.radii = [...this.was.radii] as [number, number, number];
+    sun.teff = t.teff;
+    sun.absMag = this.was.absMag;
+    sun.gm = this.was.gm;
     sys.sunShine = 1;
     sys.lifeSpread = 1;
     sys.lifeGone.clear();
-    this.bodies.unstyle(star);
+    this.styled = null;
+    this.bodies.unstyle(sun);
     this.bodies.sunLight(null);
+  }
+}
+
+/** a catalogue star's life, up close: its size, colour and light as the near stars draw it, and the planets round it */
+export class StarStage implements LifeStage {
+  readonly star: CatalogStar;
+  readonly name: string;
+  readonly today: { radius: number; teff: number; l: number };
+  readonly worlds: (StageWorld & { p: ExoPlanet })[];
+  private styled: { teff: number; r: number; kind: number } | null = null;
+
+  constructor(star: CatalogStar, readonly near: NearStarsLayer, readonly system: PlanetarySystem | null) {
+    this.star = star;
+    this.name = star.name;
+    this.today = { radius: star.radius, teff: star.teff, l: wholeLight(star) };
+    this.worlds = (system?.planets ?? [])
+      .filter((p) => !system!.lifeGone.has(p) && !system!.live?.gone(p))
+      .map((p) => ({ p, name: p.name, d: p.rel.length(), told: true }))
+      .sort((a, b) => a.d - b.d);
+  }
+
+  draw(d: Drawn, _share: number, k: number): void {
+    const star = this.star;
+    star.radius = d.r * SUN_RADIUS;
+    star.teff = d.teff;
+    // (as much brighter or fainter than its catalogue magnitude as the formulae have it brighter or fainter than today)
+    star.lifeAbsMag = star.absMag + absMagForLight(d.l, d.teff) - absMagForLight(this.today.l, this.today.teff);
+    if (this.system) this.system.lifeSpread = k;
+    const s = this.styled;
+    if (!s || Math.abs(d.teff / s.teff - 1) > 0.004 || Math.abs(d.r / s.r - 1) > 0.01 || chapterOf(d.kind) !== s.kind) {
+      this.near.restyle(star, d.teff, d.r, star.lifeAbsMag);
+      this.styled = { teff: d.teff, r: d.r, kind: chapterOf(d.kind) };
+    }
+  }
+
+  swallow(w: StageWorld): void {
+    this.system?.lifeGone.add((w as StageWorld & { p: ExoPlanet }).p);
+  }
+
+  unswallow(): void {
+    this.system?.lifeGone.clear();
+  }
+
+  restore(): void {
+    const star = this.star, t = this.today;
+    star.radius = t.radius;
+    star.teff = t.teff;
+    star.lifeAbsMag = null;
+    this.styled = null;
+    this.near.unstyle(star);
+    if (this.system) {
+      this.system.lifeSpread = 1;
+      this.system.lifeGone.clear();
+    }
   }
 }

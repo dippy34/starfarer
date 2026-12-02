@@ -62,7 +62,7 @@ import { EmptySpace } from '../universe/EmptySpace';
 import { GuestBody, PlanetarySim, SimBody } from '../universe/PlanetarySim';
 import { type BodyJson, SolarSystem } from '../universe/SolarSystem';
 import { StarCatalog } from '../universe/StarCatalog';
-import { CatalogStar, NamedStars } from '../universe/Stars';
+import { CatalogStar, NamedStars, shownAbsMag } from '../universe/Stars';
 import { Catalog } from '../universe/Catalog';
 import { normKey, normScore, queryKeys, scoreKey, SEARCH_ALIASES } from '../universe/CatalogSearch';
 import { CameraRig, sunlitSide } from './CameraRig';
@@ -105,7 +105,7 @@ import { PERF } from '../perf/Perf';
 import { GalaxyLive } from './GalaxyLive';
 import { futureWords, GALAXY_LEFT_OUT, GalaxyGod, yearsWords } from './GalaxyGod';
 import { LifeShow } from './LifeShow';
-import { chipLine, lifeYears } from './lifeWords';
+import { chapterName, chipLine, lifeYears } from './lifeWords';
 import { GalaxySwarm } from '../render/GalaxySwarm';
 import { loadGalaxyMasses, type MassEntry } from '../universe/GalaxyMass';
 import { MADE_KINDS } from '../universe/MadeGalaxy';
@@ -435,9 +435,13 @@ export class App {
   private realAgain = 0;
   /** when a real black hole's mass was last changed (performance.now; 0: not lately): Undo is offered at the top for HOLE_UNDO_MS after, with no live physics */
   private holeAgain = 0;
-  /** the Sun's life being watched (src/app/LifeShow.ts), and the clock as it was before */
+  /** a star's life being watched (src/app/LifeShow.ts), and the clock as it was before */
   private life: LifeShow | null = null;
   private lifeRate: RateState | null = null;
+  /** a star whose life is being worked out (weighed by its light and colour: the next frame, after it is said) */
+  private lifeComing: CatalogStar | null = null;
+  /** stars whose light and colour fit no burning star: not offered again */
+  private unweighable = new WeakSet<CatalogStar>();
   /**
    * A world just made is being put in place (src/app/Mover.ts: place): whether time was paused
    * before it was made (null: the explorer has set the time since, which then stays as they set
@@ -1360,26 +1364,60 @@ export class App {
     return false;
   }
 
-  /** the Sun is chosen, in the real Solar System, and nothing is being watched or changed */
+  /**
+   * The Sun is chosen in the real Solar System, or another star drawn up close (the near stars) whose system live physics
+   * does not run; and nothing is being watched or changed.
+   */
   private canWatchLife(): boolean {
-    const sun = this.system.sun;
-    return this.selection === sun && sun.valid && !this.physics.on && !this.galaxyGod?.on && this.watch.state === 'idle'
-      && !this.game.active && !this.walk.active && !this.vr.active;
+    if (this.galaxyGod?.on || this.watch.state !== 'idle' || this.game.active || this.walk.active || this.vr.active || this.lifeComing) return false;
+    const sel = this.selection, sun = this.system.sun;
+    if (sel === sun) return sun.valid && !this.physics.on;
+    return sel instanceof CatalogStar && this.near.stars.includes(sel) && !this.unweighable.has(sel) && !this.systemAt(sel)?.live;
   }
 
   private startLife(): void {
-    const sun = this.system.sun;
+    const sel = this.selection;
+    if (sel instanceof CatalogStar) {
+      // (weighing it by its light and colour takes up to a second on a phone: said first, done on the next frame)
+      this.lifeComing = sel;
+      this.hud.toast(`Working out ${sel.name}'s life from its light and colour…`, 4);
+      return;
+    }
+    this.beginLife(LifeShow.forSun(this.system.sun, this.system, this.bodies));
+  }
+
+  /** while a star's life is watched, what it is at the moment shown ("Red supergiant", "Neutron star"), for its card's line */
+  lifeKind(o: SpaceObject): string | null {
+    const life = this.life;
+    return life && life.star === o ? chapterName(life.drawn.kind, life.m0, life.drawn.teff, life.drawn.r) : null;
+  }
+
+  /** the showing begun: the clock stands, the life to come said, and the camera framing it */
+  private beginLife(life: LifeShow): void {
     this.lifeRate = this.rateState();
     this.clock.paused = true;
-    const life = (this.life = new LifeShow(sun, this.system, this.bodies));
-    this.hud.toast(life.summary().join(' '), 9);
-    // (framed from above the ecliptic, far enough out that the Earth's widened orbit stays in sight: 3.2 AU across the narrow side)
-    const pole = new Vector3(0, -Math.sin(OBLIQUITY_J2000), Math.cos(OBLIQUITY_J2000));
-    const from = this.rig.upos.sub(sun.upos, new Vector3()).normalize();
-    const flat = from.clone().addScaledVector(pole, -from.dot(pole));
-    if (flat.lengthSq() < 1e-6) flat.set(1, 0, 0);
-    const dir = flat.normalize().multiplyScalar(Math.cos(0.7)).addScaledVector(pole, Math.sin(0.7)).normalize();
-    this.rig.flyTo(sun, (3.2 * AU / Math.tan((this.rig.fov * Math.PI) / 360)) * this.rig.framing, 3, true, dir);
+    this.life = life;
+    const star = life.star;
+    const weighed = life.weighed === 'fitted' ? `From its light and colour, a star of ${Number(life.m0.toPrecision(2))} Suns. ` : '';
+    this.hud.toast(weighed + life.summary().join(' '), 9);
+    if (star === this.system.sun) {
+      // (framed from above the ecliptic, far enough out that the Earth's widened orbit stays in sight: 3.2 AU across the narrow side)
+      const pole = new Vector3(0, -Math.sin(OBLIQUITY_J2000), Math.cos(OBLIQUITY_J2000));
+      const from = this.rig.upos.sub(star.upos, new Vector3()).normalize();
+      const flat = from.clone().addScaledVector(pole, -from.dot(pole));
+      if (flat.lengthSq() < 1e-6) flat.set(1, 0, 0);
+      const dir = flat.normalize().multiplyScalar(Math.cos(0.7)).addScaledVector(pole, Math.sin(0.7)).normalize();
+      this.rig.flyTo(star, (3.2 * AU / Math.tan((this.rig.fov * Math.PI) / 360)) * this.rig.framing, 3, true, dir);
+      return;
+    }
+    // (another star: framed so that it stays in sight at its biggest, and its planets' widened orbits with it)
+    const burning = life.points.filter((p) => p.kind < 10);
+    const biggest = Math.max(...burning.map((p) => p.r)) * SUN_RADIUS;
+    const widest = Math.max(0, ...life.stage.worlds.map((w) => w.d)) * (life.m0 / Math.min(...burning.map((p) => p.mt)));
+    // (its biggest a third of the view's narrow side across, or its planets' widest orbit in sight)
+    const reach = Math.max(1.5 * biggest, 1.2 * widest, 3 * star.radius);
+    const dir = this.rig.upos.sub(star.upos, new Vector3()).normalize();
+    this.rig.flyTo(star, (reach / Math.tan((this.rig.fov * Math.PI) / 360)) * this.rig.framing, 3, true, dir);
   }
 
   private closeLife(): void {
@@ -1394,9 +1432,22 @@ export class App {
 
   /** the showing's step, before the Solar System is put where the clock says (which it widens round the Sun) */
   private tickLife(dt: number): void {
+    const coming = this.lifeComing;
+    if (coming) {
+      this.lifeComing = null;
+      if (this.selection !== coming) return;
+      const life = LifeShow.forStar(coming, this.near, this.systemAt(coming));
+      if (life) this.beginLife(life);
+      else {
+        this.unweighable.add(coming);
+        this.hud.toast(`${coming.name}'s light and colour fit no star still burning: a white dwarf, a brown dwarf, or a kind of star these formulae leave out.`, 7);
+      }
+      return;
+    }
     const life = this.life;
     if (!life) return;
-    if (this.selection !== life.star || this.physics.on) { this.closeLife(); return; }
+    const live = life.star instanceof CatalogStar ? !!this.systemAt(life.star)?.live : this.physics.on;
+    if (this.selection !== life.star || live) { this.closeLife(); return; }
     life.frame(Math.min(dt, 0.25));
     const news = life.news.splice(0);
     if (news.length) this.hud.toast(news.join(' '), life.playing ? 4 : 8);
@@ -4201,13 +4252,13 @@ export class App {
       const rel = st.upos.sub(this.rig.upos, new Vector3());
       const d = rel.length();
       const s = look(rel, st.radius);
-      const L = (magToIrradiance(st.absMag + 5 * Math.log10(d / PC) - 5) * d * d) / (Math.PI * st.radius * st.radius);
+      const L = (magToIrradiance(shownAbsMag(st) + 5 * Math.log10(d / PC) - 5) * d * d) / (Math.PI * st.radius * st.radius);
       const shown = this.inSight(rel, st.radius);
       settle(s.coverage * shown, L, FACE_KEY);
       const px = s.size / this.view.pixelAngle;
       // (too small to be a disc, its hold let go of as it goes off, as the Sun's above: pointHold. A very bright one is let go
       // of as it nears the edge of the near stars too, beyond which it is a point of the star field, holding nothing)
-      const hold = pointHold(magToIrradiance(st.absMag + 5 * Math.log10(d / PC) - 5), px, 1.5) * smoothstep(NEAR_STAR_RADIUS * PC, 0.6 * NEAR_STAR_RADIUS * PC, d);
+      const hold = pointHold(magToIrradiance(shownAbsMag(st) + 5 * Math.log10(d / PC) - 5), px, 1.5) * smoothstep(NEAR_STAR_RADIUS * PC, 0.6 * NEAR_STAR_RADIUS * PC, d);
       if (hold <= 0) continue;
       limitLight(starCap(1.4, px / this.view.pixelRatio), L, s.presence * shown * hold);
     }
@@ -5290,7 +5341,7 @@ export class App {
       watch: galaxiesOn ? (gg.replaying ? { text: `Replaying: ${gg.replayWords()}`, ended: false, skip: true }
         : gg.watching || gg.rate > 0 ? { text: `Watching: ${gg.speed()}`, ended: false } : gg.offered ? { text: 'Watch what it does', ended: false, offer: true } : null)
         : future ? { text: 'Watch its future', ended: false, offer: true }
-        : this.life ? (this.life.playing ? { text: chipLine(this.life.drawn.kind, this.life.m0, this.life.fromNow), ended: false, skip: true }
+        : this.life ? (this.life.playing ? { text: chipLine(this.life.drawn.kind, this.life.m0, this.life.fromNow, this.life.drawn.teff, this.life.drawn.r), ended: false, skip: true }
           : { text: `Watched: ${the(this.life.star.name)}'s life`, ended: true, replay: true })
         : this.watch.state === 'idle' ? (this.canWatchLife() ? { text: 'Watch its life', ended: false, offer: true } : null)
         : this.watch.state === 'offered' ? { text: 'Watch what it does', ended: false, offer: true }

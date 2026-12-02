@@ -39,6 +39,16 @@ export function estimateStarRadius(absMag: number, teff: number): number {
   return SUN_RADIUS * (SUN_TEFF / teff) ** 2 * Math.pow(10, -0.2 * (mbol - SUN_MBOL));
 }
 
+/** A star's whole light (L☉, all wavelengths) from its visual absolute magnitude and temperature (K), on the same scale. */
+export function bolometricLight(absMag: number, teff: number): number {
+  return Math.pow(10, -0.4 * (absMag + bolometricCorrection(teff) - SUN_MBOL));
+}
+
+/** The visual absolute magnitude of a star of whole light `l` (L☉) and temperature `teff` (K): the inverse of the above. */
+export function absMagForLight(l: number, teff: number): number {
+  return SUN_MBOL - 2.5 * Math.log10(Math.max(l, 1e-30)) - bolometricCorrection(teff);
+}
+
 /** The visual absolute magnitude of a star of radius `rSun` (solar radii) and temperature `teff` (K): the inverse of the above. */
 export function absMagForRadius(rSun: number, teff: number): number {
   return SUN_MBOL - 5 * Math.log10(rSun * (teff / SUN_TEFF) ** 2) - bolometricCorrection(teff);

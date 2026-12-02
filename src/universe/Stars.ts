@@ -83,6 +83,11 @@ export class CatalogStar implements SpaceObject {
   measured: MeasuredStar | null = null;
   /** effective temperature (K): the catalogue's (from its colour), or as measured */
   teff: number;
+  /**
+   * While its life is watched (src/app/LifeShow.ts): the absolute magnitude it is drawn with, as its `teff` and `radius`
+   * are set then (null: its own). The catalogue's own stays in `absMag`, which matching it to the star tiles goes by.
+   */
+  lifeAbsMag: number | null = null;
   readonly parentObject = null;
   name: string;
   designations: string[];
@@ -209,4 +214,9 @@ export class CatalogStar implements SpaceObject {
     if (this.ref) rows.push(['Catalogue', `${this.ref.catalog.source.split(' (')[0]} — ${this.ref.catalog.license}`]);
     return rows;
   }
+}
+
+/** the absolute magnitude a star is drawn with: its own, or the one of a time of its life being watched */
+export function shownAbsMag(s: CatalogStar): number {
+  return s.lifeAbsMag ?? s.absMag;
 }

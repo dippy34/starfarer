@@ -12,7 +12,7 @@ import { BODY_VERT } from './shaders/body';
 import { EXO_BAKE_FRAG, EXO_FRAG } from './shaders/planet';
 import { LITE } from './shaders/xr';
 import { ExoPlanet as ExoPlanetClass, PlanetarySystem as SystemClass } from '../universe/Planets';
-import { CatalogStar } from '../universe/Stars';
+import { CatalogStar, shownAbsMag } from '../universe/Stars';
 import { ExoGround, ROCKY_TYPES } from '../universe/ExoTerrain';
 import { generatedLook, lightRing, type LookSpec, lookUniforms, ringMaterial } from './PlanetLook';
 import { earthLikeAtmosphere, type AtmosphereSpec, type ExoAtmosphere } from './Atmospheres';
@@ -319,7 +319,7 @@ export class ExoPlanetLayer {
       for (const p of sys.planets) {
         active.add(p);
         const d = this.draw(p);
-        if (live?.gone(p)) {
+        if (live?.gone(p) || sys.lifeGone.has(p)) {
           for (const o of [d.mesh, d.ring, d.orbit]) if (o) o.visible = false;
           continue;
         }
@@ -328,7 +328,7 @@ export class ExoPlanetLayer {
         const pr = Math.asin(Math.min(1, p.radius / Math.max(dist, p.radius * 1.0001))) / pixelAngle;
         toStar.copy(starRel).sub(rel);
         const ds = toStar.length();
-        const E = dark ? 0 : magToIrradiance(host.absMag + 5 * Math.log10(ds / PC) - 5);
+        const E = dark ? 0 : magToIrradiance(shownAbsMag(host) + 5 * Math.log10(ds / PC) - 5);
         // the eye adapts to the disk as it is drawn (like Solar System bodies: 1.5 x the mean albedo,
         // dark worlds kept darker than mid-grey)
         const radiance = (Math.min(1, 1.5 * Math.max(d.albedo, 0.15)) * E) / Math.PI;
@@ -384,7 +384,9 @@ export class ExoPlanetLayer {
           d.orbit.matrix.makeTranslation(starRel.x, starRel.y, starRel.z);
           d.orbit.matrixWorldNeedsUpdate = true;
         } else if (this.showOrbits) {
-          if (!d.orbit.userData.filled) {
+          // (drawn again as its star's life watched widens it: PlanetarySystem.lifeSpread)
+          if (!d.orbit.userData.filled || d.orbit.userData.spread !== sys.lifeSpread) {
+            d.orbit.userData.spread = sys.lifeSpread;
             const a = d.orbit.geometry.attributes.position as BufferAttribute;
             const per = p.spec.periodS / 86400;
             for (let i = 0; i < a.count; i++) {

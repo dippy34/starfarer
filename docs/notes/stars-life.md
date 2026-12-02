@@ -85,3 +85,27 @@ passes it: Mercury at the tip of the giant branch (186 R☉, k = 1.31); Venus st
 the Earth half the radius. Tides, which would drag them in (Schröder & Smith 2008 have the Earth swallowed), are not
 counted. The white dwarf is shown only 300 million years on because eq. 90's cooling (Mestel's) runs too fast later.
 
+## Other stars: weighed by their light and colour
+
+A catalogue star has no mass in the catalogue. Where its system's was measured (the archive's, its planets' orbits, a
+double star's) that is used; else it is weighed as a lone star is: the mass whose life passes nearest it on the
+Hertzsprung-Russell diagram (`src/sim/LifeTimeline.ts` `fitMass`: a decade of light and a tenth of a decade of
+temperature counted alike; 0.1 to 100 M☉ three per cent apart, then a tenth of that). Its light is R²T⁴ from its radius
+(measured for a few, else estimated from its magnitude) and temperature. At Z = 0.02:
+
+| star | light, temperature | weighed (M☉) | published | where it is |
+|---|---|---|---|---|
+| Betelgeuse | 109,000 L☉, 3,794 K (764 R☉ measured) | 19.2 | 16.5-19 | burning helium |
+| Rigel | 120,000 L☉, 12,100 K | 19.7 | 18-21 | crossing the gap |
+| Polaris | 1,260 L☉, 6,015 K | 5.3 | 5.4 | crossing the gap |
+| Spica | 20,000 L☉, 25,300 K | 12.5 | about 11 | main sequence |
+| Vega | 40 L☉, 9,600 K | 2.3 | 2.1 | main sequence |
+| the Sun | 1 L☉, 5,772 K | 1.00 | 1 | main sequence |
+| Proxima | 0.0017 L☉, 3,042 K | 0.13 | 0.12 | main sequence |
+| Arcturus | 170 L☉, 4,290 K | 1.5 | about 1.1 | giant branch |
+
+Arcturus is poor in metals (a third of the Sun's iron): hotter for its mass, it comes out heavier here. The light of a cool
+star from its visual magnitude with Torres's bolometric correction comes out low (Betelgeuse 40,000 L☉, a star of 14
+M☉): the radius and temperature are used instead. A star 0.3 or more from every burning point (a white dwarf, a brown
+dwarf) is not weighed.
+

@@ -66,14 +66,16 @@ export function plainLine(app: App, o: SpaceObject): string {
   if (o instanceof EmptySpace) return 'Nothing here has a mass: make something';
   const away = `${plainDistance(distanceTo(app, o))} away`;
   // (its kind from its colour and the size its spectrum gives: "Red supergiant", "Orange giant", "Red dwarf", "White star", 1 Dec 2026)
-  if (o instanceof CatalogStar) return `${capital(starKind(o.teff, o.spect))} · ${away}${o.distanceUncertain ? ' (distance uncertain)' : ''}`;
+  // (while its life is watched, what it is at that moment: "Red supergiant", "Neutron star")
+  const living = app.lifeKind(o);
+  if (o instanceof CatalogStar) return `${living ?? capital(starKind(o.teff, o.spect))} · ${away}${o.distanceUncertain ? ' (distance uncertain)' : ''}`;
   // (real or made up, said first: the owner could not tell a real planet of another star from the app's own)
   // (how far the planet itself is: at it, over its clouds, its star's distance read as the planet's, 28 Nov 2026)
   if (o instanceof ExoPlanet) return `${o.system.real ? 'Real planet' : 'Made-up planet'} of ${o.system.host.name} · ${away}`;
   if (o instanceof Body) {
     const made = o.meta.made ? ', made by you' : '';
     if ((o.meta.madeAs as { kind?: string } | undefined)?.kind === 'hole') return `Black hole${made} · ${away}`;
-    if (o.kind === 'star') return `${o.name === 'Sun' ? 'Our star' : 'Star'}${made} · ${away}`;
+    if (o.kind === 'star') return `${living ?? (o.name === 'Sun' ? 'Our star' : 'Star')}${made} · ${away}`;
     if (o.kind === 'moon') return `${capital(o.parent && o.parent.kind !== 'star' ? `${o.parent.name}'s moon` : moonWords(o))}${made} · ${away}`;
     const kind: Record<string, string> = { planet: 'Planet', dwarf: 'Dwarf planet', asteroid: 'Asteroid', tno: 'Icy world beyond Neptune', comet: 'Comet' };
     // (an asteroid by its kind of orbit, JPL's class: "Main-belt asteroid", "Near-Earth asteroid", "Jupiter Trojan")

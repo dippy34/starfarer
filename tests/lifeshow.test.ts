@@ -33,7 +33,7 @@ function setup() {
   system.update(JD);
   const { layer, calls } = renderer();
   const named = (n: string) => system.bodies.find((b) => b.name === n)!;
-  return { system, calls, show: new LifeShow(system.sun, system, layer), named };
+  return { system, calls, show: LifeShow.forSun(system.sun, system, layer), named };
 }
 
 /** the showing at u, the Solar System put where it then is */

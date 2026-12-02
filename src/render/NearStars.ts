@@ -2,7 +2,7 @@ import { AdditiveBlending, BufferAttribute, BufferGeometry, DynamicDrawUsage, Gr
 import { blackbodyRGB, luminance, magToIrradiance } from '../astro/photometry';
 import { PC, SUN_RADIUS } from '../core/units';
 import type { UPos } from '../core/upos';
-import type { CatalogStar } from '../universe/Stars';
+import { type CatalogStar, shownAbsMag } from '../universe/Stars';
 import { shapeAxis, shapeFlattening } from '../universe/StarShapes';
 import { BLOOM } from './shaders/bloom';
 import { BODY_VERT } from './shaders/body';
@@ -66,8 +66,22 @@ export class NearStarsLayer {
   private lastTime = 0;
   stars: CatalogStar[] = [];
 
+  /**
+   * A star's face for another temperature, size (R☉) and absolute magnitude: a time of its life watched
+   * (src/app/LifeShow.ts); `unstyle` gives it its own again.
+   */
+  restyle(s: CatalogStar, teff: number, radiusSun: number, absMag: number): void {
+    this.restyled.set(s, starLook(s.key, teff, radiusSun, absMag, false));
+  }
+  unstyle(s: CatalogStar): void {
+    this.restyled.delete(s);
+  }
+  private restyled = new Map<CatalogStar, StarLook>();
+
   /** The surface look of a star (stable per star). */
   look(s: CatalogStar): StarLook {
+    const restyled = this.restyled.get(s);
+    if (restyled) return restyled;
     // (a star's measured shape can arrive after it was first drawn, with its name: its look is then made anew)
     const key = s.shape ? `${s.key} as measured` : s.key;
     let l = this.looks.get(key);
@@ -135,7 +149,7 @@ export class NearStarsLayer {
       s.upos.sub(cam, rel);
       const d = rel.length();
       const dPc = d / PC;
-      const E = magToIrradiance(s.absMag + 5 * Math.log10(Math.max(dPc, 1e-12)) - 5);
+      const E = magToIrradiance(shownAbsMag(s) + 5 * Math.log10(Math.max(dPc, 1e-12)) - 5);
       const c = blackbodyRGB(s.teff);
       const L = luminance(c);
       const pxR = Math.asin(Math.min(1, s.radius / Math.max(d, s.radius * 1.0001))) / pixelAngle;

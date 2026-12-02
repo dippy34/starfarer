@@ -12,15 +12,25 @@ import {
 /** from this starting mass a star is a supergiant and ends in a supernova (between M_up and M_ec, near enough) */
 export const SUPERGIANT_MASS = 8;
 
-/** a phase's name, as the chip and the card say it */
-export function chapterName(kind: number, m0: number): string {
+/** a supergiant's colour from its temperature (K): red below 4,500, yellow to 7,500, blue above */
+function supergiantColour(teff: number): string {
+  return teff < 4500 ? 'Red' : teff < 7500 ? 'Yellow' : 'Blue';
+}
+
+/**
+ * A phase's name, as the chip and the card say it; a supergiant's by its colour at `teff` (K) where given (stripped by its
+ * winds near its end, one shrinks and heats: a red supergiant becomes a yellow or blue one), and one shrunk under 20 R☉
+ * (`r`) by then no supergiant at all: its hot core laid bare.
+ */
+export function chapterName(kind: number, m0: number, teff?: number, r?: number): string {
   const big = m0 >= SUPERGIANT_MASS;
+  const sg = r !== undefined && r < 20 ? 'Stripped to its hot core' : `${teff === undefined ? 'Red' : supergiantColour(teff)} supergiant`;
   switch (chapterOf(kind)) {
     case MS: return 'Burning hydrogen';
     case GAP: return big ? 'Swelling into a red supergiant' : 'Swelling';
-    case GIANT: return big ? 'Red supergiant' : 'Red giant';
+    case GIANT: return big ? sg : 'Red giant';
     case HE_BURNING: return 'Burning helium';
-    case EARLY_AGB: return big ? 'Red supergiant' : 'Red giant again';
+    case EARLY_AGB: return big ? sg : 'Red giant again';
     case LATE_AGB: return 'Shedding its outer layers';
     case HE_MS: return 'Wolf-Rayet star';
     case HE_WD:
@@ -36,8 +46,9 @@ export function chapterName(kind: number, m0: number): string {
 export function lifeYears(myr: number): string {
   const y = Math.abs(myr) * 1e6;
   if (y >= 1e12) return `${Number((y / 1e12).toPrecision(2)).toLocaleString('en-US')} trillion years`;
-  if (y >= 1e6) return yearsWords(y / 1e9);
+  // (rounded first, so that 999,999 years reads "1 million years", not "1,000,000 years")
   const two = Number(y.toPrecision(2));
+  if (two >= 1e6) return yearsWords(Math.max(y, 1e6) / 1e9);
   return `${two.toLocaleString('en-US')} years`;
 }
 
@@ -57,8 +68,8 @@ export function doingWords(kind: number, m0: number): string {
 }
 
 /** the watch chip's line, counted from now: "Red giant, 7.8 billion years from now" */
-export function chipLine(kind: number, m0: number, fromNow: number): string {
-  return `${chapterName(kind, m0)}, ${fromNow < 1e-9 ? 'now' : `${lifeYears(fromNow)} from now`}`;
+export function chipLine(kind: number, m0: number, fromNow: number, teff?: number, r?: number): string {
+  return `${chapterName(kind, m0, teff, r)}, ${fromNow < 1e-9 ? 'now' : `${lifeYears(fromNow)} from now`}`;
 }
 
 /** what is left, in words: "a white dwarf of 0.52 Suns, the size of the Earth" */

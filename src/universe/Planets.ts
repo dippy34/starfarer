@@ -308,6 +308,12 @@ export class PlanetarySystem {
   readonly hostMass: HostMass;
   /** set while live physics runs this system: its star and planets are where the simulation has them */
   live: LiveDraw | null = null;
+  /**
+   * While its star's life is watched (src/app/LifeShow.ts): its planets `lifeSpread` times as far out (slow mass loss,
+   * as SolarSystem.spread), and those swallowed not there.
+   */
+  lifeSpread = 1;
+  readonly lifeGone = new Set<ExoPlanet>();
 
   /**
    * `host`: a star, or a black hole (a system for god mode round it: src/app/Systems.ts holeSystem); `companions`: stars that go round
@@ -324,9 +330,10 @@ export class PlanetarySystem {
     this.hostMass = hostMass ?? (real ? { kg: 0, from: 'unknown' } : { kg: starProps(host as CatalogStar).mass * MSUN, from: 'generated' });
   }
 
-  /** Planet position relative to the star (m) at Julian date `jd`. */
+  /** Planet position relative to the star (m) at Julian date `jd` (widened while its star's life is watched: `lifeSpread`). */
   position(s: PlanetSpec, jd: number, out: Vector3): Vector3 {
-    return this.state(s, jd, out);
+    this.state(s, jd, out);
+    return this.lifeSpread === 1 ? out : out.multiplyScalar(this.lifeSpread);
   }
 
   /**

@@ -151,3 +151,39 @@ export function lifeFrom(points: LifePoint[], t: number): LifePoint[] {
   const first: LifePoint = { t, kind: a.kind, mt: a.mt + (b.mt - a.mt) * f, mc: a.mc + (b.mc - a.mc) * f, l: lerpLog(a.l, b.l), r: lerpLog(a.r, b.r) };
   return [first, ...points.slice(k)];
 }
+
+/** how far a point is from a star's light `l` (L☉) and temperature `t` (K) on the HR diagram, as `nearestNow` measures it */
+function hrDistance(p: LifePoint, ll: number, lt: number): number {
+  return (Math.log10(p.l) - ll) ** 2 + (10 * (Math.log10(teff(p.l, p.r)) - lt)) ** 2;
+}
+
+/** the nearest burning point of a life to (l, t), and how near */
+function nearestOf(points: LifePoint[], ll: number, lt: number): { i: number; d: number } {
+  let i = 0, d = Infinity;
+  for (let k = 0; k < points.length; k++) {
+    if (points[k].kind >= HE_WD) break;
+    const dk = hrDistance(points[k], ll, lt);
+    if (dk < d) { d = dk; i = k; }
+  }
+  return { i, d };
+}
+
+/**
+ * A star's mass from its light and colour, as astronomers weigh a star that has no partner to weigh it by: the mass
+ * whose life (StarLife) passes nearest where it is on the Hertzsprung-Russell diagram, and the point of that life
+ * nearest it (where the star is in its life now). Masses from 0.1 to 100 M☉ three per cent apart, then a tenth of
+ * that round the best. (At the Sun's metallicity: a star poorer in metals, as Arcturus, is hotter for its mass and
+ * comes out heavier than it is.)
+ */
+export function fitMass(l: number, t: number, lives: (m: number) => LifePoint[]): { m: number; life: LifePoint[]; now: number; off: number } {
+  const ll = Math.log10(l), lt = Math.log10(t);
+  let best = { m: 1, life: [] as LifePoint[], now: 0, off: Infinity };
+  const tryMass = (m: number) => {
+    const life = lives(m), n = nearestOf(life, ll, lt);
+    if (n.d < best.off) best = { m, life, now: n.i, off: n.d };
+  };
+  for (let m = 0.1; m <= 100; m *= 1.03) tryMass(m);
+  const around = best.m;
+  for (let k = -10; k <= 10; k++) if (k !== 0) tryMass(around * 1.003 ** k);
+  return { ...best, off: Math.sqrt(best.off) };
+}
