@@ -252,6 +252,18 @@ async function openWith(kind, url, init) {
   return { ctx, page };
 }
 
+/** a fresh browser of the kind on a slow phone: frames a quarter of a second apart, and its processor six times slower (Chrome's throttling) */
+async function openSlow(kind, url) {
+  const ctx = await context(kind);
+  await ctx.addInitScript(slowFrames);
+  const page = await ctx.newPage();
+  collectErrors(page, errors);
+  const cdp = await ctx.newCDPSession(page);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 });
+  await page.goto(url, { waitUntil: 'load' });
+  return { ctx, page };
+}
+
 /**
  * The card's prediction for a world (the simulation run ahead with every pull counted: src/app/Foresight.ts), as the
  * explorer gets it: Move on its card, a finger (or the mouse) put on the world and held still while the card says what
@@ -564,9 +576,11 @@ for (const kind of kinds) {
     check(on('Watch is offered, and from there they go on: the clock on, the galaxy made moving'),
       offered === 'Watch what it does' && went && JSON.stringify(on2.at) !== JSON.stringify(sent.at), `"${offered}"; ${on2.t} billion years`);
     if (kind === 'phone') {
-      // Skip, on a phone so slow that it is still going through when the finger comes: straight to the moment it was shared
-      const slow = await openWith(kind, s.url, slowFrames);
-      const going = await slow.page.waitForFunction(() => window.app.galaxyGod.replaying && getComputedStyle(document.querySelector('#hud .hud-watch .watch-skip')).display !== 'none', null, { timeout: 300000, polling: 100 }).then(() => true, () => false);
+      // Skip, on a phone so slow that it is still going through when the finger comes: straight to the moment it was shared.
+      // (Slow in its processor too, as a phone is: the replay works to a time budget each frame, so slow frames alone
+      // leave a fast machine done with it in a few; and watched for from the start, not after 30 frames.)
+      const slow = await openSlow(kind, s.url);
+      const going = await slow.page.waitForFunction(() => window.app?.galaxyGod?.replaying && getComputedStyle(document.querySelector('#hud .hud-watch .watch-skip')).display !== 'none', null, { timeout: 300000, polling: 100 }).then(() => true, () => false);
       await press(slow.page, '#hud .hud-watch .watch-skip').catch(() => undefined);
       const skipped = await slow.page.evaluate(() => !window.app.galaxyGod.replaying);
       await frames(slow.page, 3);
