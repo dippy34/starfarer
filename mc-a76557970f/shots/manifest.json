@@ -1,5 +1,59 @@
 [
  {
+  "id": "20261202-015458-75-000-asteroids-and-double-star",
+  "at": "2026-12-02T01:54:58+00:00",
+  "kind": "live",
+  "title": "75,000 asteroids, and double stars",
+  "text": "Tap any asteroid of the belt, or find it by name: it becomes a world with its real name, size and orbit, to move, throw or remove. And 83 double stars, like Sirius and Alpha Centauri, now go round each other on their measured orbits.",
+  "link": "",
+  "pictures": [
+   {
+    "src": "20261202-015458-75-000-asteroids-and-double-star-1.jpg",
+    "w": 780,
+    "h": 1688,
+    "caption": "Eros, tapped in the belt: a near-Earth asteroid"
+   }
+  ]
+ },
+ {
+  "id": "20261202-015457-simpler-words-everywhere",
+  "at": "2026-12-02T01:54:57+00:00",
+  "kind": "live",
+  "title": "Simpler words everywhere",
+  "text": "More is shorter, search lists the famous first and says what each thing is (\"red supergiant, 548 light years\"), and the ship's warnings are plain words.",
+  "link": "",
+  "pictures": [
+   {
+    "src": "20261202-015457-simpler-words-everywhere-1.jpg",
+    "w": 780,
+    "h": 1688,
+    "caption": "More, shorter"
+   },
+   {
+    "src": "20261202-015457-simpler-words-everywhere-2.jpg",
+    "w": 780,
+    "h": 1688,
+    "caption": "Search: the famous first, in plain words"
+   }
+  ]
+ },
+ {
+  "id": "20261202-015457-black-holes-you-can-move",
+  "at": "2026-12-02T01:54:57+00:00",
+  "kind": "live",
+  "title": "Black holes you can move",
+  "text": "Cygnus X-1, Sagittarius A* and the other real black holes now have Move, Add and Remove, not just Mass. Cygnus X-1's giant star goes round it on its real orbit, and what falls in is swallowed (Undo brings it back).",
+  "link": "",
+  "pictures": [
+   {
+    "src": "20261202-015457-black-holes-you-can-move-1.jpg",
+    "w": 780,
+    "h": 1688,
+    "caption": "Cygnus X-1 and its companion star"
+   }
+  ]
+ },
+ {
   "id": "20261201-192348-god-mode-at-every-star",
   "at": "2026-12-01T19:23:48+00:00",
   "kind": "live",
@@ -194,84 +248,6 @@
     "w": 390,
     "h": 844,
     "caption": "Big Blue, with its new name"
-   }
-  ]
- },
- {
-  "id": "20261127-114119-a-simpler-time-panel",
-  "at": "2026-11-27T11:41:19+00:00",
-  "kind": "live",
-  "title": "A simpler Time panel",
-  "text": "One way back: a big Back to now button that shows only when you are away from now. The speed in words: Real time, 1 minute a second, 2 days a second, backwards.",
-  "link": "",
-  "pictures": [
-   {
-    "src": "20261127-114119-a-simpler-time-panel-1.jpg",
-    "w": 390,
-    "h": 844,
-    "caption": "At real time: four buttons, the speed in words"
-   },
-   {
-    "src": "20261127-114119-a-simpler-time-panel-2.jpg",
-    "w": 390,
-    "h": 844,
-    "caption": "Two days a second backwards: Back to now appears"
-   }
-  ]
- },
- {
-  "id": "20261127-114119-make-your-own-worlds",
-  "at": "2026-11-27T11:41:19+00:00",
-  "kind": "live",
-  "title": "Make your own worlds",
-  "text": "God mode: on the Sun's card, Add now makes seven kinds of worlds of your own, each with a look of its own. While you place one: New look, Add rings, and a Colour slider. Saves and links keep it all.",
-  "link": "",
-  "pictures": [
-   {
-    "src": "20261127-114119-make-your-own-worlds-1.jpg",
-    "w": 390,
-    "h": 844,
-    "caption": "Add: the seven new worlds under the three from before"
-   },
-   {
-    "src": "20261127-114119-make-your-own-worlds-2.jpg",
-    "w": 960,
-    "h": 591,
-    "caption": "Six of the new kinds, just made"
-   },
-   {
-    "src": "20261127-114119-make-your-own-worlds-3.jpg",
-    "w": 390,
-    "h": 844,
-    "caption": "A gas giant with rings"
-   },
-   {
-    "src": "20261127-114119-make-your-own-worlds-4.jpg",
-    "w": 390,
-    "h": 844,
-    "caption": "The same giant, its colours turned with the Colour slider"
-   }
-  ]
- },
- {
-  "id": "20261127-091353-no-surprise-fast-forward-after-a",
-  "at": "2026-11-27T09:13:53+00:00",
-  "kind": "live",
-  "title": "No surprise fast-forward after an edit",
-  "text": "After a change, time stays as you had it, and the chip offers Watch: it plays what the change does until you stop it. (More, Show me what happens, brings back the automatic watch.)",
-  "link": "https://dippy34.github.io/starfarer/",
-  "pictures": [
-   {
-    "src": "20261127-091353-no-surprise-fast-forward-after-a-1.jpg",
-    "w": 390,
-    "h": 844,
-    "caption": "After an edit: Watch"
-   },
-   {
-    "src": "20261127-091353-no-surprise-fast-forward-after-a-2.jpg",
-    "w": 390,
-    "h": 844,
-    "caption": "Watching, until Stop"
    }
   ]
  }
