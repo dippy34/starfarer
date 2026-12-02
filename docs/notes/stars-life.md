@@ -73,3 +73,15 @@ mass's clock.
 - A life takes about a millisecond: 300 lives from 0.1 to 150 M☉ in 0.4 s.
 
 Not done: rotation (§7.2: it changes nothing above), binaries, and the paper's other metallicities.
+
+## In the app: the Sun's life, watched
+
+`src/app/LifeShow.ts` (HANDOFF.md, "Stars living and dying"): from the Sun's age (4.567 billion years, Bouvier & Wadhwa
+2010) to 300 million years after its white dwarf is left, in 40 seconds, chapter by chapter (`src/sim/LifeTimeline.ts`).
+The drawn Sun starts as the measured one and comes to the formulae's (0.956 L☉, 0.985 R☉ today) over the first 6 % of
+the showing. The worlds round it are k = M0/M times as far and 1/k as fast (slow mass loss: the orbit's angular momentum
+kept, its eccentricity too), and one is swallowed when the farthest the surface has reached in today's distances, R/k,
+passes it: Mercury at the tip of the giant branch (186 R☉, k = 1.31); Venus stays a tenth of the radius outside it there,
+the Earth half the radius. Tides, which would drag them in (Schröder & Smith 2008 have the Earth swallowed), are not
+counted. The white dwarf is shown only 300 million years on because eq. 90's cooling (Mestel's) runs too fast later.
+

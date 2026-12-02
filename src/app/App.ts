@@ -5,6 +5,7 @@ import { VIEW_CONE } from '../render/Cull';
 import { setUploadRenderer, uploadTexture, UPLOADS } from '../render/Uploads';
 import { blackbodyRGB, irradianceToMag, luminance, magToIrradiance, sunIrradianceAt } from '../astro/photometry';
 import { formatUtc, SimClock, utcToTdb, dateToJdUtc } from '../core/time';
+import { OBLIQUITY_J2000 } from '../core/frames';
 import { AU, DAY, formatDistance, PC, SUN_RADIUS } from '../core/units';
 import { G, L_SUN, luminosity, M_SUN, R_EARTH } from '../sim/physics';
 import { AtmospheresLayer, type AtmosphereData } from '../render/Atmospheres';
@@ -103,6 +104,8 @@ import { cannotWalkReason, isGasWorld, Walk } from './Walk';
 import { PERF } from '../perf/Perf';
 import { GalaxyLive } from './GalaxyLive';
 import { futureWords, GALAXY_LEFT_OUT, GalaxyGod, yearsWords } from './GalaxyGod';
+import { LifeShow } from './LifeShow';
+import { chipLine, lifeYears } from './lifeWords';
 import { GalaxySwarm } from '../render/GalaxySwarm';
 import { loadGalaxyMasses, type MassEntry } from '../universe/GalaxyMass';
 import { MADE_KINDS } from '../universe/MadeGalaxy';
@@ -432,6 +435,9 @@ export class App {
   private realAgain = 0;
   /** when a real black hole's mass was last changed (performance.now; 0: not lately): Undo is offered at the top for HOLE_UNDO_MS after, with no live physics */
   private holeAgain = 0;
+  /** the Sun's life being watched (src/app/LifeShow.ts), and the clock as it was before */
+  private life: LifeShow | null = null;
+  private lifeRate: RateState | null = null;
   /**
    * A world just made is being put in place (src/app/Mover.ts: place): whether time was paused
    * before it was made (null: the explorer has set the time since, which then stays as they set
@@ -1253,6 +1259,7 @@ export class App {
   // ------------------------------------------------------------------ the interface's requests (HudHost)
   /** What a button of the interface, or the key that stands for it, does. */
   act(action: HudAction): void {
+    if (this.lifeAct(action)) return;
     if (this.galaxyAct(action)) return;
     switch (action) {
       // (at a world with ground, the card's button lands on it: "its own little go on to it", the owner, 28 Nov 2026)
@@ -1335,6 +1342,66 @@ export class App {
    * card, Remove and Move; while galaxies are simulated, the watch, Undo, Back to reality and the Time
    * sheet act on them and their clock. True: done here.
    */
+  /**
+   * The Sun's life watched: offered in the watch chip while the Sun is chosen in the real Solar System and nothing
+   * else is watched; while it plays, Skip goes to its end, and at the end Watch again or the chip's close. Any other
+   * action closes it first and is done as ever.
+   */
+  private lifeAct(action: HudAction): boolean {
+    const life = this.life;
+    if (!life) {
+      if (action === 'watch-start' && this.canWatchLife()) { this.startLife(); return true; }
+      return false;
+    }
+    if (action === 'watch-skip') { life.skip(); return true; }
+    if (action === 'replay' || action === 'watch-start') { life.restart(); return true; }
+    if (action === 'watch-close' || action === 'watch-stop') { this.closeLife(); return true; }
+    this.closeLife();
+    return false;
+  }
+
+  /** the Sun is chosen, in the real Solar System, and nothing is being watched or changed */
+  private canWatchLife(): boolean {
+    const sun = this.system.sun;
+    return this.selection === sun && sun.valid && !this.physics.on && !this.galaxyGod?.on && this.watch.state === 'idle'
+      && !this.game.active && !this.walk.active && !this.vr.active;
+  }
+
+  private startLife(): void {
+    const sun = this.system.sun;
+    this.lifeRate = this.rateState();
+    this.clock.paused = true;
+    const life = (this.life = new LifeShow(sun, this.system, this.bodies));
+    this.hud.toast(life.summary().join(' '), 9);
+    // (framed from above the ecliptic, far enough out that the Earth's widened orbit stays in sight: 3.2 AU across the narrow side)
+    const pole = new Vector3(0, -Math.sin(OBLIQUITY_J2000), Math.cos(OBLIQUITY_J2000));
+    const from = this.rig.upos.sub(sun.upos, new Vector3()).normalize();
+    const flat = from.clone().addScaledVector(pole, -from.dot(pole));
+    if (flat.lengthSq() < 1e-6) flat.set(1, 0, 0);
+    const dir = flat.normalize().multiplyScalar(Math.cos(0.7)).addScaledVector(pole, Math.sin(0.7)).normalize();
+    this.rig.flyTo(sun, (3.2 * AU / Math.tan((this.rig.fov * Math.PI) / 360)) * this.rig.framing, 3, true, dir);
+  }
+
+  private closeLife(): void {
+    const life = this.life;
+    if (!life) return;
+    this.life = null;
+    life.close();
+    this.putRate(this.lifeRate);
+    this.lifeRate = null;
+    this.hud.toast(`Back to today: ${the(life.star.name)} as it is.`, 2.5);
+  }
+
+  /** the showing's step, before the Solar System is put where the clock says (which it widens round the Sun) */
+  private tickLife(dt: number): void {
+    const life = this.life;
+    if (!life) return;
+    if (this.selection !== life.star || this.physics.on) { this.closeLife(); return; }
+    life.frame(Math.min(dt, 0.25));
+    const news = life.news.splice(0);
+    if (news.length) this.hud.toast(news.join(' '), life.playing ? 4 : 8);
+  }
+
   private galaxyAct(action: HudAction): boolean {
     const gg = this.galaxyGod, sel = this.selection;
     if (!gg) return false;
@@ -4736,6 +4803,7 @@ export class App {
       flight.step();
     }
     const jd = this.clock.jdTdb;
+    this.tickLife(rawDt);
     this.system.update(jd, this.clock.paused ? 0 : Math.sign(this.clock.rate), this.simFocus());
     if (this.physics.on) {
       // (another star's system: its rails at the date first, as the Solar System's ephemeris above; then the simulation's places)
@@ -4746,7 +4814,8 @@ export class App {
     }
     this.solar.tend(jd);
     this.lookAhead(rawDt);
-    this.small.present = this.solar.sunAsWas;
+    // (the belt and the comets are not drawn widened as the Sun's life is watched: they go)
+    this.small.present = this.solar.sunAsWas && !this.life;
     this.small.hide(this.solar.away);
     this.small.carry(this.solar.carried, this.rig.upos, this.system.sun);
     this.drawExo(jd);
@@ -4756,9 +4825,9 @@ export class App {
     this.tickGalaxies(rawDt);
     // planets and spacecraft move before the camera follows its anchor (which may be one of them)
     for (const sys of this.activeSystems) sys.update(jd);
-    // (the real spacecraft flew their paths in the real Solar System: in live physics they have none)
+    // (the real spacecraft flew their paths in the real Solar System: in live physics they have none, nor in the Sun's life watched)
     for (const c of this.craft.craft) {
-      if (this.solar.on) c.valid = false;
+      if (this.solar.on || this.life) c.valid = false;
       else c.update(jd);
     }
     HITCH.lap('ephemeris');
@@ -5215,13 +5284,15 @@ export class App {
       realWhat: where ? `${where}'s real orbits again` : 'the real Solar System again',
       undo: galaxiesOn ? gg.canUndo : this.history.size > 0 && (this.physics.on || this.realAgain > 0 || this.hasHoleStep()),
       // (one short line, a phone's width beside the place chip: "1.3 billion years on"; the Time sheet says it is the galaxies' clock)
-      era: galaxiesOn ? { when: gg.when(), line: '' } : null,
+      era: galaxiesOn ? { when: gg.when(), line: '' } : this.life ? { when: this.life.fromNow < 1e-9 ? 'Today' : `${lifeYears(this.life.fromNow)} on`, line: '', whose: `${the(this.life.star.name).replace(/^t/, 'T')}'s life, from today` } : null,
       realAgain: !this.physics.on && this.realAgain > 0 && this.history.size > 0,
       holeUndo: this.holeAgain > 0 && this.hasHoleStep(),
       watch: galaxiesOn ? (gg.replaying ? { text: `Replaying: ${gg.replayWords()}`, ended: false, skip: true }
         : gg.watching || gg.rate > 0 ? { text: `Watching: ${gg.speed()}`, ended: false } : gg.offered ? { text: 'Watch what it does', ended: false, offer: true } : null)
         : future ? { text: 'Watch its future', ended: false, offer: true }
-        : this.watch.state === 'idle' ? null
+        : this.life ? (this.life.playing ? { text: chipLine(this.life.drawn.kind, this.life.m0, this.life.fromNow), ended: false, skip: true }
+          : { text: `Watched: ${the(this.life.star.name)}'s life`, ended: true, replay: true })
+        : this.watch.state === 'idle' ? (this.canWatchLife() ? { text: 'Watch its life', ended: false, offer: true } : null)
         : this.watch.state === 'offered' ? { text: 'Watch what it does', ended: false, offer: true }
         : this.watch.watching ? { text: slowed ? `Slowed: ${rateWords(runs)}` : `Watching: ${rateWords(this.watch.rate)}`, ended: false }
           : { text: `Watched: ${spanWords(this.watch.shown)}`, ended: true, replay: !!this.replayFrom },

@@ -2023,7 +2023,8 @@ ORB6's AC orbit is graded 5); a pair with planets of its own keeps its planets' 
    impostor from outside.
 3. Unity port planning (the data pipeline outputs are engine-agnostic JSON/JPEG).
 4. Gravity for real, the owner's plan after step 1 (above): things that break and hit (done 1 Dec: "Breaking and hitting" above), black holes
-   that pull and eat, stars that live and die, deep time, the rest of God mode, a story mode; and
+   that pull and eat, stars that live and die (the Sun's life to watch, 2 Dec: "Stars living and dying" below; other stars next),
+   deep time, the rest of God mode, a story mode; and
    for step 1 itself the stepping in a Web Worker and the powers in the headset.
 
 ## The offline copy (task/offline)
@@ -3145,3 +3146,50 @@ computer's 36,000 here; now 4.3 s and 11 s. The watch steps three times as far i
 replay takes a third of the time. (Working the big galaxies' pull out inline in the loop was tried: the same to the bit,
 no faster: V8 inlines `StarPull.pull` already.) *Check:* unit galaxylive, "the stars step as they did when each step
 worked out every pull twice" (kept and worked out again, to the bit, across a mass change and a move; half the pulls).
+
+## Stars living and dying (2 Dec 2026)
+
+The plan's next step after the galaxies: a star's whole life worked out, not drawn by hand. *The science:*
+`src/sim/StarLife.ts`, Hurley, Pols & Tout (2000) at Z = 0.02 with the zero-age main sequence of Tout et al. (1996): a
+star of 0.1 to 100 M☉ from its first day to a white dwarf, neutron star or black hole (Belczynski et al. 2002 for their
+masses), with its winds, re-ageing as it loses mass, and the authors' time steps; a life in about a millisecond. Its white
+dwarfs lie on the paper's Figure 18 within 0.004 M☉ from 1.25 to 7.5 M☉. `docs/notes/stars-life.md` has every place the
+paper and the authors' code differ and which was followed. `src/sim/LifeTimeline.ts`: a life as chapters to watch (each
+phase a share of the showing: the square root of its steps, at least 8 %, a tenth for the remnant), the point nearest a
+star's light and colour (to start a real star where it is), and a life from an exact age (`lifeFrom`).
+`src/app/lifeWords.ts`: each phase's name, the chip's line ("Red giant, 7.6 billion years from now") and the card's
+sentences.
+
+*The Sun's life, watched* (`src/app/LifeShow.ts`): with the Sun chosen in the real Solar System (no live physics, nothing
+watched, not in the ship or walking), the watch chip offers "Watch its life". Tapped: a toast of three sentences ("Now
+burning hydrogen, for 6.4 billion years more. At its biggest, a red giant 224 times its size now. In 7.9 billion years it
+has blown its outer layers away, and what is left is a white dwarf of 0.52 Suns, the size of the Earth."), the clock
+stands (paused; the clock chip reads the life's own time, "7.6 billion years on", the Time sheet "The Sun's life, from
+today"), the camera flies out to frame 3.2 AU from above the planets' plane, and 40 seconds take it from its age (4.567
+billion years, Bouvier & Wadhwa 2010) to 300 million years after its white dwarf is left (white-hot still: eq. 90's
+cooling runs too fast later). The chip names the chapter and the time from now, with Skip; at the end "Watched: the
+Sun's life" with Replay and its close. Each frame (`App.tickLife`, before the Solar System is placed) sets the Sun's
+radius, temperature, magnitude and pull; `BodiesLayer.restyle` gives it the generated face of what it is then (a giant's
+big cells, a white dwarf's), its map put aside, and `unstyle` its own again (it keeps its own face while it still burns
+hydrogen); `BodiesLayer.sunLight` colours its glow and its light on the worlds; `SolarSystem.sunShine` is its light on them
+(2,000 times today's at the tip). `SolarSystem.lifeSpread` puts every world round it k = M0/M times as far and 1/k times
+as fast, its moons with it: slow mass loss widens an orbit so and keeps its shape, and the orbit lines, drawn from where a
+world is and how it moves, widen with it. A world is swallowed (`SolarSystem.lifeGone`: not there, no label, no orbit)
+when the farthest the surface has reached, in today's distances (R/k), passes its distance today: Mercury, at the tip
+of the giant branch; Venus comes within a tenth of the surface there (the star 186 R☉, Venus drifted out to 0.95 AU),
+the Earth within half again its radius (tides, which would drag them in, are not counted). Skip swallows the same. The belt, the comets and the spacecraft, which do not drift with it, are not drawn
+while it plays. Closed (its ✕, Stop, choosing something else, or any other action first), everything is as it was to the
+bit, "Back to today: the Sun as it is.". It is a showing, not a change: nothing of it goes into a save or a link, and
+Undo has nothing to undo.
+
+Found on the way: Pluto, where the ephemeris file does not reach (before it loads, or outside 1849-2150), kept its own
+body's place from frame to frame, and its offset from the Pluto-Charon barycentre was taken off again every frame: it
+crept 1,400 km a frame (and would keep whatever had moved it). Its barycentre is kept now, and the body put from it as
+ever (`SolarSystem.plutoKept`). *Checks:* unit starlife (12), lifetimeline (5), lifeshow (6), plutokept (1); stars,
+"life:" (13, on a phone, frames stepped by hand).
+
+Next for it: other stars (Betelgeuse's supernova, Rigel, Sirius A): a catalogue star's `teff` and `radius` can be set
+but its `absMag` is read-only and its face is kept by its key (`NearStars.look`); the end kept as a change of god mode
+(the Mass power widening orbits as 1/M, not at once); a supernova's flash and its worlds flung free when a star loses
+more than half its mass at once.
+

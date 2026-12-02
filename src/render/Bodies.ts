@@ -685,7 +685,8 @@ export class BodiesLayer {
     const mapInfo = texKey ? this.manifest.maps[texKey] : undefined;
     const isStar = b.kind === 'star';
     // (a sun the explorer has made is the Sun over again, with a surface of its own)
-    const look = isStar ? starLook(b.name.toLowerCase(), b.teff, 1, 4.83, mapInfo?.regions ?? true) : null;
+    const rs = this.restyled.get(b);
+    const look = !isStar ? null : rs ? starLook(b.name.toLowerCase(), rs.teff, rs.r, rs.absMag, false) : starLook(b.name.toLowerCase(), b.teff, 1, 4.83, mapInfo?.regions ?? true);
     if (look) this.sunLooks.set(b, { look, turned: 0 });
     const mat = new ShaderMaterial({
       name: isStar ? 'sun-surface' : 'body',
@@ -996,6 +997,8 @@ export class BodiesLayer {
         u.uTime.value = this.time;
         const star = this.sunLooks.get(b);
         if (star) {
+          // (a star restyled for another time of its life: its own map stays aside, also when it arrives late)
+          if (this.restyled.has(b) && u.uHasMap) u.uHasMap.value = 0;
           u.uClipScale.value = Math.min(1, STAR_NEAR / Math.max(view.rel.length(), 1));
           star.turned += dt * turnShare(star.look, b.radius, view.rel.length(), Math.sqrt(this.psf.uPixelSA.value));
           applyStarLook(u, star.look, this.time, star.turned);
@@ -1007,6 +1010,8 @@ export class BodiesLayer {
           u.uSunIrr.value = sunIrradianceAt(rSun, sunLight);
           // (a world made round another star in the colour of that star's light, as its own planets are: TRAPPIST-1's is red)
           if (sun && this.system.isGuest(b) && u.uSunColor) (u.uSunColor.value as Vector3).fromArray(this.lightColour(sun.teff));
+          // (and the Sun's own, which a life watched changes: src/app/LifeShow.ts)
+          else if (sun === this.system.sun && u.uSunColor) (u.uSunColor.value as Vector3).fromArray(this.sunColor);
         } else if (b.kind !== 'star') u.uSunIrr.value = 0;
         // the cloud layer is painted on the surface: close up it would lie on the mountains, so it
         // fades out on descent, between 150 and 50 km up (no cloud layer to fly through yet)
@@ -1132,6 +1137,29 @@ export class BodiesLayer {
       (ring.material as ShaderMaterial).dispose();
       this.lookedRings.delete(gone);
     }
+  }
+
+  /**
+   * A star's face for another temperature, size (R☉) and absolute magnitude: a time of its life watched
+   * (src/app/LifeShow.ts). Its own map is put aside (the Sun's granules would be wrong on a red giant): the face is the
+   * generated one, of a giant, a supergiant or a white dwarf as these say. `unstyle` gives it its own face again.
+   */
+  restyle(b: Body, teff: number, radiusSun: number, absMag: number): void {
+    this.restyled.set(b, { teff, r: radiusSun, absMag });
+    const star = this.sunLooks.get(b);
+    if (star) star.look = starLook(b.name.toLowerCase(), teff, radiusSun, absMag, false);
+  }
+  unstyle(b: Body): void {
+    if (!this.restyled.delete(b)) return;
+    this.changed(b);
+  }
+  private restyled = new Map<Body, { teff: number; r: number; absMag: number }>();
+
+  /** the Sun's light in the colour of `teff` (K): its glow and the light on the worlds round it (null: the Sun's own again) */
+  sunLight(teff: number | null): void {
+    const t = teff === null ? this.system.sun.teff : Math.round(teff / 25) * 25;
+    const sc = blackbodyRGB(t), L = luminance(sc);
+    this.sunColor = [sc[0] / L, sc[1] / L, sc[2] / L];
   }
 
   /** the colour of a star's light of `teff` (K), its luminance 1 (as `sunColor`): worked out once a temperature */

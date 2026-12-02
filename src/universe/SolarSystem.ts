@@ -122,6 +122,16 @@ export class SolarSystem {
   private homeMoons = new Map<Body, Body[]>();
   /** bodies the explorer has taken away: not there, whatever the ephemeris says */
   private gone = new Set<Body>();
+  /**
+   * While the Sun's life is watched (src/app/LifeShow.ts): its light as a multiple of today's; every world round it
+   * `lifeSpread` times as far out and as slow (mass lost slowly widens each orbit so, its shape kept), its moons with
+   * it; and the worlds it has swallowed, not there.
+   */
+  sunShine = 1;
+  lifeSpread = 1;
+  /** Pluto's barycentre where the ephemeris last had it (none before it has) */
+  private plutoKept = { pos: new Vector3(), vel: new Vector3() };
+  readonly lifeGone = new Set<Body>();
   /** the stars that shine in the system now */
   private lit: Body[] = [];
   /**
@@ -271,7 +281,7 @@ export class SolarSystem {
 
   /** A star's light as a multiple of the Sun's, from its absolute magnitude. */
   brightness(star: Body): number {
-    return star === this.sun ? 1 : Math.pow(10, -0.4 * (star.absMag - this.sun.absMag));
+    return star === this.sun ? this.sunShine : Math.pow(10, -0.4 * (star.absMag - this.sun.absMag));
   }
 
   /** A body made round another star is drawn, found and named with this system's, lit as `light` says (see `guests`). */
@@ -509,11 +519,16 @@ export class SolarSystem {
           b.pos.addScaledVector(v, 1e3);
           b.vel.addScaledVector(v2, 1e3 / DAY);
         }
+        if (b.id === 999) { this.plutoKept.pos.copy(b.pos); this.plutoKept.vel.copy(b.vel); }
       } else if (b.id === 10) {
         b.pos.set(0, 0, 0);
         b.vel.set(0, 0, 0);
       } else if (b.id === 999) {
-        // Pluto outside DE coverage: no approximate elements published; keep last known position.
+        // Pluto outside DE coverage: no approximate elements published; its barycentre kept where the ephemeris last had
+        // it, the body put from it below as ever. (Keeping the body's own place, as before, moved it every frame by its
+        // offset from the barycentre, 1,400 km a frame, and kept whatever else had moved it.)
+        b.pos.copy(this.plutoKept.pos);
+        b.vel.copy(this.plutoKept.vel);
         b.valid = b.pos.lengthSq() > 0;
       } else {
         const name = b.id === 399 ? 'EMB' : APPROX_NAME[b.id];
@@ -605,6 +620,8 @@ export class SolarSystem {
       b.vel.copy(this.sun.vel).add(r.vel);
     }
 
+    if (this.lifeSpread !== 1) this.spread(this.lifeSpread);
+
     // 5) Absolute positions and orientation (outside the focus a sixteenth a frame: dots on screen)
     for (let i = 0; i < this.bodies.length; i++) {
       const b = this.bodies[i];
@@ -612,7 +629,37 @@ export class SolarSystem {
       if (!focus || b.kind === 'star' || b.kind === 'planet' || focus.has(b) || (i & 15) === (frame & 15)) this.updateOrientation(b, jd);
     }
     for (const b of this.gone) b.valid = false;
+    for (const b of this.lifeGone) b.valid = false;
   }
+
+  /**
+   * Every world round the Sun k times as far from it and 1/k times as fast about it, its moons going with it: what
+   * slow mass loss does to an orbit (a ∝ 1/M, the eccentricity kept: the position scaled by k and the velocity by
+   * 1/k keep its angular momentum, and with GM/k its energy gives k times the axis).
+   */
+  private spread(k: number): void {
+    const sun = this.sun, shift = this.spreadShift, pool = this.spreadPool;
+    shift.clear();
+    let n = 0;
+    for (const b of this.bodies) {
+      if (b.parent !== sun || !b.valid) continue;
+      if (n === pool.length) pool.push([new Vector3(), new Vector3()]);
+      const d = pool[n++];
+      d[0].subVectors(b.pos, sun.pos).multiplyScalar(k - 1);
+      d[1].subVectors(b.vel, sun.vel).multiplyScalar(1 / k - 1);
+      shift.set(b, d);
+    }
+    for (const b of this.bodies) {
+      let a: Body | null = b;
+      while (a && a.parent !== sun) a = a.parent;
+      const s = a ? shift.get(a) : undefined;
+      if (!s) continue;
+      b.pos.add(s[0]);
+      b.vel.add(s[1]);
+    }
+  }
+  private spreadShift = new Map<Body, [Vector3, Vector3]>();
+  private spreadPool: [Vector3, Vector3][] = [];
 
   /**
    * A body's orientation at `jd` for where it is and how it moves now. (`update` works it out for

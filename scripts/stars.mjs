@@ -12,6 +12,8 @@
 //     slowed from close by, where the eye would not follow it
 //   - every kind of star has a face of its own: a red supergiant's deep red and coarse, a hot
 //     star's blue and nearly smooth
+//   - the Sun's whole life watched from the watch chip (src/app/LifeShow.ts): a red giant drawn at its size,
+//     Mercury swallowed, the worlds drifting out as it loses mass, a white dwarf at the end, and all as it was again
 // Usage: node scripts/stars.mjs [baseUrl] [outDir]
 import { collectErrors, launchBrowser } from './lib/browser.mjs';
 import { phoneContext } from './lib/touch.mjs';
@@ -311,6 +313,108 @@ for (const [name, dist] of [['Betelgeuse', 4], ['Proxima Centauri', 4], ['Sirius
     `median ${rgb(p.median)}, fine contrast ${p.fine.map((v) => v.toFixed(3)).join(', ')}`);
   check('Sirius is blue-white and nearly smooth: a face all the same, not a plate', s.median[2] > s.median[0] + 20 && Math.max(...s.fine) < 0.6 * Math.min(...p.fine) && Math.min(...s.fine) > 0.004 && s.burnt < 0.03,
     `median ${rgb(s.median)}, fine contrast ${s.fine.map((v) => v.toFixed(4)).join(', ')}`);
+}
+
+// ------------------------------------------------------------------------- the Sun's whole life, watched
+// (src/app/LifeShow.ts: the formulae of src/sim/StarLife.ts shown chapter by chapter, from today, the clock standing)
+{
+  const page = await ctx.newPage();
+  collectErrors(page, errors);
+  await page.goto(`${base}?menu=0&target=Sun&dist=40&time=2026-10-01T20:00:00Z&paused=1`, { waitUntil: 'load' });
+  await page.waitForFunction(() => window.app && window.app.frameCount > 30 && !document.getElementById('boot'), null, { timeout: 600000 });
+  await page.evaluate(() => window.app.renderer.gl.setAnimationLoop(null));
+  await settle(page, 5);
+  const chip = () => page.evaluate(() => {
+    const w = document.querySelector('#hud .hud-watch');
+    const seen = (sel) => { const e = w.querySelector(sel); return !!e && !e.hidden && getComputedStyle(e).display !== 'none'; };
+    return { shown: !w.hidden, text: w.querySelector('.watch-text').textContent, start: seen('.watch-start') ? w.querySelector('.watch-start').textContent.trim() : '', skip: seen('.watch-skip'), replay: seen('.watch-replay') };
+  });
+  const toast = () => page.evaluate(() => document.querySelector('#hud .hud-toast').textContent);
+  const world = () => page.evaluate(() => {
+    const a = window.app, sun = a.system.sun, of = (n) => a.system.bodies.find((b) => b.name === n);
+    const earth = of('Earth');
+    return {
+      jd: a.clock.jdTdb, paused: a.clock.paused, sunR: sun.radius / 695700e3, radius: sun.radius, teff: sun.teff, gm: sun.gm,
+      earth: earth.pos.clone().sub(sun.pos).toArray(), earthAU: earth.pos.distanceTo(sun.pos) / 1.495978707e11,
+      mercury: of('Mercury').valid, venus: of('Venus').valid, belt: a.small.present, craft: a.craft.craft.some((c) => c.valid),
+      spread: a.life?.spread ?? 1, shine: a.system.sunShine, kind: a.life?.drawn.kind ?? null, swallowed: a.life?.swallowed.map((b) => b.name) ?? [],
+      clock: document.querySelector('#hud .clock b').textContent, whose: document.querySelector('#hud .time-clock').textContent,
+    };
+  });
+  const offered = await chip();
+  check('life: with the Sun chosen the watch chip offers "Watch its life"', offered.shown && offered.start === 'Watch its life', JSON.stringify(offered));
+  const before = await world();
+  await page.tap('#hud .hud-watch .watch-start');
+  await settle(page, 2);
+  const said = await toast();
+  check('life: tapped, a few plain sentences say what its life will be',
+    /^Now burning hydrogen, for 6\.\d billion years more\. At its biggest, a red giant 2\d\d times its size now\. In 7\.\d billion years it has blown its outer layers away, and what is left is a white dwarf of 0\.52 Suns, the size of the Earth\.$/.test(said), `"${said}"`);
+  const going = await world();
+  check("life: the date stands still and the clock chip reads the life's own time from today, paused", going.jd === before.jd && going.paused && /^[\d,.]+ (million|billion) years on$/.test(going.clock) && going.whose === "The Sun's life, from today",
+    `${going.clock} / ${going.whose}; jd ${going.jd - before.jd}`);
+  // (the camera framing it from above the planets' plane; then the tip of the giant branch, which the showing passes)
+  await settle(page, 35);
+  // (the tip: the giant branch's last point, where its chapter's showing has come to it; held there while it is measured)
+  await page.evaluate(() => {
+    const l = window.app.life, ch = l.timeline.chapters, k = ch.findIndex((c) => c.kind === 3), c = ch[k];
+    l.held = true;
+    l.u = c.start + (c.share * (c.last - c.first)) / (ch[k + 1].first - c.first);
+  });
+  await settle(page, 1);
+  await page.evaluate(() => { const a = window.app; a.hud.setHidden(true); a.labels.enabled = false; a.orbits.enabled = false; });
+  const giant = await measure(page);
+  const tip = await world();
+  const expectR = await page.evaluate(() => {
+    const a = window.app, sun = a.system.sun, d = a.rig.upos.sub(sun.upos, sun.pos.clone()).length();
+    const H = a.renderer.gl.domElement.height, fov = (a.rig.fovY * Math.PI) / 180;
+    return (Math.asin(Math.min(1, sun.radius / d)) / fov) * H;
+  });
+  await page.screenshot({ path: path.join(outDir, 'stars-life-giant.png') });
+  await page.evaluate(() => { const a = window.app; a.hud.setHidden(false); a.labels.enabled = true; a.orbits.enabled = true; });
+  await settle(page, 1);
+  const tipChip = await chip();
+  await page.evaluate(() => { window.app.life.held = false; });
+  check('life: at the tip of the giant branch the Sun is a red giant of more than 150 Suns across, drawn that size, deep orange-red',
+    tip.sunR > 150 && tip.kind === 3 && Math.abs(giant.R / expectR - 1) < 0.15 && giant.median[0] > 150 && giant.median[1] < 0.75 * giant.median[0] && giant.median[2] < 0.5 * giant.median[0],
+    `${tip.sunR.toFixed(0)} R☉, ${Math.round(tip.teff)} K; disk ${giant.R.toFixed(0)} px (${expectR.toFixed(0)} expected), median ${rgb(giant.median)}`);
+  check('life: the chip names the chapter and how far from now, with Skip', /^Red giant, 7\.\d billion years from now$/.test(tipChip.text) && tipChip.skip, JSON.stringify(tipChip));
+  check('life: Mercury, which it reached, is swallowed (and said so); Venus and the Earth are not',
+    !tip.mercury && tip.venus && JSON.stringify(tip.swallowed) === '["Mercury"]' && (await toast()) === 'Mercury was swallowed by the Sun.', `${JSON.stringify(tip.swallowed)}; "${await toast()}"`);
+  const k = tip.spread, r0 = before.earth, r1 = tip.earth;
+  const off = Math.hypot(r1[0] - k * r0[0], r1[1] - k * r0[1], r1[2] - k * r0[2]) / Math.hypot(...r1);
+  check('life: the Earth has drifted out as the Sun lost mass, k = M0/M times as far (a quarter of its mass gone: 1.3 times)', k > 1.25 && k < 1.35 && off < 1e-9, `k ${k.toFixed(4)}, ${tip.earthAU.toFixed(4)} AU (${off.toExponential(1)} off)`);
+  check('life: the belt and the spacecraft, which do not drift with it, are not drawn while it is watched', !tip.belt && !tip.craft && before.belt);
+  // Skip: to its end
+  await page.tap('#hud .hud-watch .watch-skip');
+  await settle(page, 2);
+  const end = await world(), endChip = await chip(), endSaid = await toast();
+  check('life: Skip goes to its end: a white dwarf, white-hot, the size of the Earth', end.kind === 11 && end.sunR < 0.02 && end.teff > 5000, `${end.sunR.toFixed(4)} R☉, ${Math.round(end.teff)} K`);
+  check('life: and says so, with the worlds 1.9 times as far out; the chip says it was watched, with Replay',
+    /^The Sun is a white dwarf of 0\.52 Suns, the size of the Earth now, 8\.\d billion years from today\. The worlds it did not swallow are 1\.9 times as far from it as today\.$/.test(endSaid)
+      && endChip.text === "Watched: the Sun's life" && endChip.replay && Math.abs(end.spread * 0.52 - 1) < 0.02, `"${endSaid}" / ${JSON.stringify(endChip)}`);
+  await page.screenshot({ path: path.join(outDir, 'stars-life-end.png') });
+  // Replay: from today again, Mercury back
+  await page.tap('#hud .hud-watch .watch-replay');
+  await settle(page, 2);
+  const again = await world(), againChip = await chip();
+  check('life: Replay goes through it again from today, Mercury back until it is reached', again.mercury && again.kind === 1 && /^Burning hydrogen, [\d,.]+ (million|billion) years from now$/.test(againChip.text) && againChip.skip,
+    `${JSON.stringify(againChip)}`);
+  // closed: everything as it was
+  await page.tap('#hud .hud-watch .watch-skip');
+  await settle(page, 1);
+  await page.tap('#hud .hud-watch .watch-close');
+  await settle(page, 3);
+  const after = await world(), afterChip = await chip();
+  check('life: closed, the Sun and its worlds are as they were to the bit, the clock as it was, and it is offered again',
+    after.radius === before.radius && after.teff === before.teff && after.gm === before.gm && JSON.stringify(after.earth) === JSON.stringify(before.earth)
+      && after.mercury && after.belt && after.jd === before.jd && after.paused === before.paused && after.shine === 1 && afterChip.start === 'Watch its life'
+      && (await toast()) === 'Back to today: the Sun as it is.', `${JSON.stringify(afterChip)}; "${await toast()}"`);
+  // and not offered with another world chosen
+  await page.evaluate(() => { const a = window.app; a.select(a.system.bodies.find((b) => b.name === 'Earth')); });
+  await settle(page, 2);
+  const earthChip = await chip();
+  check('life: with the Earth chosen it is not offered', !earthChip.shown || earthChip.start !== 'Watch its life', JSON.stringify(earthChip));
+  await page.close();
 }
 
 console.log(errors.length ? `console errors:\n${errors.slice(0, 10).join('\n')}` : 'no console errors');

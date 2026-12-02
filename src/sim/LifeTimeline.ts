@@ -136,3 +136,18 @@ export function endsInSupernova(points: LifePoint[]): boolean {
   const e = points[points.length - 1].kind;
   return e === NEUTRON_STAR || e === BLACK_HOLE || e === NOTHING;
 }
+
+/**
+ * The life from time `t` on (Myr since the zero-age main sequence): its first point put at t exactly, between the two
+ * it falls between (light and size as their logarithms), so that a star of known age (the Sun, 4.57 billion years)
+ * starts where it is, not at the step before.
+ */
+export function lifeFrom(points: LifePoint[], t: number): LifePoint[] {
+  const k = points.findIndex((p) => p.t > t);
+  if (k <= 0) return k === 0 ? points.slice() : points.slice(-1);
+  const a = points[k - 1], b = points[k];
+  const f = (t - a.t) / (b.t - a.t);
+  const lerpLog = (x: number, y: number) => Math.exp(Math.log(x) + (Math.log(y) - Math.log(x)) * f);
+  const first: LifePoint = { t, kind: a.kind, mt: a.mt + (b.mt - a.mt) * f, mc: a.mc + (b.mc - a.mc) * f, l: lerpLog(a.l, b.l), r: lerpLog(a.r, b.r) };
+  return [first, ...points.slice(k)];
+}

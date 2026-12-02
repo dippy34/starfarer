@@ -180,7 +180,8 @@ export interface HudState {
    * The galaxies' own clock, while galaxies are simulated (src/app/GalaxyGod.ts), in place of the date:
    * how far on it is ("Now", "1.1 billion years on") and how it goes ("galaxy time", "paused").
    */
-  era?: { when: string; line: string } | null;
+  /** a clock of its own (the galaxies', a star's life watched): what it reads, a line under it, and what clock it is (the Time sheet) */
+  era?: { when: string; line: string; whose?: string } | null;
   /** the real Solar System has just come back (Back to reality, or its first change undone): Undo is offered at the top for a moment */
   realAgain: boolean;
   /** a real black hole's mass was just changed, with no live physics on: the pill at the top is Undo for a moment, as after Back to reality */
@@ -1085,7 +1086,7 @@ export class Hud {
     this.$('.clock small').hidden = !!era && !s.paused && !era.line;
     this.$('.clock').classList.toggle('paused', s.paused);
     setText(this.$('.time-date'), era ? era.when : longDay(day));
-    setText(this.$('.time-clock'), era ? "The galaxies' own clock" : `${clock} UTC`);
+    setText(this.$('.time-clock'), era ? era.whose ?? "The galaxies' own clock" : `${clock} UTC`);
     setText(this.$('.time-rate'), s.paused ? 'Paused' : ship ? ship.chip : s.live?.slow ? `${s.speed ?? s.rate} asked, ${s.live.slow}` : (s.speed ?? s.rate));
     this.renderShipTime(ship);
     this.$('.time').classList.toggle('paused', s.paused);
