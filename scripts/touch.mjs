@@ -929,6 +929,30 @@ for (const landscape of [false, true]) {
   fr = await free();
   check(`${tag}: a sheet (Time) puts the controls away while it is open, and they come back`, hidden && fr.shown, JSON.stringify({ hidden, back: fr.shown }));
 
+  // a change made while flying freely (setup: the Earth twice as heavy, as its Mass slider makes one): Watch is offered
+  // clear above the stick and buttons, whole on the screen and the topmost thing under a finger (2 Dec 2026: the card
+  // steps aside in free flight, and Watch came down onto the stick and Down); the stick and buttons where they were
+  const padBefore = JSON.stringify((await free()).stick);
+  await page.evaluate(() => { const a = window.app, e = a.findByName('Earth'); a.beginChange('mass', e, false, "Earth's mass"); a.physics.setMass(e, 2 * e.gm, a.clock.jdTdb); a.endChange(); });
+  await f.frames(6);
+  const watchClear = await page.evaluate(() => {
+    const box = (e) => { const b = e.getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, b: b.bottom }; };
+    const w = document.querySelector('#hud .hud-watch'), sb = w.querySelector('.watch-start').getBoundingClientRect(), wb = box(w);
+    const meet = (a, b) => a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b;
+    const top = document.elementFromPoint((sb.left + sb.right) / 2, (sb.top + sb.bottom) / 2);
+    return {
+      shown: !w.hidden && wb.r > wb.l, offer: w.classList.contains('offer'), watch: wb,
+      over: [...document.querySelectorAll('.free-stick, .free-buttons button')].filter((e) => meet(box(e), wb)).map((e) => e.className),
+      onScreen: wb.l >= 0 && wb.t >= 0 && wb.r <= innerWidth && wb.b <= innerHeight, reachable: !!top?.closest('.watch-start'),
+    };
+  });
+  const padAfter = JSON.stringify((await free()).stick);
+  check(`${tag}: a change made while flying freely, Watch is offered clear above the stick and buttons (where they were), wholly on the screen and under a finger`,
+    watchClear.shown && watchClear.offer && watchClear.over.length === 0 && watchClear.onScreen && watchClear.reachable && padAfter === padBefore, JSON.stringify({ ...watchClear, padBefore, padAfter }));
+  await page.screenshot({ path: path.join(outDir, `touch-15-free-watch-${side}.png`), timeout: 300000 });
+  await page.evaluate(() => window.app.act('reality'));
+  await f.frames(4);
+
   // the ship has its own controls: boarding it puts free flight away, and the switch is refused there
   await page.evaluate(() => window.app.game.setMode('chase'));
   await f.frames(5);

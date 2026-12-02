@@ -235,6 +235,8 @@ body { position: fixed; inset: 0; -webkit-tap-highlight-color: transparent; }
 #hud .free-pad button[data-held] { background: rgba(127, 178, 255, 0.95); color: #04121e; }
 #hud .free-pad .free-done { height: 44px; touch-action: manipulation; border-color: rgba(255, 140, 120, 0.6); color: #ffb3a6; }
 #hud[data-free] .hud-fabs, #hud[data-free] .hud-slot > .sheet.card { display: none; }
+/* (and what stands at the foot of the panels, Watch and the notes, stands clear above them: the room is measured, FreeFly.makeRoom) */
+#hud[data-free]:not(:is([data-sheet='explore'], [data-sheet='time'], [data-sheet='more'], [data-sheet='flight'], [data-sheet='live'])) .hud-slot { padding-bottom: var(--free-room, 0px); }
 #hud:is([data-sheet='explore'], [data-sheet='time'], [data-sheet='more'], [data-sheet='flight'], [data-sheet='live']) .free-pad { display: none; }
 #hud.touch .walk-hud { top: calc(var(--safe-t) + 64px) !important; bottom: auto !important; white-space: normal !important; width: max-content; max-width: 90vw; }
 

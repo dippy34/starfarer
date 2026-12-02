@@ -508,8 +508,10 @@ measurements in `docs/notes/relativistic-ship.md`):
   and scales by the height above the nearest surface (0.8 of it a second at full push, as W does);
   pushed to the rim it is ×10 (Shift), and the middle 8 % is dead. Tap, double-tap, pinch, two-finger
   look and twist are as they were; the card and the round buttons stand aside while it is on (the
-  controls own the foot of the screen) and a sheet (Search, Explore, Time, More) puts the stick away
-  while it is open. Not in the ship nor on foot: starting either puts it away, and the switch is
+  controls own the foot of the screen), what stands at the foot of the panels (Watch, a note, a flight's
+  chip) stands clear above the stick and buttons under it (`FreeFly.makeRoom` measures the room, the
+  HUD's `--free-room`, the slot's padding: 2 Dec 2026, Watch had come down onto the stick and Down), and
+  a sheet (Search, Explore, Time, More) puts the stick away while it is open. Not in the ship nor on foot: starting either puts it away, and the switch is
   refused there. Checks: `scripts/touch.mjs` section 15 (the switch; the stick forward, left, back; Up
   and Down; ×10 at the rim; speed in proportion to the height; one finger looks, standing still; tap,
   pinch and double-tap; a sheet; the ship; Done) upright and on its side, and the controls on the ten

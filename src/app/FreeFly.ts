@@ -85,6 +85,7 @@ export class FreeFly {
     this.stick.x = this.stick.y = 0;
     this.vert = 0;
     if (this.padEl) this.padEl.hidden = true;
+    this.app.hud.root.style.removeProperty('--free-room');
     if (this.dragBefore) this.app.rig.touchDrag = this.dragBefore;
     this.dragBefore = null;
   }
@@ -124,6 +125,23 @@ export class FreeFly {
     const upright = tabs.width > tabs.height;
     pad.style.setProperty('--free-bottom', upright ? `${Math.round(root.bottom - tabs.top + 10)}px` : 'calc(var(--safe-b, 0px) + 12px)');
     pad.style.setProperty('--free-left', upright ? 'calc(var(--safe-l, 0px) + 12px)' : `${Math.round(tabs.right - root.left + 12)}px`);
+    this.makeRoom();
+  }
+
+  /**
+   * What stands at the foot of the panels (Watch, a note, a flight's chip) stands clear above the stick and buttons that
+   * are under it: the card steps aside while they are up, and those came down onto them (2 Dec 2026). The room, measured,
+   * is the HUD's `--free-room` (src/ui/styles.css); a sheet puts the pad away, and the room with it.
+   */
+  private makeRoom(): void {
+    const hud = this.app.hud.root, pad = this.padEl!;
+    const slot = hud.querySelector<HTMLElement>('.hud-slot')?.getBoundingClientRect();
+    const parts = [...pad.querySelectorAll<HTMLElement>('.free-stick, .free-buttons button')].map((e) => e.getBoundingClientRect()).filter((b) => b.width > 0);
+    // (the pad put away just now, by a sheet: the room as it was, for when it comes back)
+    if (!slot || slot.width === 0 || !parts.length) return;
+    const under = parts.filter((b) => b.left < slot.right && slot.left < b.right);
+    const room = under.length ? Math.max(0, ...under.map((b) => slot.bottom - b.top + 8)) : 0;
+    hud.style.setProperty('--free-room', `${Math.round(room)}px`);
   }
 
   private buildPad(root: HTMLElement): void {
