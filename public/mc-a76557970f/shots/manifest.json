@@ -1,5 +1,67 @@
 [
  {
+  "id": "20261202-042400-floodlights-and-a-new-space-stat",
+  "at": "2026-12-02T04:24:00+00:00",
+  "kind": "live",
+  "title": "Floodlights and a new space station",
+  "text": "Far from the Sun the ship was a dark shadow. Now its floodlights switch on by themselves in the dark and light its name, wings and cabin. The space stations are rebuilt too: rows of lit windows, a floodlit docking port with a glowing target, solar wings that turn to the Sun.",
+  "link": "",
+  "pictures": [
+   {
+    "src": "20261202-042400-floodlights-and-a-new-space-stat-1.jpg",
+    "w": 960,
+    "h": 600,
+    "caption": "Half a light year out: the floodlights on"
+   },
+   {
+    "src": "20261202-042400-floodlights-and-a-new-space-stat-2.jpg",
+    "w": 960,
+    "h": 600,
+    "caption": "The new station over Earth, in sunlight"
+   },
+   {
+    "src": "20261202-042400-floodlights-and-a-new-space-stat-3.jpg",
+    "w": 960,
+    "h": 600,
+    "caption": "At night: its ring of lit windows"
+   },
+   {
+    "src": "20261202-042400-floodlights-and-a-new-space-stat-4.jpg",
+    "w": 960,
+    "h": 600,
+    "caption": "The docking port at night: guide lights and a glowing target"
+   }
+  ]
+ },
+ {
+  "id": "20261202-042358-galaxies-collide",
+  "at": "2026-12-02T04:23:58+00:00",
+  "kind": "live",
+  "title": "Galaxies collide",
+  "text": "God mode now works on galaxies. Change Andromeda's mass, drag it, throw it, or tap Watch its future: billions of years pass in seconds, and the stars of both galaxies are pulled into tails as they merge.",
+  "link": "",
+  "pictures": [
+   {
+    "src": "20261202-042358-galaxies-collide-1.jpg",
+    "w": 960,
+    "h": 600,
+    "caption": "Andromeda (top) heading for the Milky Way (middle), Triangulum below"
+   },
+   {
+    "src": "20261202-042358-galaxies-collide-2.jpg",
+    "w": 960,
+    "h": 600,
+    "caption": "Tangled after their first pass: stars pulled out into tails"
+   },
+   {
+    "src": "20261202-042358-galaxies-collide-3.jpg",
+    "w": 960,
+    "h": 600,
+    "caption": "Two galaxies have become one"
+   }
+  ]
+ },
+ {
   "id": "20261202-015458-75-000-asteroids-and-double-star",
   "at": "2026-12-02T01:54:58+00:00",
   "kind": "live",
@@ -204,50 +266,6 @@
     "w": 390,
     "h": 844,
     "caption": "Landed from over the night side: in the morning light, on level ground"
-   }
-  ]
- },
- {
-  "id": "20261129-000004-land-in-one-smooth-glide",
-  "at": "2026-11-29T00:00:04+00:00",
-  "kind": "live",
-  "title": "Land in one smooth glide",
-  "text": "Land now glides down in one go from wherever you press it: the view tilts up from the ground to the horizon on the way, and you touch down softly on your feet. Walking has a person's steps, and the stick turns you instead of sidestepping.",
-  "link": "https://dev.starfarer.pages.dev",
-  "pictures": [
-   {
-    "src": "20261129-000004-land-in-one-smooth-glide-1.jpg",
-    "w": 960,
-    "h": 512,
-    "caption": "Before: looking straight down all the way, then standing"
-   },
-   {
-    "src": "20261129-000004-land-in-one-smooth-glide-2.jpg",
-    "w": 960,
-    "h": 512,
-    "caption": "After: the horizon comes up as you come down"
-   }
-  ]
- },
- {
-  "id": "20261127-135227-name-a-world-you-made",
-  "at": "2026-11-27T13:52:27+00:00",
-  "kind": "live",
-  "title": "Name a world you made",
-  "text": "While you place a world you made, type a name for it. It shows on its label, its card and in search, and saves keep it. Names of real things are refused.",
-  "link": "",
-  "pictures": [
-   {
-    "src": "20261127-135227-name-a-world-you-made-1.jpg",
-    "w": 390,
-    "h": 844,
-    "caption": "Typing a name while placing it"
-   },
-   {
-    "src": "20261127-135227-name-a-world-you-made-2.jpg",
-    "w": 390,
-    "h": 844,
-    "caption": "Big Blue, with its new name"
    }
   ]
  }
