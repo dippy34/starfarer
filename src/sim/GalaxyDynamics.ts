@@ -540,8 +540,8 @@ export function settle(pull: StarPull, sigma: SpheroidSigma | null, spin: Vec, r
  * (`pulls[g]`, centred where `centres[g]` is) and is moved by leapfrog (kick, drift, kick) with the
  * same step for all. `pos` and `vel` are in the frame of the centres (kpc, kpc/Gyr).
  */
-export function stepStars(pos: Float64Array, vel: Float64Array, from: number, to: number, pulls: readonly StarPull[], centres: readonly Vec[], centresAfter: readonly Vec[], dt: number): void {
-  const kick = (cs: readonly Vec[], h: number) => {
+export function stepStars(pos: Float64Array, vel: Float64Array, from: number, to: number, pulls: readonly StarPull[], centres: readonly Vec[], centresAfter: readonly Vec[], dt: number, acc?: Float64Array, fresh = false): void {
+  const kick = (cs: readonly Vec[], h: number, keep: boolean) => {
     for (let i = from; i < to; i++) {
       const x = pos[3 * i], y = pos[3 * i + 1], z = pos[3 * i + 2];
       let ax = 0, ay = 0, az = 0;
@@ -553,11 +553,15 @@ export function stepStars(pos: Float64Array, vel: Float64Array, from: number, to
         ax += k * dx; ay += k * dy; az += k * dz;
       }
       vel[3 * i] += h * ax; vel[3 * i + 1] += h * ay; vel[3 * i + 2] += h * az;
+      if (keep) { acc![3 * i] = ax; acc![3 * i + 1] = ay; acc![3 * i + 2] = az; }
     }
   };
-  kick(centres, dt / 2);
+  // (the step before ended with the very pulls this one begins with, the stars and the centres where they were: its
+  // accelerations, kept, are these to the last bit, and the most of the work is not done twice)
+  if (acc && fresh) for (let i = 3 * from; i < 3 * to; i++) vel[i] += (dt / 2) * acc[i];
+  else kick(centres, dt / 2, false);
   for (let i = 3 * from; i < 3 * to; i++) pos[i] += dt * vel[i];
-  kick(centresAfter, dt / 2);
+  kick(centresAfter, dt / 2, !!acc);
 }
 
 /**

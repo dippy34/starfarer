@@ -137,6 +137,7 @@ export function icrfOf(p: Vec, out = new Vector3()): Vector3 {
 }
 
 const sub = (a: Vec, b: Vec): Vec => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const same = (a: readonly number[], b: readonly number[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 const len = (a: Vec) => Math.hypot(a[0], a[1], a[2]);
 const toGalDir = (v: Vector3): Vec => { const g = GALAXY.dirToGal(v.clone()); return [g.x, g.y, g.z]; };
 
@@ -183,6 +184,13 @@ export class GalaxyLive {
   private mark: { t: number; centres: CentreNow[] } | null = null;
   /** whether the journal holds every change since it began (one opened from a link that kept none does not: its own links then keep none) */
   journalKept = true;
+  /**
+   * The stars' accelerations as the last step ended (3 a star), and what they were worked out for: the members that pull
+   * them (by place, in order), whose stars were set going, their masses and where their centres were. A step that begins
+   * with all of that as it was begins with these, to the last bit (`stepStars`); anything else, and they are worked out.
+   */
+  private acc = new Float64Array(0);
+  private accFor: { on: number[]; awake: number[]; scale: number[]; at: number[] } | null = null;
   private pairs = new Map<string, { merging: Merging; last: number; closing: boolean }>();
 
   constructor(readonly world: GalaxyWorld) {}
@@ -367,22 +375,43 @@ export class GalaxyLive {
     const pulls = on.map((m) => m.pull!), c0 = idx.map((i) => before[i]), c1 = on.map((m) => m.centre.pos);
     // (stars are pulled by the members drawn as stars; the others pull them as their whole spheres)
     const rest = this.members.filter((m) => m.centre.on && !m.pull);
+    const awake = on.filter((m) => m.stars?.awake).map((m) => this.members.indexOf(m));
+    // (the accelerations the last step ended with are this one's to begin with if nothing they were worked out for has
+    // changed since: the same members pulling, the same stars set going, the same masses, every centre where it was)
+    const k = this.accFor;
+    const fresh = !!k && this.acc.length === this.pos.length && same(k.on, idx) && same(k.awake, awake) && on.every((m, i) => k.scale[i] === m.scale)
+      && c0.every((c, i) => c[0] === k.at[3 * i] && c[1] === k.at[3 * i + 1] && c[2] === k.at[3 * i + 2]);
+    if (this.acc.length !== this.pos.length) this.acc = new Float64Array(this.pos.length);
     for (const m of on) {
       if (!m.stars?.awake) continue;
-      stepStars(this.pos, this.vel, m.stars.from, m.stars.to, pulls, c0, c1, h);
+      stepStars(this.pos, this.vel, m.stars.from, m.stars.to, pulls, c0, c1, h, this.acc, fresh);
       if (rest.length) this.kickByWholes(m.stars.from, m.stars.to, rest, h);
     }
+    this.accFor = { on: idx, awake, scale: on.map((m) => m.scale), at: c1.flatMap((c) => [c[0], c[1], c[2]]) };
   }
 
   /** the pull of members not drawn as stars, as their whole Hernquist spheres, on stars [from, to) for a step h (one kick) */
   private kickByWholes(from: number, to: number, rest: Member[], h: number): void {
+    // (their centres and masses taken out once, and the stars' arrays held, so that the loop over every star is plain
+    // arithmetic: it is a good part of what a step of the stars costs)
+    const n = rest.length, cx = new Float64Array(n), cy = new Float64Array(n), cz = new Float64Array(n), gm = new Float64Array(n), sa = new Float64Array(n);
+    for (let k = 0; k < n; k++) {
+      const c = rest[k].centre;
+      cx[k] = c.pos[0]; cy[k] = c.pos[1]; cz[k] = c.pos[2];
+      gm[k] = G * c.halo.mass * h; sa[k] = c.halo.a;
+    }
+    const pos = this.pos, vel = this.vel;
     for (let i = from; i < to; i++) {
-      for (const m of rest) {
-        const dx = m.centre.pos[0] - this.pos[3 * i], dy = m.centre.pos[1] - this.pos[3 * i + 1], dz = m.centre.pos[2] - this.pos[3 * i + 2];
-        const r = Math.hypot(dx, dy, dz) + 0.25;
-        const k = (G * m.centre.halo.mass) / ((r + m.centre.halo.a) * (r + m.centre.halo.a)) / r * h;
-        this.vel[3 * i] += k * dx; this.vel[3 * i + 1] += k * dy; this.vel[3 * i + 2] += k * dz;
+      const x = pos[3 * i], y = pos[3 * i + 1], z = pos[3 * i + 2];
+      let ax = 0, ay = 0, az = 0;
+      for (let k = 0; k < n; k++) {
+        const dx = cx[k] - x, dy = cy[k] - y, dz = cz[k] - z;
+        const r = Math.sqrt(dx * dx + dy * dy + dz * dz) + 0.25;
+        const q = r + sa[k];
+        const f = gm[k] / (q * q * r);
+        ax += f * dx; ay += f * dy; az += f * dz;
       }
+      vel[3 * i] += ax; vel[3 * i + 1] += ay; vel[3 * i + 2] += az;
     }
   }
 

@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { galactocentric, GalaxyLive, type GalaxyWorld, GROUP_REACH, RIDE_REACH } from '../src/app/GalaxyLive';
 import { GalaxyModel, lookFor } from '../src/render/GalaxiesLayer';
 import { noise3D } from '../src/render/Noise3D';
-import { KMS } from '../src/sim/GalaxyDynamics';
+import { KMS, StarPull } from '../src/sim/GalaxyDynamics';
 import { Galaxy, type GalaxyData } from '../src/universe/Galaxies';
 import type { MassEntry } from '../src/universe/GalaxyMass';
 import { MilkyWay } from '../src/universe/MilkyWay';
@@ -22,6 +22,39 @@ const named = (n: string) => galaxies.find((g) => g.name === n)!;
 const kpc = (a: Vector3, b: Vector3) => a.distanceTo(b) / 3.0856775814913673e19;
 
 describe('god mode at the galaxies: the Local Group', () => {
+  it('the stars step as they did when each step worked out every pull twice: the pulls a step ends with are kept for the next, to the last bit, and worked out again after any change', () => {
+    type Stepping = { stepAwake: (before: unknown, h: number) => void; accFor: unknown };
+    const run = (keep: boolean) => {
+      const live = new GalaxyLive(world());
+      if (!keep) {
+        const step = (GalaxyLive.prototype as unknown as Stepping).stepAwake;
+        (live as unknown as Stepping).stepAwake = function (this: Stepping, before: unknown, h: number) { this.accFor = null; step.call(this, before, h); };
+      }
+      const pull = StarPull.prototype.pull;
+      let pulls = 0;
+      StarPull.prototype.pull = function (this: StarPull, r: number) { pulls++; return pull.call(this, r); };
+      try {
+        live.begin(named('Andromeda Galaxy'), 3000);
+        const m31 = live.member(named('Andromeda Galaxy'))!;
+        live.wakeStars(m31);
+        live.wakeStars(live.member(named('Triangulum Galaxy'))!);
+        live.advance(0.2);
+        // (changes between steps: a mass, a galaxy moved; what was kept is worked out again)
+        live.setScale(m31, 2);
+        live.advance(0.05);
+        live.moveTo(m31, [m31.centre.pos[0] + 5, m31.centre.pos[1], m31.centre.pos[2]]);
+        live.advance(0.05);
+      } finally { StarPull.prototype.pull = pull; }
+      return { pos: [...live.pos], vel: [...live.vel], pulls };
+    };
+    const kept = run(true), again = run(false);
+    expect(kept.pos).toEqual(again.pos);
+    expect(kept.vel).toEqual(again.vel);
+    // (and half the work: one set of pulls a step where there were two)
+    expect(kept.pulls / again.pulls).toBeLessThan(0.55);
+    expect(kept.pulls / again.pulls).toBeGreaterThan(0.45);
+  });
+
   it("a change to Andromeda brings in its group: the Milky Way, M31 and M33 as measured, the weighed ones near, and the small ones riding with them", () => {
     const w = world();
     const live = new GalaxyLive(w);

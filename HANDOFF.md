@@ -3131,6 +3131,17 @@ opened, at its end every centre and the log the sender's to the bit and the star
 going or no journal kept, and a page opened without one keeping none until Back to reality; Undo and the journal; the
 journal's refusals), share galaxies (phone and desk: the sender watched until stars are set going; opened, the chip seen
 counting with Skip and then Watch offered, the stars reaching as far as the sender's within 2 %, the camera where it was;
-on a phone slowed to a quarter second a frame, Skip tapped mid-way, every galaxy to the bit). *Next here:* a replay of
-many billions of years with a computer's stars takes long (about 30 s for 7 Gyr of the Local Group here): faster star
-steps (a worker, or the graphics chip) would help.
+on a phone slowed to a quarter second a frame, Skip tapped mid-way, every galaxy to the bit).
+
+*Faster stars (2 Dec 2026):* a step of the stars (`stepStars`, leapfrog) began and ended with a half-kick, and the one a
+step ends with is worked out for the very stars and centres the next begins with: `GalaxyLive.acc` keeps it (with
+`accFor`: the members pulling, in order, whose stars are set going, their masses and their centres as the step ended) and
+the next step uses it where all of that is as it was (`stepAwake` checks; any change between steps, a mass, a move, a
+galaxy taken away or joined, stars set going, Undo, and it is worked out again), to the last bit. The small galaxies not
+drawn as stars pulled each star through `Math.hypot` and object look-ups (`kickByWholes`): now plain arithmetic on their
+numbers taken out once (7.8 times faster; its sums in another order, so not to the bit of before, which nothing kept).
+Together: 7 Gyr of the Local Group with stars set going took 12.2 s with a phone's 14,000 stars and 33 s with a
+computer's 36,000 here; now 4.3 s and 11 s. The watch steps three times as far in its few milliseconds a frame, and a
+replay takes a third of the time. (Working the big galaxies' pull out inline in the loop was tried: the same to the bit,
+no faster: V8 inlines `StarPull.pull` already.) *Check:* unit galaxylive, "the stars step as they did when each step
+worked out every pull twice" (kept and worked out again, to the bit, across a mass change and a move; half the pulls).

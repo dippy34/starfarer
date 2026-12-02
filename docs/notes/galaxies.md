@@ -116,8 +116,8 @@ it all again. Not each star.
 
 Opened, where stars had been set going (pulled out of their places by another galaxy's tide), it is gone through again
 from its start: the group begun as it began, each change made again at its moment, each galaxy made joining when it was
-made, at speed (a few tens of milliseconds of stepping a frame; a few seconds for the first billion years of a collision,
-more for longer), the watch chip saying how far ("Replaying: 1.2 of 3.4 billion years") with Skip. The stars are drawn
+made, at speed (a few tens of milliseconds of stepping a frame: 7 billion years of the Local Group with its stars set going
+are 4 s of stepping with a phone's stars, 11 with a computer's), the watch chip saying how far ("Replaying: 1.2 of 3.4 billion years") with Skip. The stars are drawn
 as the sender's were (the same samples, where the two pages draw as many: a phone fewer than a computer), so they go
 through the same tides and are flung into the same tails: in the unit check nearly every star ends where the sender's is.
 At its end every centre, the clock, what has happened and how each pair is watched are put as kept, to the bit. Where
