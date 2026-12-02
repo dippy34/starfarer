@@ -304,6 +304,32 @@ from the literature. Each galaxy is drawn procedurally (`src/render/GalaxiesLaye
 a Sérsic spheroid and a disc (old, thick and young discs, spiral arms, bar, star-forming knots, dust)
 chosen from its type, as bright as its catalogued magnitude and size say. No galaxy images are used.
 
+## God mode at the galaxies (`public/data/galaxy-masses.json`, `pipeline/build_galaxy_masses.py`, `src/sim/GalaxyDynamics.ts`)
+
+| Dataset | Use | Licence | Files |
+|---|---|---|---|
+| **z0MGS**, the z = 0 Multiwavelength Galaxy Synthesis (A. K. Leroy et al. 2019, *ApJS* 244, 24; NASA/IPAC Infrared Science Archive, doi:10.26131/IRSA6) | Stellar masses of 30 of the app's galaxies, from their WISE 3.4 μm light, scaled to the app's distances | Public, with citation | `public/data/galaxy-masses.json` |
+
+Quoted from the papers, with where (`pipeline/build_galaxy_masses.py`), and methods:
+
+* R. P. van der Marel et al., "The M31 Velocity Vector. II. Radial Orbit Towards the Milky Way and Implied Local Group
+  Mass", *ApJ* 753, 8 (2012; arXiv:1205.6864): the Galactocentric rest frame, M31's and M33's places and velocities in it,
+  and (appendix A) the Hernquist halos matched to NFW ones.
+* R. P. van der Marel et al., "The M31 Velocity Vector. III. Future Milky Way–M31–M33 Orbital Evolution, Merging, and Fate
+  of the Sun", *ApJ* 753, 9 (2012; arXiv:1205.6865): the canonical model of the three (tables 1 and 2: masses,
+  concentrations, discs and bulges, velocities, which side of each disc comes towards us), and the semi-analytic orbits
+  with dynamical friction (section II.2, appendix A) the galaxies' centres follow here; its canonical N-body results are
+  what the app's orbits are checked against.
+* B. P. Moster, T. Naab & S. D. M. White, *MNRAS* 428, 3121 (2013; arXiv:1205.5807): the stellar-to-halo mass relation
+  (eq. 2, table 1 at z = 0).
+* A. A. Klypin, S. Trujillo-Gomez & J. Primack, *ApJ* 740, 102 (2011; arXiv:1002.3660): halo concentrations (eq. 10).
+* L. Hernquist, *ApJ* 356, 359 (1990): the halo and bulge profile and its velocity dispersion.
+* K. C. Freeman, *ApJ* 160, 811 (1970): an exponential disc's rotation.
+* S. Chandrasekhar, *ApJ* 97, 255 (1943), as in J. Binney & S. Tremaine, *Galactic Dynamics*: dynamical friction.
+* A. Toomre & J. Toomre, *ApJ* 178, 623 (1972): stars as test particles in the galaxies' pull.
+* T. Sawala et al., "No certainty of a Milky Way–Andromeda collision", *Nature Astronomy* (2025; arXiv:2408.00064):
+  the newer measurement of M31's motion, said in the notes (docs/notes/galaxies.md).
+
 ## Nebulae and star clusters (`public/data/deepsky.json`, `pipeline/build_deepsky.py`)
 
 | Dataset | Use | Licence | Files |

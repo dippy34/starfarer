@@ -802,6 +802,10 @@ export class GalaxiesLayer {
   /** the nearest galaxy as a 3D cloud of star clouds and stars */
   private cloud: Points;
   private cloudOf: Galaxy | null = null;
+  /** galaxies not drawn as volumes: drawn as stars by god mode (src/render/GalaxySwarm.ts), or taken away */
+  readonly hidden = new Set<Galaxy>();
+  /** galaxies taken away by god mode: not drawn, named or picked at all (Undo brings them back) */
+  readonly gone = new Set<Galaxy>();
   private filling: Generator<void> | null = null;
   private fill = { n: 0, stars: 0, clouds: 0 };
   private nClouds: number;
@@ -849,7 +853,7 @@ export class GalaxiesLayer {
   static readonly MAX_ADDED = 24;
 
   /** the model of `g` (rebuilt if it was evicted) */
-  private modelOf(g: Galaxy): GalaxyModel {
+  modelOf(g: Galaxy): GalaxyModel {
     let model = this.models.get(g);
     if (!model) {
       model = new GalaxyModel(g, lookFor(g, this.galaxies), noise3D().data);
@@ -998,7 +1002,7 @@ export class GalaxiesLayer {
     // (inside, the resolved stars of ProceduralStarLayer take over from both)
     const act = INTERIOR.active;
     const wIn = act && near && this.galaxies[act.gi] === near ? act.w : 0;
-    const wStars = fade > 0.001 && near ? smooth(30, 12, nearK) * (1 - wIn) : 0;
+    const wStars = fade > 0.001 && near && !this.hidden.has(near) ? smooth(30, 12, nearK) * (1 - wIn) : 0;
     const wClouds = fade > 0.001 && near ? smooth(5, 2, nearK) * (1 - wIn) : 0;
     this.cloud.visible = wStars > 0.001;
     if (near && this.cloud.visible) {
@@ -1035,6 +1039,7 @@ export class GalaxiesLayer {
       (u.uCamG.value as Vector3).set(-rel.dot(near.major) / R, -rel.dot(near.minor) / R, -rel.dot(near.normal) / R);
     }
     for (const g of this.galaxies) {
+      if (this.gone.has(g)) { const v = this.volumes.get(g); if (v) v.visible = false; continue; }
       g.upos.sub(cam, rel);
       const dist = rel.length();
       const pr = Math.atan2(g.radius, dist) / pixelAngle;
@@ -1046,7 +1051,7 @@ export class GalaxiesLayer {
         if (!show) continue;
         vol = this.makeVolume(g);
       }
-      if (!show) { vol.visible = false; continue; }
+      if (!show || this.hidden.has(g)) { vol.visible = false; continue; }
       this.lastSeen.set(g, this.frameNo);
       // outside the view: no draw call (kept as seen, so turning around does not rebuild it;
       // three radii cover the halo)

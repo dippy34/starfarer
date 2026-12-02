@@ -235,3 +235,73 @@ export function galaxyBounds(o: Vector3, d: Vector3): [number, number] {
   } else if (C > 0) return [0, 0];
   return t1 > t0 ? [t0, t1] : [0, 0];
 }
+
+/**
+ * Stars for the Milky Way drawn as points (god mode at the galaxies: src/app/GalaxyLive.ts): `n` of them,
+ * spread as this model's light is (its thin, young and thick discs and its bar), each written as its place
+ * (galactocentric kpc, three numbers from `pos[3 * i]`), whether it is a disc star (0) or the bar's (1),
+ * and its part (1 the old discs, 3 the young one, 0 the bar: the parts as src/render/GalaxiesLayer.ts
+ * numbers them, for their colours). Returns the model's whole light (L☉, V band).
+ *
+ * Each disc is drawn from an exponential disc of its scale length and height (the radius from a gamma(2)
+ * distribution, the height from a Laplace one) and kept with the chance its hole, edge and arms give; the
+ * bar from a Gaussian half as wide again as its own axes, kept with the chance its own profile gives. Its
+ * light is worked out the same way, as the mean chance of keeping over many draws.
+ */
+export function sampleMilkyWay(n: number, rnd: () => number, pos: Float64Array, kind: Uint8Array, part: Uint8Array, from = 0): number {
+  const lap = () => (rnd() < 0.5 ? 1 : -1) * Math.log(rnd() + 1e-12);
+  const gauss = () => Math.sqrt(-2 * Math.log(rnd() + 1e-12)) * Math.cos(2 * Math.PI * rnd());
+  const hole = (R: number) => 1 - Math.exp(-((R / 3000) ** 3));
+  const outer = (R: number) => (R > 15000 ? Math.exp(-(R - 15000) / 1200) : 1);
+  const ARMS_MOST = 0.12 + 1.4 * 2.2;
+  const c = Math.cos(BAR_ANGLE), s = Math.sin(BAR_ANGLE);
+  // (each part: its proposal, the chance of keeping a point drawn, the proposal's whole in pc³ per unit of that chance)
+  type Part = { draw: () => [number, number, number]; keep: (p: [number, number, number]) => number; whole: number; lum: number; kind: number; part: number };
+  const disc = (hr: number, hz: number, keep: (x: number, y: number) => number, lum: number, part: number): Part => ({
+    draw: () => {
+      const R = -hr * Math.log(rnd() * rnd() + 1e-12), ph = 2 * Math.PI * rnd();
+      return [R * Math.cos(ph), R * Math.sin(ph), hz * lap()];
+    },
+    keep: ([x, y]) => keep(x, y),
+    // (the density exp(-(R-R0)/hr) exp(-|z|/hz) over the proposal's: e^{R0/hr} 2π hr² · 2hz)
+    whole: Math.exp(R0 / hr) * 4 * Math.PI * hr * hr * hz, lum, kind: 0, part,
+  });
+  const sx = 1.5 * 1700, sy = 1.5 * 640, sz = 1.5 * 440;
+  const parts: Part[] = [
+    disc(2600, 260, (x, y) => hole(Math.hypot(x, y)) * outer(Math.hypot(x, y)), LUM.thin, 1),
+    disc(3500, 90, (x, y) => (hole(Math.hypot(x, y)) * outer(Math.hypot(x, y)) * (0.12 + 1.4 * armFactor(x, y))) / ARMS_MOST, LUM.young * ARMS_MOST, 3),
+    { ...disc(2000, 900, (x, y) => outer(Math.hypot(x, y)), LUM.thick * 0.12, 1) },
+    {
+      draw: () => {
+        const xb = sx * gauss(), yb = sy * gauss(), z = sz * gauss();
+        return [xb * c + yb * s, -xb * s + yb * c, z];
+      },
+      keep: ([x, y, z]) => {
+        const xb = x * c - y * s, yb = x * s + y * c;
+        const u = xb / 1700, v = yb / 640, w = z / 440;
+        const rs2 = Math.sqrt((u * u + v * v) ** 2 + w ** 4);
+        return Math.exp(-0.5 * rs2 + (0.5 * (u * u + v * v + w * w)) / 2.25);
+      },
+      whole: 50 * (2 * Math.PI) ** 1.5 * sx * sy * sz, lum: LUM.bulge, kind: 1, part: 0,
+    },
+  ];
+  // (each part's light: its whole times the mean chance of keeping, from draws of its own)
+  const light = parts.map((p) => {
+    let k = 0;
+    for (let i = 0; i < 4000; i++) k += p.keep(p.draw());
+    return p.lum * p.whole * (k / 4000);
+  });
+  const total = light.reduce((a, b) => a + b, 0);
+  let i = from;
+  parts.forEach((p, j) => {
+    const want = j === parts.length - 1 ? from + n - i : Math.round((n * light[j]) / total);
+    for (let got = 0; got < want; ) {
+      const q = p.draw();
+      if (rnd() > p.keep(q)) continue;
+      pos[3 * i] = q[0] / 1000; pos[3 * i + 1] = q[1] / 1000; pos[3 * i + 2] = q[2] / 1000;
+      kind[i] = p.kind; part[i] = p.part;
+      i++; got++;
+    }
+  });
+  return total;
+}
