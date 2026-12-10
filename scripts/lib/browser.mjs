@@ -62,7 +62,10 @@ export async function openCard(page) {
   // again then, a few times; each wait is for the app's frames, which on a runner can be seconds each)
   for (let i = 0; i < 8 && (await folded()); i++) {
     const b = page.locator('#hud .card [data-details]');
-    await b.tap().catch(() => b.click());
+    // (as long as any other tap may wait (everywhere.mjs's `press`): at a black hole on the slowest runners, a frame can take
+    // longer than Playwright's own 30 s, and the page answers nothing meanwhile, the button not even found: Cygnus X-1 on an
+    // AMD EPYC 7763, 10 Dec 2026)
+    await b.tap({ timeout: 120000 }).catch(() => b.click({ timeout: 120000 }));
     await page.waitForFunction(() => {
       const a = window.app, w = (window.__cardWait ??= { f: a.frameCount, t: Date.now() });
       // (a few of the app's frames; or, where a check holds the app's loop, the card open and a few seconds)

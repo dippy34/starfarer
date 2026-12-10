@@ -349,12 +349,24 @@ async function massAndUndo(page, touch) {
     await touch.press(from);
     for (let i = 1; i <= 6; i++) await touch.slide({ x: from.x + ((to.x - from.x) * i) / 6, y: from.y });
     await touch.lift();
-    await frames(page, 2);
-    changed = await bodyState(page);
+    let pill = null;
+    if (before.hole) {
+      // (a black hole: Undo is the pill at the top for a minute after the change ends (App.ts HOLE_UNDO_MS), with no live
+      // physics. On the slowest runners a frame there takes five seconds and more, and the two frames waited here, the state
+      // read and the tap's own waits for a steady pill (Playwright's scroll and tap) outlasted the minute: Sagittarius A*, its
+      // mass doubled, on an AMD EPYC 7763 (10 Dec 2026), the pill gone and the scroll waiting two minutes for it. So the state
+      // is read as soon as Undo is offered, and the pill tapped by a finger where it is, at once)
+      await until(page, () => { const m = document.querySelector('#hud .live-mark'); return !!m && !m.hidden && m.classList.contains('after'); }, null, 60000);
+      [changed, undoShown, pill] = await Promise.all([bodyState(page), undoOffered(page), page.locator('#hud .live-mark .live-what').boundingBox()]);
+    } else {
+      await frames(page, 2);
+      changed = await bodyState(page);
+      undoShown = await undoOffered(page);
+    }
     const factor = changed.gm / before.gm;
     changedOk = (changed.on || changed.hole) && factor > 1.5 && factor < 2.5;
-    undoShown = await undoOffered(page);
-    if (undoShown) { await liveWay(page, 'undo', (sel) => press(page, sel)); await frames(page, 3); }
+    if (undoShown && pill) { await touch.tap({ x: pill.x + pill.width / 2, y: pill.y + pill.height / 2 }); await frames(page, 3); }
+    else if (undoShown) { await liveWay(page, 'undo', (sel) => press(page, sel)); await frames(page, 3); }
     detail = `mass ×${factor.toFixed(3)}, physics on ${changed.on}`;
   } catch (e) { detail = String(e).split('\n')[0]; }
   const restored = await bodyState(page);
