@@ -3308,8 +3308,25 @@ neighbours along the band before, 24 now (153 and 18 on frames saved alike), the
 the outer disk alike but for its finest streaks, a little softer. The beads on Sagittarius A*'s edge 21 to 18. A frame
 costs the same: the fastest of twelve 221, 167 and 286 ms before, 218, 170 and 266 now (Cygnus X-1 and Sagittarius A*
 from 120 rs, Sagittarius A* from Go there; the stand-in for the graphics chip here). Checked by exposure.mjs, scene
-'hole-disk' (under 60). Still to do: the thin ring hugging the shadow breaks into faint dashes on its dim side (Cygnus
-X-1's lower left): a few hundredths of a pixel wide, finer than the five or thirteen lines resolve.
+'hole-disk' (under 60).
+
+*The thin ring hugging the shadow* (10 Dec, after the dots). On its dim side (Cygnus X-1's lower left from Go there, on
+a phone at its lowest quality) it broke into faint dashes: it is the disk once more, its light gone round the hole, a
+few hundredths of a pixel wide there, finer than the five or thirteen lines resolve, and each line either hit it or
+slipped past. Each crossing of the disk now takes the share of the pixel's lines that land on it (`diskHit`; the light
+itself, the old body, is now `diskLight`): the lines meet the disk's plane over log r from lr − f/2 to lr + f/2 (f, the
+foot's reach in log r), and the disk (0.8 rin to rout) covers part of that; its light is taken at the middle of the part
+covered, times the share. A stretch wholly on the disk is lit at r, all of it, as before (taken so, not as a share,
+because from an eye right over the disk a pixel's stretch can be finer than a float's step in log r, and the share's
+rounding would show). A thin picture of the whole disk then lights every pixel it runs through by its share. (Three
+radii across the part covered, their mean, left specks along the edges of the disk's second picture; the middle alone
+does not.) Along the ring, each quarter degree from straight right round to 128 degrees: 64 gaps among 513 directions
+before, none now, the ring a little fainter where it was whole (a pixel takes its share of a ring thinner than itself
+rather than all or nothing). The dots under the shadow 24, as before; the beads on Sagittarius A*'s edge 33 before and
+26 now, on frames held alike (the check's own frame, its clock not held, moves from run to run: 18 and 24 before, 30 and
+28 now); the far views, the approaches and the glare as before (exposure.mjs, the hole scenes). A frame costs the same:
+the fastest of twelve 222, 173 and 281 ms before, 219, 171 and 283 now (the same views as for the dots; a first run, the
+two the other way round, scattered more both ways). Checked by exposure.mjs, scene 'hole-disk' (under 10 gaps).
 
 Next for it: the end kept as a change of god mode (the Mass power widening orbits as 1/M, not at once); a black hole
 left drawn as the real ones are (BlackHoleLayer); the stars of the star field far off (only the near stars are offered);

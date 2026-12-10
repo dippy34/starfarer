@@ -164,22 +164,17 @@ vec2 flatFoot(vec3 P, vec3 k, float s) {
   return a / r * sqrt(vec2(run.x * run.x / (c * c) + run.y * run.y, run.y * run.y / (c * c) + run.x * run.x));
 }
 
-// Light from the disk where the traced ray crosses it at P (rs) moving along k (eye -> scene); "foot": how much of the
-// disk the pixel's sight line stands for there, in log r and in angle.
-vec4 diskHit(vec3 P, vec3 k, float r, vec2 foot) {
-  // (the disk's light starts from nothing at its inner edge and rises within a few hundredths of its radius there: a
-  // pixel there is traced again, finer: see BH_FRAG. A pixel's width on the disk: its angle times the distance, more
-  // where the disk is seen edge-on)
-  if (gPix > 0.0 && abs(r - uRin) < 2.0 * gPix * length(P - gEye) / max(abs(dot(k, uN)), 0.2)) gEdge = 1.0;
-  if (r < uRin * 0.8 || r > uRout) return vec4(0.0);
+// The disk's light at r, round the hole the way of dir (a unit vector in its plane), for a line moving along k (eye ->
+// scene); "foot": how much of the disk the pixel's sight line stands for there, in log r and in angle.
+vec4 diskLight(vec3 dir, vec3 k, float r, vec2 foot) {
   float x = r / uRin;
   float prof = x > 1.0 ? pow(x, -0.75) * pow(1.0 - inversesqrt(x), 0.25) / 0.48795 : 0.0;
   float T = uTmax * prof;
-  vec3 vdir = normalize(cross(uN, P));
+  vec3 vdir = normalize(cross(uN, dir));
   float beta = min(sqrt(0.5 / max(r - 1.0, 0.5)), 0.995);
   float gam = inversesqrt(1.0 - beta * beta);
   float g = sqrt(max(1.0 - 1.0 / r, 1e-4)) / (gam * (1.0 - beta * dot(vdir, -k)));
-  float ang = atan(dot(P, uE2), dot(P, uE1));
+  float ang = atan(dot(dir, uE2), dot(dir, uE1));
   float tex = diskTexture(r, ang, foot);
   float edge = smoothstep(uRin * 0.95, uRin * 1.25, r) * (1.0 - smoothstep(uRout * 0.45, uRout, r));
   // dense near the hole, thinning outwards so the lensed sky shows through the outer disk
@@ -193,6 +188,30 @@ vec4 diskHit(vec3 P, vec3 k, float r, vec2 foot) {
   // away from the hole than towards it, until it is as the scene has it.
   float exposure = min(uExposure, uMiddle.y * pow(max(r / uMiddle.x, 1.0), 0.75));
   return vec4(L * (uSunDisk * exposure), a);
+}
+
+// Light from the disk where the traced ray crosses it at P (rs) moving along k (eye -> scene); "foot": how much of the
+// disk the pixel's sight line stands for there, in log r and in angle.
+vec4 diskHit(vec3 P, vec3 k, float r, vec2 foot) {
+  // (the disk's light starts from nothing at its inner edge and rises within a few hundredths of its radius there: a
+  // pixel there is traced again, finer: see BH_FRAG. A pixel's width on the disk: its angle times the distance, more
+  // where the disk is seen edge-on)
+  if (gPix > 0.0 && abs(r - uRin) < 2.0 * gPix * length(P - gEye) / max(abs(dot(k, uN)), 0.2)) gEdge = 1.0;
+  // The pixel's lines meet the disk's plane over log r from lr - f/2 to lr + f/2 (f: foot.x), and the disk (0.8 rin to
+  // rout) takes the share of them it covers: its light as at the middle of the stretch covered, by that share. A stretch
+  // wholly on the disk is all of it, lit at r, and one wholly off it none, as it was. Where the stretch is wider, a thin
+  // picture of the disk (the rings hugging the shadow: the whole disk wrapped round the hole once more, and again, each
+  // e^pi times thinner) lights every pixel it runs through by its share, not only those whose middle line happens to
+  // land on it: so traced, it was dashes along the shadow's edge (Cygnus X-1 from Go there, 10 Dec 2026). (Three radii
+  // across the stretch, their mean, left specks along the edges of the disk's second picture.)
+  // (wholly on the disk it is lit at r, all of it, not as a share: from an eye right over the disk a pixel's stretch can be
+  // finer than a float's step in log r, and the share's rounding would speckle it)
+  float lr = log(r), h = 0.5 * foot.x, l0 = log(uRin * 0.8), l1 = log(uRout);
+  if (lr - h >= l0 && lr + h <= l1) return diskLight(P / r, k, r, foot);
+  float a0 = max(lr - h, l0), a1 = min(lr + h, l1);
+  if (a1 <= a0) return vec4(0.0);
+  vec4 s = diskLight(P / r, k, exp(0.5 * (a0 + a1)), foot);
+  return vec4(s.rgb, s.a * min((a1 - a0) / (2.0 * h), 1.0));
 }
 
 void composite(inout vec3 acc, inout float tr, vec4 e) {

@@ -23,7 +23,8 @@
 //
 // Go there to a black hole (scene 'hole-round'): its shadow round, seen 30-45 degrees over its disk.
 // Go there to a black hole on a phone at its lowest quality (scene 'hole-edge'): the shadow's edge smooth, not beaded.
-// And to another (scene 'hole-disk'): its disk next to the shadow smooth, not a checker of dots.
+// And to another (scene 'hole-disk'): its disk next to the shadow smooth, not a checker of dots, and the thin ring round the
+// shadow whole, not dashes.
 // The big look (scene 'big-look'): far worlds drawn larger than they are, in their real places. From open space Jupiter
 // is a lit disc in its colours, not burnt out, and the eye's exposure is the same as with Real size on (a point there);
 // from the Earth's neighbourhood the other planets are the points they are. The planets of other stars too: 51 Peg b
@@ -664,6 +665,14 @@ if (!only.length || only.includes('hole-edge')) {
 // 60 (in the disk's light: how many those are is asked to stay near what it was, the disk as bright and as wide as before).
 // Read between the pixels (blended from the four round each point): taken from the nearest, a band running along the steep
 // inner side of the disk's light stepped up and down it, and those steps were counted as dots.
+// On the same frame, the thin ring hugging the shadow (the disk seen once more, its light gone round the hole; each such
+// picture is about 23 times thinner than the one before): it broke into dashes on the shadow's dim side, as each pixel's one
+// line either hit that thin strip of the disk or slipped past it. A pixel now takes the share of its lines that fall on the
+// disk (BH_TRACE's diskHit: the stretch of the disk's radius the pixel's patch covers, against the disk's own edges), lit as
+// at the middle of that stretch. Each quarter degree from straight right round to 128 degrees (past that the ring runs into
+// the bright arc), from inside the shadow outwards: the first bump (a rise of 3 or more of 255 that falls back by 3 or more
+// before anything brighter), its height over the lowest point on each side. A gap: a bump under 0.4 of the biggest within 3
+// degrees round, where that biggest is over 8.
 if (!only.length || only.includes('hole-disk')) {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true });
   collectErrors(page, errors);
@@ -715,7 +724,32 @@ if (!only.length || only.includes('hole-disk')) {
       }
       per.push(n); dots += n;
     }
-    return { dots, looked, per, R: median(edge), expected: reach / 1.3, ratio: a.renderer.pixelRatio * a.renderer.renderScale, png: img.src };
+    // (the thin ring: each quarter degree from 0 to 128, from inside the shadow outwards, the first bump and its height)
+    const Rs = Math.sqrt(sn / Math.PI), ring = [];
+    for (let j = 0; j <= 512; j++) {
+      const t = (Math.PI * j) / 720, v = [];
+      for (let r = 0.75 * Rs; r <= 1.35 * Rs; r += 0.5) v.push(B(cx + r * Math.cos(t), cy + r * Math.sin(t)));
+      let h = 0;
+      for (let i = 1, lo = v[0]; i < v.length - 1; i++) {
+        lo = Math.min(lo, v[i]);
+        if (!(v[i] >= v[i - 1] && v[i] > v[i + 1]) || v[i] - lo < 3) continue;
+        let k = i + 1, dip = v[i];
+        while (k < v.length && v[k] <= v[i]) { dip = Math.min(dip, v[k]); k++; }
+        if (v[i] - dip < 3) continue;
+        h = v[i] - Math.max(Math.min(...v.slice(Math.max(0, i - 16), i + 1)), dip);
+        break;
+      }
+      ring.push(h);
+    }
+    let gaps = 0, along = 0;
+    for (let j = 0; j < ring.length; j++) {
+      const top = Math.max(...ring.slice(Math.max(0, j - 12), j + 13));
+      if (top <= 8) continue;
+      along++;
+      if (ring[j] < 0.4 * top) gaps++;
+    }
+    const ringBy = [0, 16, 32, 48, 64, 80, 96, 112, 128].map((deg) => ring[deg * 4].toFixed(0));
+    return { dots, looked, per, R: median(edge), expected: reach / 1.3, ratio: a.renderer.pixelRatio * a.renderer.renderScale, gaps, along, ringBy, png: img.src };
   }, name);
   const dir = path.join(outDir, 'exposure-hole-disk');
   fs.mkdirSync(dir, { recursive: true });
@@ -726,6 +760,13 @@ if (!only.length || only.includes('hole-disk')) {
   check(`Go there to ${name} on a phone at its lowest quality (1.2 pixels to a CSS pixel): the disk next to the shadow smooth, not a checker of dots`,
     Math.abs(m.ratio - 1.2) < 0.01 && m.looked > 2000 && m.dots < 60,
     `${m.dots} dots among ${m.looked} pixels in the disk's light (by band, 15 to 60 px out: ${m.per.join(', ')}), round a shadow ${m.R.toFixed(0)} px in radius below (its edge ${m.expected.toFixed(0)})`);
+  // (here, 10 Dec 2026: before, 64 gaps among 513 directions, its height every 16 degrees 67, 94, 95, 94, 72, 66, 49, 13, 9;
+  // on a frame saved and measured alike, 65 in 8 breaks, all from 100 degrees on. Now none: 66, 90, 89, 87, 55, 58, 30, 29,
+  // 16, the ring as a whole a little fainter where it was whole before, as a pixel now takes its share of a ring thinner
+  // than itself rather than all or nothing)
+  check(`Go there to ${name} on a phone at its lowest quality: the thin ring round the shadow whole, not dashes`,
+    m.along > 400 && m.gaps < 10,
+    `${m.gaps} gaps among ${m.along} directions along it (its height every 16 degrees from straight right: ${m.ringBy.join(', ')})`);
   await page.close();
 }
 
