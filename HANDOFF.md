@@ -3224,6 +3224,42 @@ still drawn as it then is, its catalogue twin in the star field left out (`StarF
 `docs/notes/stars-life.md` has the numbers. *Checks:* unit starshell (4), lifetimeline (6), lifeshow (7), starstage (5);
 stars "life:" (15), "Betelgeuse:" (11).
 
+*Redirected* (9 Dec, the owner: "it expands, teleports back and expands again… no very cool explosion: it just becomes small and
+then all of a sudden, boom, cosmic dust everywhere", and "the camera movement, it's always off"). Filmed frame by frame on a phone
+(30 frames a second of the app's time), the showing had flown the eye out until the Sun was half a pixel for its first ten
+seconds, shrunk the red giant from 52 pixels to 3 in one frame at the helium flash, shown Betelgeuse as a slowly growing red ball
+for 26 seconds, shrunk it to a dot in a step before its explosion, drawn the fireball as a disc that grew and shrank back, and
+zoomed the eye 20,000 times out and back in a few seconds. Now: *pacing* (`LifeTimeline`): each step shown for as long as what
+changes in it (`stepWeight`: a decade of size in 20 steps' time, of light in 12, of temperature in 50, at most 30); a jump from
+one burning chapter into the next (the helium flash) a chapter of its own (`event`, 6 % of the showing, eased); no chapter more
+than 40 % of the burning star's part where there are three or more; the showing six seconds a burning chapter and fourteen for
+its end, 26 to 40 (`LifeShow.seconds`: Betelgeuse's 26). *The eye* (`LifeShow.view`, `App.frameLife`): the star itself framed, a
+fifth of the view's half narrow side at its start and more as it grows (its size to the 0.22 power, 0.15 to 0.45), a world it is
+about to reach in sight with it, the shell as far as it reaches; its distance on a critically damped spring in the logarithm,
+told how fast the framing moves (so it keeps up with a shell growing a decade a second), the explorer's pinch kept; at the start
+it turns to the star if not looking at it (no swing above the ecliptic, no "Flying to" chip) and is drawn in from where it was.
+*The nebula* lifts off the star's own surface: its span from where the star last began to shrink on its last chapter, its age
+on a log axis from a hundredth of a year; glowing within its first half year, and drawn no fainter than a floor
+(`DeepSkyLayer.lifeGain`: the eye adapted to the hot core beside it had left it unseen for its first years). *The supernova*
+begins from the star as it last was (not the step down to the neutron star): its disc white-hot as the shock breaks out, then
+sinking into the fireball over its first ten days; the fireball drawn as hot gas (`DeepSkyLayer` type 4, `fireball`: a churning
+ball filled to a ragged rim, white-hot to orange as it cools, `shellLooks` FIREBALL_BRIGHT) for its first three months, going
+over to the remnant's knots by its second year; the remnant fades to a quarter by 30,000 years and out over what follows, the eye
+held on it (no swoop back).
+
+*Black holes' edges* (the same day: "they look kind of blocky… not a perfect circle, made out of a bunch of squares"). On an
+iPhone at the governor's lowest level the frame is drawn at 1.2 pixels to a CSS pixel, each spread over two and a half of the
+screen's, and the thin ring of light wrapped round the shadow (the disk's far side and the sky behind, bent round the hole),
+thinner than a pixel, was a string of bright beads. `shaders/blackhole.ts` BH_FRAG now traces a pixel again along three more
+lines through it, and averages, where its line met the disk within a pixel or two of its inner edge (`diskHit` sets `gEdge`) or
+falls on the shadow's edge or the ring round it (the angle from the hole from Synge's shadow angle to a tenth past it); and
+where those four disagree (the brightest over a fifth brighter than the faintest: something finer than they resolve runs
+through the pixel), eight more on a 3 x 3 grid without its middle, turned by atan(1/2), all twelve averaged. Those edges
+smooth, the rest of the hole traced once as before. Measured on Sagittarius A* from Go there at the iPhone's lowest level
+(scene `hole-edge` of `scripts/exposure.mjs`): bright beads along the shadow's edge 145 traced once a pixel, 69 with four
+lines, 37 with the twelve (27 with twenty: not worth the 70 % more lines). The four take some 19,000 of the frame's 474,000
+pixels there and the twelve 4,300: the hole's pass some 20 % dearer in the view where it fills the screen.
+
 Next for it: the end kept as a change of god mode (the Mass power widening orbits as 1/M, not at once); a black hole
 left drawn as the real ones are (BlackHoleLayer); the stars of the star field far off (only the near stars are offered);
 the paper's other metallicities (Arcturus); a red supergiant's remnant shaped by its own wind.

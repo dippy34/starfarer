@@ -156,44 +156,57 @@ describe("the Sun's life watched", () => {
     expect(s.show.fromNow / 1000).toBeCloseTo(7.9 + WHITE_DWARF_SHOWN / 1000, 0);
   });
 
-  it('throws off a planetary nebula at the end of its AGB: a chapter of its own, said once it lights up, the eye drawn back to keep it in sight, held as it fades, then home', () => {
+  it("throws off a planetary nebula as its outer layers lift off: from its own surface, said as it lights up, the eye drawn back with it, held as it fades, then home", () => {
     const s = setup();
-    const th = s.show.thrown!, ch = s.show.timeline.chapters, k = ch.findIndex((c) => c.shell), shell = ch[k], after = ch[k + 1];
+    const show = s.show, th = show.thrown!, ch = show.timeline.chapters, k = ch.findIndex((c) => c.shell), shell = ch[k], after = ch[k + 1];
+    const span = (show as unknown as { span: { from: number; to: number; first: number; years: number } }).span;
     expect(th.kind).toBe('planetary');
     expect(ch[k - 1].kind).toBe(LATE_AGB);
     expect(after.kind).toBe(CO_WD);
-    // (at the step for an age: its first, thirty years, then each step as far again through the decades to 25,000)
-    const uFor = (age: number) => shell.start + (shell.share * (1 + (59 * Math.log(age / 30)) / Math.log(25000 / 30))) / 61;
-    const ageNow = () => (s.show.drawn.t - th.t0) * 1e6;
-    // before it: none, the eye at home (3.2 AU)
-    at(s, shell.start - 1e-6);
-    expect(s.show.shell).toBeNull();
-    expect(s.show.inShell).toBe(false);
-    expect(s.show.shellWords).toBeNull();
-    expect(s.show.view).toBe(3.2 * AU);
+    // (it begins on the late AGB, where the star last began to shrink to its core, and ends with the shell's chapter;
+    // its age through it on a logarithmic axis from a hundredth of a year to 25,000)
+    expect(span.from).toBeGreaterThanOrEqual(ch[k - 1].start);
+    expect(span.from).toBeLessThan(shell.start);
+    expect(span.to).toBeCloseTo(shell.start + shell.share, 12);
+    expect(span.first).toBe(0.01);
+    expect(span.years).toBe(25000);
+    const uFor = (age: number) => span.from + ((span.to - span.from) * Math.log(age / span.first)) / Math.log(span.years / span.first);
+    // before it: none
+    at(s, span.from - 1e-6);
+    expect(show.shell).toBeNull();
+    expect(show.momentWords).toBeNull();
+    // as it begins: at the star's own surface (its radius then: some 200 Suns), a little out from it, lighting up
+    at(s, uFor(0.03));
+    expect(th.r0 / SUN_RADIUS).toBeGreaterThan(150);
+    expect(show.shell!.radius / th.r0).toBeLessThan(1.3);
+    expect(show.shell!.glow).toBeGreaterThan(0);
     // its 2,000th year: lit, 25 km/s out from where the star was, the eye back as far as its barrel reaches
     at(s, uFor(2000));
-    expect(ageNow() / 2000).toBeCloseTo(1, 2);
-    const pn = s.show.shell!;
-    expect(s.show.inShell).toBe(true);
-    expect(s.show.shellWords).toBe('Planetary nebula');
-    expect(pn).toEqual(planetaryNebula(ageNow(), th.r0));
+    const pn = show.shell!;
+    expect(show.inShell).toBe(true);
+    expect(show.momentWords).toBe('Planetary nebula');
+    expect(pn.age).toBeCloseTo(2000, 6);
+    expect(pn).toEqual(planetaryNebula(pn.age, th.r0));
     expect(pn.glow).toBe(1);
     expect(pn.radius / AU).toBeGreaterThan(10000);
-    expect(s.show.view).toBeCloseTo(1.6 * pn.radius, 0);
-    expect(s.show.news.join(' ')).toContain("The Sun's outer layers drift off as a planetary nebula, glowing round the white dwarf at its heart for some 25,000 years.");
+    expect(show.view).toBeCloseTo(1.6 * pn.radius, 0);
+    expect(show.news.join(' ')).toContain("The Sun's outer layers drift off as a planetary nebula, glowing round the white dwarf at its heart for some 25,000 years.");
     // held as it fades: at its end, the eye as far back as at 8,000 years
     at(s, shell.start + shell.share * (1 - 1e-6));
-    expect(s.show.view).toBeCloseTo(1.6 * planetaryNebula(8000, th.r0).radius, 0);
-    // home again over the first 60 % of what follows, smoothly in the logarithm (half way, half way in it); nothing drawn
+    expect(show.view).toBeCloseTo(1.6 * planetaryNebula(8000, th.r0).radius, 0);
+    // after it: none drawn, the eye home (3.2 AU: the worlds left round the white dwarf) over the first 60 % of what follows,
+    // smoothly in the logarithm (half way, half way in it)
+    const held = 1.6 * planetaryNebula(8000, th.r0).radius;
+    at(s, after.start + 1e-9);
+    expect(show.shell).toBeNull();
+    expect(show.view / held).toBeCloseTo(1, 6);
     at(s, after.start + 0.3 * after.share);
-    expect(s.show.shell).toBeNull();
-    expect(Math.log(s.show.view)).toBeCloseTo((Math.log(3.2 * AU) + Math.log(1.6 * planetaryNebula(8000, th.r0).radius)) / 2, 6);
+    expect(Math.log(show.view)).toBeCloseTo((Math.log(3.2 * AU) + Math.log(held)) / 2, 6);
     at(s, after.start + 0.6 * after.share + 1e-9);
-    expect(s.show.view).toBe(3.2 * AU);
+    expect(show.view).toBe(3.2 * AU);
     // said once, however long it is watched; skipped over, not said
     const said = (t: string[]) => t.join(' ').split('planetary nebula').length - 1;
-    expect(said(s.show.news)).toBe(1);
+    expect(said(show.news)).toBe(1);
     const t = setup();
     t.show.skip();
     expect(said(t.show.news)).toBe(0);
@@ -201,5 +214,40 @@ describe("the Sun's life watched", () => {
     expect(t.show.view).toBe(3.2 * AU);
     // (25 km/s: a thousand years on, 5,300 AU out)
     expect((NEBULA_SPEED * 1000 * 3.15576e7) / AU).toBeCloseTo(5274, -1);
+  });
+
+  it('the helium flash: the red giant shrinks back over a few seconds of the showing, not in a frame, named and said once', () => {
+    const s = setup();
+    const show = s.show, fl = (show as unknown as { flash: { from: number; to: number; r0: number; r1: number } }).flash;
+    // (some 180 Suns at the tip, ten after: shown over two seconds or more of the forty)
+    expect(fl.r0 / fl.r1).toBeGreaterThan(10);
+    expect((fl.to - fl.from) * show.seconds).toBeGreaterThan(2);
+    // its size on the way: in between, smoothly (each fortieth of it a step of no more than a tenth of a decade)
+    let last = fl.r0 * 1.0001;
+    for (let n = 0; n <= 40; n++) {
+      at(s, fl.from + ((fl.to - fl.from) * n) / 40 - 1e-9);
+      const r = show.drawn.r;
+      expect(Math.log10(last / r)).toBeLessThan(0.1);
+      expect(r).toBeLessThanOrEqual(last);
+      last = r;
+      if (n > 0 && n < 40) expect(show.momentWords).toBe('Helium flash');
+    }
+    expect(show.news.join(' ').split('Helium in its core ignites in a flash, and the Sun shrinks back from').length - 1).toBe(1);
+  });
+
+  it('the eye keeps the Sun big while it lives: a fifth of the view at its start, more as it grows, never a dot; the worlds it reaches in sight', () => {
+    const s = setup();
+    const show = s.show, half = (u: number) => { at(s, u); return (show.drawn.r * SUN_RADIUS) / show.view; };
+    // (the share of the view's half narrow side the Sun's radius takes)
+    expect(half(0)).toBeCloseTo(0.22, 2);
+    const tip = show.timeline.chapters.find((c) => c.kind === GIANT)!;
+    const span = (show as unknown as { span: { from: number } }).span;
+    let least = 1;
+    for (let u = 0; u < span.from; u += 0.002) least = Math.min(least, half(u));
+    expect(least).toBeGreaterThan(0.1);
+    // as Mercury's orbit comes in reach, it is in sight with it
+    at(s, tip.start + tip.share * 0.6);
+    const mercury = show.stage.worlds.find((w) => w.name === 'Mercury')!;
+    if (!show.swallowed.includes(mercury) && mercury.d * show.spread < 2.5 * show.drawn.r * SUN_RADIUS) expect(show.view).toBeGreaterThanOrEqual(1.2 * mercury.d * show.spread);
   });
 });

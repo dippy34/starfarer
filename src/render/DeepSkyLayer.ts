@@ -134,7 +134,7 @@ uniform sampler3D uNoise;
 uniform vec3 uCenter;   // camera-relative (m)
 uniform float uRadius;  // m
 uniform mat3 uRot;      // world -> nebula frame
-uniform float uType;    // 0 emission, 1 planetary, 2 supernova remnant, 3 reflection
+uniform float uType;    // 0 emission, 1 planetary, 2 supernova remnant, 3 reflection, 4 a supernova's fireball
 uniform float uShape;
 uniform float uSeed;
 uniform float uGain;
@@ -322,6 +322,24 @@ void remnant(vec3 p, float lod, out vec3 e) {
   }
 }
 
+// A supernova's fireball (a life watched: LifeShow): the star's ejecta bursting out, a ball of hot gas filled to a ragged
+// edge where it is densest, churning; white-hot at first, yellow and then orange as it cools (uP.x: its heat, 1 to 0)
+void fireball(vec3 p, float lod, out vec3 e) {
+  float r = length(p);
+  vec4 n0 = nz(p * 0.7 + sd, lod - 0.5);
+  vec4 n1 = nz((p + (n0.xyz - 0.5) * 0.4) * 2.2 + sd * 1.7, lod + 1.14);
+  vec4 n2 = hi ? nz(p * 5.5 + sd * 2.3, lod + 2.46) : vec4(0.5);
+  float edge = 0.84 + 0.13 * (n0.r - 0.5) + 0.05 * (n1.b - 0.5);
+  float body = smoothstep(edge, edge - 0.3, r);
+  float rim = exp(-sq((r - edge + 0.06) / 0.09));
+  float churn = 0.45 + 1.1 * n1.g * (0.6 + 0.8 * n2.r);
+  float dens = (0.5 * body + 1.4 * rim) * churn;
+  float heat = clamp(uP.x, 0.0, 1.0);
+  vec3 inner = mix(vec3(1.0, 0.42, 0.12), vec3(1.0, 0.97, 0.92), heat);
+  vec3 outer = mix(vec3(0.85, 0.2, 0.06), vec3(1.0, 0.72, 0.4), heat);
+  e = mix(inner, outer, smoothstep(0.25, 0.9, r)) * dens * 5.0;
+}
+
 // a reflection nebula: dust lit by the cluster's hot stars, blue, in fine parallel striations
 // (the Pleiades' nebulosity is a cloud the cluster is passing through, combed by its light)
 void reflection(vec3 p, float lod, out vec3 e) {
@@ -373,7 +391,8 @@ void main() {
     if (uType < 0.5) emission(p, lod, e, dust);
     else if (uType < 1.5) planetary(p, lod, e);
     else if (uType < 2.5) remnant(p, lod, e);
-    else reflection(p, lod, e);
+    else if (uType < 3.5) reflection(p, lod, e);
+    else fireball(p, lod, e);
     col += T * e * dt;
     T *= exp(-dust * dt);
   }
@@ -483,14 +502,38 @@ export interface LifeShellView {
 
 /** how bright a shell is drawn against the catalogued nebulae (whose light is uBright 1): one seen up close, at its brightest */
 const LIFE_BRIGHT = 1.6;
+/**
+ * A shell is drawn no fainter than with this gain (the catalogued nebulae's: 0.55 to the dark-adapted eye, less as it is
+ * dazzled): young and dense, it glows round its star as it lifts off, where the eye adapted to the hot core beside it
+ * left it unseen for the seconds of its first years (and a supernova's ejecta round its fireball the same)
+ */
+const LIFE_GAIN_LEAST = 0.25;
 
-/** each look of a shell at its age: its shape, its volume's radius against the shell's, and its share of the shell's light */
-export function shellLooks(s: Shell, bipolar: boolean): { type: number; shape: number; bound: number; share: number }[] {
-  if (s.kind === 'planetary') return [bipolar ? { type: 1, shape: 1, bound: 1 / 0.55, share: 1 } : { type: 1, shape: 0, bound: 1 / 0.48, share: 1 }];
-  const a = Math.log(Math.max(s.age, 1e-6)), f = Math.min(1, Math.max(0, (a - Math.log(300)) / (Math.log(3000) - Math.log(300))));
-  const veil = f * f * (3 - 2 * f);
-  return [{ type: 2, shape: 2, bound: 1 / 0.72, share: 1 - veil }, { type: 2, shape: 1, bound: 1 / 0.88, share: veil }];
+/** 0 to 1 as x goes from a to b in its logarithm, smoothly */
+function smoothLog(a: number, b: number, x: number): number {
+  const f = Math.min(1, Math.max(0, (Math.log(Math.max(x, 1e-12)) - Math.log(a)) / (Math.log(b) - Math.log(a))));
+  return f * f * (3 - 2 * f);
 }
+
+/**
+ * Each look of a shell at its age: its shape, its volume's radius against the shell's, its share of the shell's light,
+ * and how bright it is drawn (a remnant's knots by the shell's glow; a supernova's fireball, its first months, brighter,
+ * its heat for its colour). A remnant is the fireball first (to its third month), going over to its knots by its first
+ * year and a half, they to a thin wispy shell over its third century to its third millennium.
+ */
+export function shellLooks(s: Shell, bipolar: boolean): { type: number; shape: number; bound: number; share: number; heat: number; bright: number }[] {
+  if (s.kind === 'planetary') return [{ type: 1, shape: bipolar ? 1 : 0, bound: bipolar ? 1 / 0.55 : 1 / 0.48, share: 1, heat: 0, bright: s.glow }];
+  const fire = 1 - smoothLog(0.25, 1.5, s.age), veil = smoothLog(300, 3000, s.age);
+  const heat = 1 - smoothLog(0.01, 0.3, s.age);
+  return [
+    { type: 4, shape: 0, bound: 1 / 0.84, share: fire, heat, bright: FIREBALL_BRIGHT },
+    { type: 2, shape: 2, bound: 1 / 0.72, share: (1 - fire) * (1 - veil), heat: 0, bright: s.glow },
+    { type: 2, shape: 1, bound: 1 / 0.88, share: veil, heat: 0, bright: s.glow },
+  ];
+}
+
+/** how bright a supernova's fireball is drawn (against a shell at its brightest: 1) */
+const FIREBALL_BRIGHT = 4;
 
 function lookOf(o: DeepSkyObject): NebLook {
   const known = LOOKS[o.name];
@@ -517,6 +560,7 @@ export class DeepSkyLayer {
   /** the shell of a star whose life is watched (`lifeShell`), and the volumes it is drawn with, made when first needed */
   private life: LifeShellView | null = null;
   private lifeMeshes: Mesh[] = [];
+  private lifeGain = { value: LIFE_GAIN_LEAST };
 
   constructor(readonly objects: DeepSkyObject[], psf: Record<string, { value: number }>, colorLut: DataTexture, vr = false) {
     this.group.name = 'deep-sky';
@@ -600,10 +644,11 @@ export class DeepSkyLayer {
   /** the volumes the shell of a watched life is drawn with: the shell's looks, each with its own (VOL_FRAG's uniforms set in `update`) */
   private placeLife(cam: UPos): void {
     const v = this.life;
+    this.lifeGain.value = Math.max(this.gain.value, LIFE_GAIN_LEAST);
     const looks = v ? shellLooks(v.shell, v.bipolar) : [];
     while (this.lifeMeshes.length < looks.length) {
       // (its frame the world's: its axis says which way it lies)
-      const m = new Mesh(new SphereGeometry(1, 32, 16), volumeMaterial(noise3D().tex, this.gain, 1, new Matrix3(), 1, { shape: 0 }, 0, 0));
+      const m = new Mesh(new SphereGeometry(1, 32, 16), volumeMaterial(noise3D().tex, this.lifeGain, 1, new Matrix3(), 1, { shape: 0 }, 0, 0));
       m.matrixAutoUpdate = false;
       m.frustumCulled = false;
       m.renderOrder = -1;
@@ -617,7 +662,7 @@ export class DeepSkyLayer {
     this.lifeMeshes.forEach((m, i) => {
       const look = looks[i];
       m.visible = false;
-      if (!v || !look || look.share * v.shell.glow <= 1e-3) return;
+      if (!v || !look || look.share * look.bright <= 1e-3) return;
       const bound = v.shell.radius * look.bound;
       v.at.sub(cam, rel);
       const dist = rel.length();
@@ -626,7 +671,8 @@ export class DeepSkyLayer {
       u.uType.value = look.type;
       u.uShape.value = look.shape;
       u.uSeed.value = v.seed;
-      u.uBright.value = LIFE_BRIGHT * look.share * v.shell.glow;
+      u.uBright.value = LIFE_BRIGHT * look.share * look.bright;
+      (u.uP.value as Vector4).x = look.heat;
       (u.uAxis.value as Vector3).copy(v.axis).normalize();
       u.uRadius.value = bound;
       (u.uCenter.value as Vector3).copy(rel);

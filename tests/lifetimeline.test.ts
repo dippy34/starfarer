@@ -1,16 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { LifeTimeline, SHELL_SHARE, chapterOf, endsInSupernova, nearestNow, pointAt, withShell } from '../src/sim/LifeTimeline';
+import { LifeTimeline, SHELL_SHARE, chapterOf, endsInSupernova, nearestNow, pointAt, stepWeight, withShell } from '../src/sim/LifeTimeline';
 import { CO_WD, EARLY_AGB, GAP, GIANT, HE_BURNING, HE_GIANT, HE_MS, LATE_AGB, MS, MS_LOW, NEUTRON_STAR, lifeOf } from '../src/sim/StarLife';
 
 describe("a star's life shown as chapters", () => {
   const sun = lifeOf(1);
   const now = sun.findIndex((p) => p.t >= 4570);
 
-  it("the Sun from now: its chapters in order, each a share of the showing that adds up to the whole, the white dwarf's a tenth", () => {
+  it("the Sun from now: its chapters in order (the helium flash one of its own), each a share of the showing that adds up to the whole, the white dwarf's a tenth", () => {
     const tl = new LifeTimeline(sun, now);
-    expect(tl.chapters.map((c) => c.kind)).toEqual([MS, GAP, GIANT, HE_BURNING, EARLY_AGB, LATE_AGB, CO_WD]);
+    expect(tl.chapters.map((c) => [c.kind, !!c.event])).toEqual([[MS, false], [GAP, false], [GIANT, false], [GIANT, true], [HE_BURNING, false], [EARLY_AGB, false], [LATE_AGB, false], [CO_WD, false]]);
     expect(tl.chapters.reduce((a, c) => a + c.share, 0)).toBeCloseTo(1, 12);
-    for (const c of tl.chapters.slice(0, -1)) expect(c.share).toBeGreaterThanOrEqual(0.08 * 0.9 - 1e-12);
+    // (the flash: the giant branch's tip alone, six hundredths of the showing; the rest no less than 8 % of their part)
+    const flash = tl.chapters[3];
+    expect(flash.first).toBe(flash.last);
+    expect(sun[flash.first].kind).toBe(GIANT);
+    expect(sun[flash.first + 1].kind).toBe(HE_BURNING);
+    expect(flash.share).toBeCloseTo(0.06, 12);
+    for (const c of tl.chapters.slice(0, -1)) if (!c.event) expect(c.share).toBeGreaterThanOrEqual(0.08 * 0.84 - 1e-12);
     expect(tl.chapters[tl.chapters.length - 1].share).toBeCloseTo(0.1, 12);
     // (the long climb up the giant branch has the most)
     expect(Math.max(...tl.chapters.map((c) => c.share))).toBe(tl.chapters[2].share);
@@ -89,22 +95,60 @@ describe("a star's life shown as chapters", () => {
     expect(drawn[30]).toEqual(pointAt(sun, drawn[30].t));
     // its chapter, then what is left: the shell's SHELL_SHARE, the white dwarf's a tenth, the rest as before shared
     const tl = new LifeTimeline(points, now, until);
-    expect(tl.chapters.map((c) => [c.kind, !!c.shell])).toEqual([MS, GAP, GIANT, HE_BURNING, EARLY_AGB, LATE_AGB].map((x) => [x, false]).concat([[CO_WD, true], [CO_WD, false]]));
+    expect(tl.chapters.map((c) => [c.kind, !!c.shell])).toEqual([MS, GAP, GIANT, GIANT, HE_BURNING, EARLY_AGB, LATE_AGB].map((x) => [x, false]).concat([[CO_WD, true], [CO_WD, false]]));
     const [shell, left] = tl.chapters.slice(-2);
     expect(shell.share).toBeCloseTo(SHELL_SHARE, 12);
     expect(left.share).toBeCloseTo(0.1, 12);
     expect(tl.chapters.reduce((a, c) => a + c.share, 0)).toBeCloseTo(1, 12);
     expect(tl.at(shell.start).t).toBe(t0);
-    // (step by step: its first step to its thirtieth year, then each step as far again through the decades of its age; the
-    // last on to the white dwarf's next point)
-    const age = (u: number) => (tl.at(shell.start + u * shell.share).t - t0) * 1e6;
-    expect(age(1 / 61)).toBeCloseTo(30, 3);
-    for (const j of [10, 30, 59]) expect(Math.log(age((j + 1) / 61)) - Math.log(30)).toBeCloseTo((j / 59) * Math.log(25000 / 30), 6);
-    expect(age(1 - 1e-9)).toBeGreaterThan(25000);
+    // (step by step: each of its points where the showing comes to it, the white dwarf barely changing, so each step as
+    // long as the last; the last on to the white dwarf's next point)
+    for (const j of [0, 10, 30, 59]) expect(tl.at(tl.uOf(k + 1 + j)).t).toBeCloseTo(drawn[j].t, 9);
+    const steps = [10, 30, 50].map((j) => tl.uOf(k + 2 + j) - tl.uOf(k + 1 + j));
+    for (const w of steps) expect(w / steps[0]).toBeCloseTo(1, 6);
+    expect((tl.at(shell.start + shell.share * (1 - 1e-9)).t - t0) * 1e6).toBeGreaterThan(25000);
     // a life that leaves nothing behind it (a red dwarf's, still burning), and one shown from what it leaves, as they were
     const red = lifeOf(0.2, 20000);
     expect(withShell(red, 30, 25000).points).toBe(red);
     const wd = sun.slice(k);
     expect(withShell(wd, 30, 25000)).toEqual({ points: wd, until: -Infinity });
+  });
+
+  it("each step shown for as long as what changes in it: the helium flash's twentyfold shrink over many steps' time, the step into a supernova's remnant in one", () => {
+    const tl = new LifeTimeline(sun, now);
+    // (the formulae's own steps: most change nothing by more than a tenth, one step each)
+    let ones = 0, n = 0;
+    for (let i = now; i + 1 < sun.length; i++) { n++; if (stepWeight(sun[i], sun[i + 1]) === 1) ones++; }
+    expect(ones / n).toBeGreaterThan(0.6);
+    // the flash: the giant branch's tip to the start of helium burning, a decade and more of size, shown over 20-30 steps' time
+    const i = sun.findIndex((p, j) => p.kind === GIANT && sun[j + 1]?.kind === HE_BURNING);
+    expect(sun[i].r / sun[i + 1].r).toBeGreaterThan(10);
+    const w = stepWeight(sun[i], sun[i + 1]);
+    expect(w).toBeGreaterThan(20);
+    expect(w).toBeLessThanOrEqual(30);
+    // (so a chapter of its own, six hundredths of the showing, eased in and out: a quarter of the way through it, less than
+    // a quarter of the way through its shrink in the logarithm; half way, half way)
+    const flash = tl.chapters.find((c) => c.event)!;
+    expect(tl.uOf(i)).toBeCloseTo(flash.start, 12);
+    expect(tl.uOf(i + 1) - tl.uOf(i)).toBeCloseTo(0.06, 12);
+    const part = (x: number) => Math.log(sun[i].r / tl.at(flash.start + x * flash.share).r) / Math.log(sun[i].r / sun[i + 1].r);
+    expect(part(0.25)).toBeCloseTo(0.15625, 6);
+    expect(part(0.5)).toBeCloseTo(0.5, 6);
+    // the step into a supernova's neutron star: one step (the showing's own explosion shows it)
+    const big = lifeOf(19, 20000), k = big.findIndex((p) => p.kind >= CO_WD);
+    expect(big[k].kind).toBe(NEUTRON_STAR);
+    expect(stepWeight(big[k - 1], big[k])).toBe(1);
+    // and where a step changes nothing, one
+    expect(stepWeight(sun[now], sun[now])).toBe(1);
+  });
+
+  it('no chapter of a burning star is more than four tenths of its burning, where there are chapters enough to share it', () => {
+    for (const m of [1, 2.5, 5]) {
+      const life = lifeOf(m, 20000), tl = new LifeTimeline(life, 0);
+      const burning = tl.chapters.filter((c) => c.kind < CO_WD && c.kind < 10);
+      const whole = burning.reduce((a, c) => a + c.share, 0);
+      if (burning.length >= 3) for (const c of burning) expect(c.share / whole).toBeLessThanOrEqual(0.4 + 1e-9);
+      expect(tl.chapters.reduce((a, c) => a + c.share, 0)).toBeCloseTo(1, 12);
+    }
   });
 });

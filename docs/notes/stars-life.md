@@ -156,3 +156,40 @@ once the shell fades (at 8,000 and 12,000 years: the Sun's nebula from 3.3 light
 then home over the first 60 % of the remnant's chapter, smoothly in the logarithm. The explorer's own zoom is kept, as a
 share of that, and the eye goes no faster than e⁸ times nearer or farther a second (a Skip, a Replay: it goes there, it
 does not jump). Closed far out, it flies back home.
+
+## The showing, directed (9 Dec)
+
+The owner found the showing bad: the star "expands, teleports back and expands again", "no very cool explosion", "the camera
+movement always off". Filmed at 30 frames a second of the app's time on a phone, every one of those was there. What the showing
+does now, and why:
+
+- *Each step as long as what changes in it* (`LifeTimeline.stepWeight`). The formulae's steps change nothing by more than a
+  tenth, so stepping through them evenly looks smooth, except where the star jumps: the helium flash takes a red giant of 186
+  R☉ to 10.5 in one step (the formulae have no flash, only its outcome). A step is shown for max(1, Δlog R / 0.05, Δlog L / 0.08,
+  Δlog T / 0.02) steps' time, at most 30; and a step from one burning chapter into the next worth 15 or more is a chapter of its
+  own (`event`), 6 % of the showing, eased in and out: the flash is two and a half seconds of a red giant shrinking, named
+  "Helium flash" and said ("Helium in its core ignites in a flash, and the Sun shrinks back from 186 to 10 times its size
+  today."; only below HPT's M_HeF, 1.995 M☉). The step into a supernova's remnant is one step: the explosion is the showing's own.
+- *No chapter more than four tenths of the burning star's part* (where there are three or more to share it), and the showing as
+  long as its chapters call for: six seconds a burning chapter and fourteen for the end, from 26 to 40 (Betelgeuse burns helium
+  and climbs the supergiant branch: 26 seconds, not 40).
+- *The eye frames the star* (`LifeShow.view`): its radius a share of the view's half narrow side, 0.22 at the start and as its
+  size to the 0.22 power after, from 0.15 to 0.45 (the Sun from 15 pixels to 90 on a phone, never a dot; a red giant two
+  hundred times its size fills the view, its growth seen as the eye draws back), a world within two and a half of its radii in
+  sight with it, the shell as far as it reaches. The eye's distance moves on a critically damped spring in its logarithm (3 a
+  second), told how fast the framing moves (at most 8 e-folds a second) so that it keeps up with a growing shell; the explorer's
+  own pinch is kept as a share of the framing. It does not fly out to frame the planets nor swing round above the ecliptic: it
+  turns to the star if it is not looking at it, and is drawn in or back from where it was.
+- *The nebula lifts off the star.* It begins where the star last began to shrink on its last chapter (its outer layers going),
+  at its surface (its radius then, some 200 R☉), its age on a logarithmic axis from a hundredth of a year to 25,000 across the
+  showing to the end of its chapter, glowing within its first half year, and drawn no fainter than a floor gain (the
+  catalogued nebulae's falls as the eye is dazzled: by the hot core beside it the young nebula was unseen for its first years).
+  After it the eye comes home over the first 60 % of the white dwarf's chapter, smoothly in the logarithm.
+- *The supernova* (`StarShell.fireball`, `DeepSkyLayer` type 4). It begins from the star as it last was, not the step down to
+  the neutron star (stepped through, that step had shrunk the supergiant to a dot first). The star's disc is white-hot as the
+  shock breaks out (20,000 K, 10⁹ L☉) and sinks into the fireball over its first ten days; the fireball, the ejecta's photosphere,
+  is drawn as hot gas: a churning ball filled to a ragged rim where it is densest, white-hot and cooling to orange through its
+  plateau (60 % of the ejecta's edge speed out, 5,500 K, 10⁹ L☉ falling as t^-0.4 to a few times 10⁸ at a hundred days, then
+  receding and fading within months), going over to the remnant's knots by its second year. The remnant fades to a quarter of its
+  light by 30,000 years and out over the chapter after, the eye held on it (remnants are seen for some hundred thousand years).
+

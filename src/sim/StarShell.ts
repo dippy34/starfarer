@@ -25,8 +25,8 @@ export const NEBULA_YEARS = 25000;
 export const SUPERNOVA_ENERGY = 1e44;
 /** the gas round a star (kg/m³): one hydrogen atom per cm³, with helium */
 export const GAS_DENSITY = 1.4 * 1.6726e-27 * 1e6;
-/** how long a supernova remnant is shown (years) */
-export const REMNANT_YEARS = 30000;
+/** how long a supernova remnant is shown (years), and how much of its light it still has then */
+export const REMNANT_YEARS = 30000, REMNANT_LEFT = 0.25;
 /** seconds in a year */
 const YEAR = 3.15576e7;
 
@@ -51,13 +51,14 @@ function smoothLog(a: number, b: number, x: number): number {
 }
 
 /**
- * A planetary nebula `age` years after its star left the AGB, `r0` (m) the star's radius then: spreading at
- * NEBULA_SPEED, lit over its first few centuries, fading from 3,000 years on (as its light spreads over a shell eight
- * times as wide by the end).
+ * A planetary nebula `age` years after its star's outer layers began to lift off, `r0` (m) the star's radius then:
+ * spreading at NEBULA_SPEED, glowing within its first half year as it lifts off the star (the showing's: its gas is lit
+ * fully only as the core left behind heats up, over some thousands), fading from 3,000 years on (as its light spreads
+ * over a shell eight times as wide by the end).
  */
 export function planetaryNebula(age: number, r0: number): Shell {
   const a = Math.max(age, 0);
-  return { kind: 'planetary', age: a, radius: r0 + NEBULA_SPEED * a * YEAR, glow: smooth(0, 300, a) * (1 - smoothLog(3000, NEBULA_YEARS, a)) };
+  return { kind: 'planetary', age: a, radius: r0 + NEBULA_SPEED * a * YEAR, glow: smoothLog(0.02, 0.5, a) * (1 - smoothLog(3000, NEBULA_YEARS, a)) };
 }
 
 /** the speed of the edge of a supernova's ejecta of `mass` (kg), coasting (m/s) */
@@ -82,12 +83,13 @@ export function remnantRadius(age: number, mass: number): number {
 }
 
 /**
- * A supernova remnant `age` years after the explosion, `mass` (kg) of ejecta: shown as its ejecta light up over its
- * first decades (the flash of the explosion fades first), fading from 5,000 years on.
+ * A supernova remnant `age` years after the explosion, `mass` (kg) of ejecta: its ejecta glowing from their first
+ * weeks round the fireball (`fireball`), fading from 5,000 years on to REMNANT_LEFT of its light by the end of its
+ * showing (remnants are seen for some hundred thousand years: the showing lets it fade out after).
  */
 export function supernovaRemnant(age: number, mass: number): Shell {
   const a = Math.max(age, 0);
-  return { kind: 'remnant', age: a, radius: remnantRadius(a, mass), glow: smooth(2, 40, a) * (1 - smoothLog(5000, REMNANT_YEARS, a)) };
+  return { kind: 'remnant', age: a, radius: remnantRadius(a, mass), glow: smoothLog(0.003, 0.05, a) * (1 - (1 - REMNANT_LEFT) * smoothLog(5000, REMNANT_YEARS, a)) };
 }
 
 /**
@@ -98,3 +100,23 @@ export function supernovaRemnant(age: number, mass: number): Shell {
 export function shellReach(s: Shell): number {
   return s.radius * (s.kind === 'planetary' ? 1.6 : 1.35);
 }
+
+/** a supernova's light at its peak (L☉: a core collapse's, some 10⁹ Suns), and how long its plateau lasts (years: some hundred days) */
+export const SUPERNOVA_PEAK = 1e9, PLATEAU = 0.27;
+
+/**
+ * A core-collapse supernova's photosphere as it is drawn, `age` years after the explosion: the star that was `r0` (m) across,
+ * its ejecta's edge coasting at `v` (m/s). It bursts out of the star in a breakout flash at some 20,000 K, swells with
+ * the ejecta (at 60 % of their edge's speed) and cools to the 5,500 K at which its hydrogen recombines, through a plateau
+ * of some hundred days falling from 10⁹ L☉ as t^-0.4 (a type II-P's: a few times 10⁸ by its end); then it recedes into the
+ * thinning ejecta and fades within months. Its radius (m), temperature (K) and light (L☉); null once it has gone.
+ */
+export function fireball(age: number, r0: number, v: number): { r: number; teff: number; l: number } | null {
+  const a = Math.max(age, 0);
+  if (a >= 3 * PLATEAU) return null;
+  const grown = r0 + 0.6 * v * Math.min(a, PLATEAU) * YEAR;
+  const r = grown * (1 - smooth(PLATEAU, 2.5 * PLATEAU, a));
+  const l = SUPERNOVA_PEAK * Math.min(1, (Math.max(a, 0.02) / 0.02) ** -0.4) * (a > PLATEAU ? Math.exp(-(a - PLATEAU) / (0.3 * PLATEAU)) : 1);
+  return { r, teff: 5500 + 14500 * Math.exp(-a / 0.01), l };
+}
+

@@ -5,7 +5,6 @@ import { VIEW_CONE } from '../render/Cull';
 import { setUploadRenderer, uploadTexture, UPLOADS } from '../render/Uploads';
 import { blackbodyRGB, irradianceToMag, luminance, magToIrradiance, sunIrradianceAt } from '../astro/photometry';
 import { formatUtc, SimClock, utcToTdb, dateToJdUtc } from '../core/time';
-import { OBLIQUITY_J2000 } from '../core/frames';
 import { AU, DAY, formatDistance, PC, SUN_RADIUS } from '../core/units';
 import { G, L_SUN, luminosity, M_SUN, R_EARTH } from '../sim/physics';
 import { AtmospheresLayer, type AtmosphereData } from '../render/Atmospheres';
@@ -151,6 +150,8 @@ const LOW_OVER_GROUND = 2000;
 const DATA = `${import.meta.env.BASE_URL}data`;
 /** catalogue stars closer than this (pc) are drawn individually by the near-star layer */
 const NEAR_STAR_RADIUS = 0.02;
+/** the eye's spring while a life is watched (App.frameLife): its rate (1/s: it settles in a second or so), and the fastest it follows a change of what it is to keep in sight (e-folds a second) */
+const LIFE_EYE_RATE = 3, LIFE_EYE_FASTEST = 8;
 /** black-hole companions closer than this (pc) are drawn by the near-star layer */
 const COMPANION_RADIUS = 2;
 /** the most (pc) the near stars reach out to a double star's partner's catalogue place (its partner's parallax may put it thousands of AU off) */
@@ -443,10 +444,11 @@ export class App {
   /** stars whose light and colour fit no burning star: not offered again */
   private unweighable = new WeakSet<CatalogStar>();
   /**
-   * The eye while a life is watched (`frameLife`): the distance its framing asked for at the last frame (null: none yet),
-   * against which the explorer's own zoom is kept; and how the shell it throws off lies (its axis), its seed and shape
+   * The eye while a life is watched (`frameLife`): where its spring is (the logarithm of its distance from the star, and how
+   * fast that changes), the explorer's own zoom (in the logarithm), the distance it was last put at, and what the showing
+   * last asked for (null: none yet); and how the shell the star throws off lies (its axis), its seed and shape
    */
-  private lifeFramed: number | null = null;
+  private lifeCam: { x: number; v: number; zoom: number; set: number; want: number } | null = null;
   private lifeShell = { axis: new Vector3(0, 0, 1), seed: 0, bipolar: false };
   /**
    * A world just made is being put in place (src/app/Mover.ts: place): whether time was paused
@@ -1406,18 +1408,13 @@ export class App {
     const star = life.star;
     const weighed = life.weighed === 'fitted' ? `From its light and colour, a star of ${Number(life.m0.toPrecision(2))} Suns. ` : '';
     this.hud.toast(weighed + life.summary().join(' '), 9);
-    let dir = this.rig.upos.sub(star.upos, new Vector3()).normalize();
-    if (star === this.system.sun) {
-      // (the Sun framed from above the ecliptic)
-      const pole = new Vector3(0, -Math.sin(OBLIQUITY_J2000), Math.cos(OBLIQUITY_J2000));
-      const flat = dir.clone().addScaledVector(pole, -dir.dot(pole));
-      if (flat.lengthSq() < 1e-6) flat.set(1, 0, 0);
-      dir = flat.normalize().multiplyScalar(Math.cos(0.7)).addScaledVector(pole, Math.sin(0.7)).normalize();
-    }
-    // (framed so that what the stage keeps in sight is: the Sun's 3.2 AU, the Earth's widened orbit; another star at its
-    // biggest, and its planets' widened orbits)
-    this.rig.flyTo(star, this.lifeDistance(life.stage.home), 3, true, dir);
-    this.lifeFramed = null;
+    // (the eye stays where it looks from: turned to the star if it is not looking at it, gently, then drawn in or back by
+    // frameLife to frame it, never swung round to another side)
+    const rel = this.rig.upos.sub(star.upos, new Vector3()), d = rel.length();
+    const dir = rel.clone().normalize();
+    const facing = this.rig.forward(new Vector3()).dot(dir.clone().negate()) > Math.cos((8 * Math.PI) / 180);
+    if (this.rig.target !== star || !facing) this.rig.flyTo(star, d, 1.2, true);
+    this.lifeCam = null;
     // (the shell it throws off at its end lies a little off the way it is seen from, as the Ring Nebula does: a ring; of
     // another star, a ring or an hourglass by its name)
     let h = 0;
@@ -1432,21 +1429,34 @@ export class App {
   }
 
   /**
-   * The eye while a life is watched: as far from the star as the showing asks to keep in sight (LifeShow.view: back with
-   * the shell it throws off, and home again), the explorer's own zoom kept as a share of that; never more than e⁸ times
-   * nearer or farther a second (a Skip, a Replay: the eye goes there, not jumps). Not while the flight to it is still on.
+   * The eye while a life is watched: drawn in or back to keep in sight what the showing asks (LifeShow.view: the star as it
+   * grows and shrinks, a world it is about to reach, the shell it throws off, and home at the end), along the line it looks
+   * from. Its distance moves on a critically damped spring in its logarithm, told how fast the showing's ask is changing so
+   * that it keeps up with a shell growing a decade a second without lagging behind it: no jumps, no sudden starts or stops
+   * (a Skip, a Replay: it goes there). The explorer's own pinch is kept, as a share of the framing. Not while it is turning
+   * to the star.
    */
   private frameLife(life: LifeShow, dt: number): void {
     const rig = this.rig, star = life.star;
-    if (rig.autopilot || rig.target !== star) { this.lifeFramed = null; return; }
+    if (rig.autopilot || rig.target !== star) { this.lifeCam = null; return; }
     const rel = rig.upos.sub(star.upos, new Vector3()), d = rel.length();
-    if (!(d > 0)) return;
-    const want = this.lifeDistance(life.view);
-    const zoom = d / (this.lifeFramed ?? this.lifeDistance(life.stage.home));
-    const most = Math.exp(8 * Math.min(dt, 0.25));
-    const to = Math.min(d * most, Math.max(d / most, want * zoom));
+    if (!(d > 0) || !(dt > 0)) return;
+    const want = Math.log(this.lifeDistance(life.view));
+    let c = this.lifeCam;
+    if (!c) c = this.lifeCam = { x: Math.log(d), v: 0, zoom: 0, set: d, want };
+    else if (Math.abs(Math.log(d / c.set)) > 1e-9) c.zoom += Math.log(d / c.set);
+    // (how fast the ask moves, in e-folds a second: a jump in it is not followed as fast as it jumps)
+    const step = Math.min(dt, 0.25);
+    const wantV = Math.max(-LIFE_EYE_FASTEST, Math.min(LIFE_EYE_FASTEST, (want - c.want) / step));
+    c.want = want;
+    for (let left = step; left > 1e-9; left -= 1 / 120) {
+      const h = Math.min(left, 1 / 120);
+      c.v += (LIFE_EYE_RATE * LIFE_EYE_RATE * (want - c.x) + 2 * LIFE_EYE_RATE * (wantV - c.v)) * h;
+      c.x += c.v * h;
+    }
+    const to = Math.exp(c.x + c.zoom);
     rig.upos.addVec(rel, (to - d) / d);
-    this.lifeFramed = to / zoom;
+    c.set = to;
   }
 
   private closeLife(): void {
@@ -1459,7 +1469,7 @@ export class App {
     // (closed far out, with the shell: back to where it is watched from)
     const home = this.lifeDistance(life.stage.home);
     if (this.rig.target === life.star && !this.rig.autopilot && this.rig.upos.sub(life.star.upos, new Vector3()).length() > 4 * home) this.rig.flyTo(life.star, home, 2.5, false);
-    this.lifeFramed = null;
+    this.lifeCam = null;
     this.putRate(this.lifeRate);
     this.lifeRate = null;
     this.hud.toast(`Back to today: ${the(life.star.name)} as it is.`, 2.5);
@@ -5385,7 +5395,7 @@ export class App {
       watch: galaxiesOn ? (gg.replaying ? { text: `Replaying: ${gg.replayWords()}`, ended: false, skip: true }
         : gg.watching || gg.rate > 0 ? { text: `Watching: ${gg.speed()}`, ended: false } : gg.offered ? { text: 'Watch what it does', ended: false, offer: true } : null)
         : future ? { text: 'Watch its future', ended: false, offer: true }
-        : this.life ? (this.life.playing ? { text: chipLine(this.life.drawn.kind, this.life.m0, this.life.fromNow, this.life.drawn.teff, this.life.drawn.r, this.life.shellWords ?? undefined), ended: false, skip: true }
+        : this.life ? (this.life.playing ? { text: chipLine(this.life.drawn.kind, this.life.m0, this.life.fromNow, this.life.drawn.teff, this.life.drawn.r, this.life.momentWords ?? undefined), ended: false, skip: true }
           : { text: `Watched: ${the(this.life.star.name)}'s life`, ended: true, replay: true })
         : this.watch.state === 'idle' ? (this.canWatchLife() ? { text: 'Watch its life', ended: false, offer: true } : null)
         : this.watch.state === 'offered' ? { text: 'Watch what it does', ended: false, offer: true }
@@ -5393,7 +5403,8 @@ export class App {
           : { text: `Watched: ${spanWords(this.watch.shown)}`, ended: true, replay: !!this.replayFrom },
       showMe: this.showMe,
       realSize: !this.bodies.bigLook,
-      flying: rig.autopilot && t ? t.name : null,
+      // (a life watched turns the eye to its star itself: no flight to stop)
+      flying: rig.autopilot && t && !this.life ? t.name : null,
       labels: this.labels.enabled,
       orbits: this.orbits.enabled,
       minor: this.orbits.showMinor,

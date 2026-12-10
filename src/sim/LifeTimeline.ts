@@ -30,6 +30,8 @@ export interface Chapter {
   start: number;
   /** the first years of what is left, while the shell the star threw off is shown (see `withShell`) */
   shell?: boolean;
+  /** a jump from one chapter into the next (the helium flash), shown as a chapter of its own (EVENT_SHARE) */
+  event?: boolean;
 }
 
 /** the chapter a kind belongs to: the main sequence's two kinds together, a naked helium star's three */
@@ -41,24 +43,53 @@ export function chapterOf(kind: number): number {
 
 /** no chapter of a burning star shown for less than this share of the whole (then all shares made to add to one again) */
 const SHARE_LEAST = 0.08;
+/** nor for more than this share of the burning star's showing: a long quiet stretch (a supergiant burning helium for a million years, barely changing) is not most of it */
+const SHARE_MOST = 0.4;
 /** the share of what is left at the end */
 const REMNANT_SHARE = 0.1;
-/** the share of the shell the star throws off, shown as a chapter of its own (see `withShell`) */
+/** the share of the shell the star throws off, shown as a chapter of its own (see `withShell`), unless given */
 export const SHELL_SHARE = 0.15;
+/**
+ * Within a chapter each step of the life is shown for as long as what changes in it (STEP_*: a decade of size in 20 steps'
+ * time, of light in 12, of temperature in 50): the formulae's steps change nothing by more than a tenth, but where the
+ * star jumps (the helium flash shrinks a red giant twentyfold in one step) the jump is shown as a change, not a cut. At
+ * most STEP_MOST steps' time; the step into what is left, as a supernova's, shown by the showing's own (see LifeShow).
+ */
+const STEP_R = 0.05, STEP_L = 0.08, STEP_T = 0.02, STEP_MOST = 30;
+/**
+ * A step from one burning chapter into the next that is worth this many steps or more (the helium flash: a red giant
+ * shrinking twentyfold, its light falling fifty-fold) is a chapter of its own, of this share of the showing (some
+ * two and a half seconds of forty), eased in and out: a change seen happening, not a cut.
+ */
+const EVENT_WEIGHT = 15, EVENT_SHARE = 0.06;
+
+/** how long the step from point a to point b is shown, in steps (see STEP_R) */
+export function stepWeight(a: LifePoint, b: LifePoint): number {
+  if (a.kind < HE_WD && b.kind >= HE_WD && (b.kind === NEUTRON_STAR || b.kind === BLACK_HOLE || b.kind === NOTHING)) return 1;
+  const dr = Math.abs(Math.log10(b.r / a.r)), dl = Math.abs(Math.log10(b.l / a.l)), dt = Math.abs(Math.log10(teff(b.l, b.r) / teff(a.l, a.r)));
+  return Math.min(STEP_MOST, Math.max(1, dr / STEP_R, dl / STEP_L, dt / STEP_T));
+}
 
 export class LifeTimeline {
   readonly chapters: Chapter[] = [];
   readonly points: LifePoint[];
   /** the point the showing starts from */
   readonly from: number;
+  /** for each point, how long the showing has taken to it from the first, in steps (`stepWeight`) */
+  private readonly cum: number[] = [];
 
   /**
    * The life `points`, shown from point `from` on (a real star's now: see `nearestNow`); what is left until time
-   * `shellUntil` (Myr), while the shell it threw off is shown, a chapter of its own (see `withShell`).
+   * `shellUntil` (Myr), while the shell it threw off is shown, a chapter of its own (see `withShell`) of `shellShare`.
    */
-  constructor(points: LifePoint[], from = 0, shellUntil = -Infinity) {
+  constructor(points: LifePoint[], from = 0, shellUntil = -Infinity, shellShare = SHELL_SHARE) {
     this.points = points;
     this.from = from;
+    let c = 0;
+    for (let i = 0; i < points.length; i++) {
+      this.cum.push(c);
+      if (i + 1 < points.length) c += stepWeight(points[i], points[i + 1]);
+    }
     for (let i = from; i < points.length; i++) {
       const c = chapterOf(points[i].kind);
       const shell = points[i].kind >= HE_WD && points[i].t <= shellUntil;
@@ -66,31 +97,45 @@ export class LifeTimeline {
       if (last && last.kind === c && !!last.shell === shell) last.last = i;
       else this.chapters.push({ kind: c, first: i, last: i, share: 0, start: 0, ...(shell ? { shell } : {}) });
     }
+    // (a jump from a burning chapter into the next: its last point a chapter of its own, the step on from it its showing)
+    for (let n = 0; n + 1 < this.chapters.length; n++) {
+      const c = this.chapters[n], next = this.chapters[n + 1];
+      if (c.kind >= HE_WD || next.kind >= HE_WD || c.last <= c.first) continue;
+      if (stepWeight(points[c.last], points[next.first]) < EVENT_WEIGHT) continue;
+      this.chapters.splice(n + 1, 0, { kind: c.kind, first: c.last, last: c.last, share: 0, start: 0, event: true });
+      c.last -= 1;
+      n++;
+    }
     // (a chapter's share as the square root of its steps: the long climbs given more, the brief ones never lost; what is
-    // left at the end, which only cools, a tenth; the shell it threw off, SHELL_SHARE)
+    // left at the end, which only cools, a tenth; the shell it threw off, SHELL_SHARE; a jump, EVENT_SHARE)
     const left = this.chapters.filter((c) => c.kind >= HE_WD && !c.shell).length;
     const shells = this.chapters.filter((c) => c.shell).length;
-    const burning = 1 - REMNANT_SHARE * left - SHELL_SHARE * shells;
-    const weights = this.chapters.map((c) => (c.kind >= HE_WD ? 0 : Math.sqrt(c.last - c.first + 1)));
+    const events = this.chapters.filter((c) => c.event).length;
+    const burning = 1 - REMNANT_SHARE * left - shellShare * shells - EVENT_SHARE * events;
+    const weights = this.chapters.map((c) => (c.kind >= HE_WD || c.event ? 0 : Math.sqrt(c.last - c.first + 1)));
     const shares = weights.map(() => 0);
-    const floored = new Set<number>();
+    // (those below the floor held at it, those above the most at that, the rest of the room shared by weight, until none
+    // is out; with too few chapters for the most to hold, the most is let go)
+    const nBurning = weights.filter((w) => w > 0).length;
+    const most = SHARE_MOST * nBurning >= 1 ? SHARE_MOST : 1;
+    const floored = new Set<number>(), capped = new Set<number>();
     for (;;) {
-      // (those below the floor held at it, the rest of the room shared by weight, until none is below)
-      const free = weights.map((_, j) => j).filter((j) => weights[j] > 0 && !floored.has(j));
-      const room = 1 - SHARE_LEAST * floored.size, sum = free.reduce((a, j) => a + weights[j], 0);
+      const free = weights.map((_, j) => j).filter((j) => weights[j] > 0 && !floored.has(j) && !capped.has(j));
+      const room = 1 - SHARE_LEAST * floored.size - most * capped.size, sum = free.reduce((a, j) => a + weights[j], 0);
       let more = false;
+      for (const j of free) shares[j] = (room * weights[j]) / sum;
       for (const j of free) {
-        shares[j] = (room * weights[j]) / sum;
-        if (shares[j] < SHARE_LEAST) { floored.add(j); more = true; }
+        if (shares[j] < SHARE_LEAST) { floored.add(j); more = true; } else if (shares[j] > most) { capped.add(j); more = true; }
       }
       if (!more || free.length === 0) break;
     }
     for (const j of floored) shares[j] = SHARE_LEAST;
+    for (const j of capped) shares[j] = most;
     const anyBurning = weights.some((w) => w > 0);
     // (a life shown from what is left: its chapters shared in the same proportions)
-    const fixed = REMNANT_SHARE * left + SHELL_SHARE * shells;
+    const fixed = REMNANT_SHARE * left + shellShare * shells + EVENT_SHARE * events;
     weights.forEach((w, j) => {
-      const own = this.chapters[j].shell ? SHELL_SHARE : REMNANT_SHARE;
+      const own = this.chapters[j].event ? EVENT_SHARE : this.chapters[j].shell ? shellShare : REMNANT_SHARE;
       shares[j] = w > 0 ? shares[j] * burning : anyBurning ? own : own / fixed;
     });
     let start = 0;
@@ -103,14 +148,30 @@ export class LifeTimeline {
     let k = 0;
     while (k < this.chapters.length - 1 && x >= this.chapters[k + 1].start) k++;
     const c = this.chapters[k];
-    // (within a chapter, step by step; across into the next chapter's first point at its end)
+    // (within a chapter, step by step, each as long as what changes in it; across into the next chapter's first point at its end)
     const next = k + 1 < this.chapters.length ? this.chapters[k + 1].first : c.last;
-    const span = next - c.first;
-    const along = c.share > 0 ? (x - c.start) / c.share : 1;
-    const pos = c.first + Math.min(1, Math.max(0, along)) * span;
-    const i = Math.min(Math.floor(pos), this.points.length - 1);
-    const f = i + 1 < this.points.length ? pos - i : 0;
-    return this.moment(i, f);
+    const along = c.share > 0 ? Math.min(1, Math.max(0, (x - c.start) / c.share)) : 1;
+    const want = this.cum[c.first] + along * (this.cum[next] - this.cum[c.first]);
+    let lo = c.first, hi = next;
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1;
+      if (this.cum[mid] <= want) lo = mid;
+      else hi = mid;
+    }
+    const i = Math.min(lo, this.points.length - 1);
+    const span = i + 1 < this.points.length ? this.cum[i + 1] - this.cum[i] : 0;
+    const f = span > 0 ? Math.min(1, Math.max(0, (want - this.cum[i]) / span)) : 0;
+    return this.moment(i, c.event ? f * f * (3 - 2 * f) : f);
+  }
+
+  /** where in the showing point `i` is shown: its chapter's start, and as far through it as its steps have taken (0 before the first shown, 1 after the last) */
+  uOf(i: number): number {
+    const k = this.chapters.findIndex((c) => i >= c.first && i <= c.last);
+    if (k < 0) return i < this.from ? 0 : 1;
+    const c = this.chapters[k];
+    const next = k + 1 < this.chapters.length ? this.chapters[k + 1].first : c.last;
+    const span = this.cum[next] - this.cum[c.first];
+    return c.start + (span > 0 ? (this.cum[i] - this.cum[c.first]) / span : 0) * c.share;
   }
 
   /** the state between point i and the next, f of the way: luminosity and radius as their logarithms, the rest straight */

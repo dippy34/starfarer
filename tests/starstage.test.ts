@@ -5,7 +5,8 @@ import { SUN_RADIUS } from '../src/core/units';
 import type { NearStarsLayer } from '../src/render/NearStars';
 import { fitMass } from '../src/sim/LifeTimeline';
 import { HE_BURNING, HE_WD, NEUTRON_STAR, lifeOf } from '../src/sim/StarLife';
-import { remnantRadius } from '../src/sim/StarShell';
+import { fireball, remnantRadius } from '../src/sim/StarShell';
+import { shellLooks } from '../src/render/DeepSkyLayer';
 import { LY } from '../src/core/units';
 import type { PlanetarySystem } from '../src/universe/Planets';
 import type { CatalogStar } from '../src/universe/Stars';
@@ -108,45 +109,84 @@ describe("another star's life: weighed by its light and colour", () => {
     expect(star.lifeAbsMag).toBeNull();
   });
 
-  it("a supernova's remnant: dark while the flash fades (framed as the star was), then lit and sweeping out, 90 light years across in 12,000 years; said once", () => {
+  it("a supernova: a fireball bursting out of the star, as bright as a billion Suns, then its remnant growing out of it while the eye draws back with it; said once", () => {
     const star = catalogue('Betelgeuse', 764, 3794, -5.85);
     const show = LifeShow.forStar(star, near().layer, system(0, 'light', [40]))!;
-    const th = show.thrown!, ch = show.timeline.chapters, k = ch.findIndex((c) => c.shell), shell = ch[k];
+    const th = show.thrown!, ch = show.timeline.chapters, shell = ch.find((c) => c.shell)!;
+    const span = (show as unknown as { span: { from: number; to: number; first: number; years: number } }).span;
+    const sn = (show as unknown as { supernova: { u: number; r: number; v: number } }).supernova;
     expect(th.kind).toBe('remnant');
-    // (what it throws out: all but the neutron star it leaves, of what its winds have left it: some 8 Suns)
+    // (what it throws out: all but the neutron star it leaves, of what its winds have left it: some 8 Suns; from its surface)
     const before = show.points[shell.first - 1].mt, left = show.points[show.points.length - 1].mt;
     expect(th.ejecta / 1.98847e30).toBeCloseTo(before - left, 9);
     expect(before - left).toBeGreaterThan(6);
     expect(before - left).toBeLessThan(10);
-    const sn = (show as unknown as { supernova: { u: number } }).supernova;
-    expect(sn.u).toBe(shell.start);
-    // the flash: no remnant yet, the eye where it was
-    show.u = sn.u + 0.02;
+    expect(th.r0).toBeCloseTo(sn.r * SUN_RADIUS, 0);
+    // (its span: from the explosion, a day on, to its chapter's end, 30,000 years on)
+    expect(sn.u).toBe(span.from);
+    expect(span.first).toBeCloseTo(1 / 365.25, 12);
+    expect(span.years).toBe(30000);
+    const uFor = (age: number) => span.from + ((span.to - span.from) * Math.log(age / span.first)) / Math.log(span.years / span.first);
+    // its first days: the star's disc white-hot, a billion Suns, sinking into the fireball bursting out round it (drawn as
+    // hot gas, white-hot: its first look) bigger than the star was. (The fireball's gas then over 12,000 K; the disc drawn at
+    // 9,000 K, no hotter: a star's face hotter than that is drawn blue, a flat blue disc in the white burst)
+    show.u = uFor(2 / 365.25);
     show.frame(0);
-    expect(show.shell).toBeNull();
-    expect(show.view).toBe(show.stage.home);
-    expect(show.shellWords).toBe('Supernova');
-    // its 1,000th year: lit, some 12 light years out (where its coasting gives way to the blast wave); the eye back to keep it in sight
-    show.u = shell.start + (shell.share * (1 + (59 * Math.log(1000 / 0.03)) / Math.log(30000 / 0.03))) / 61;
+    expect(show.momentWords).toBe('Supernova');
+    expect(show.drawn.l).toBeGreaterThan(5e8);
+    expect(fireball(2 / 365.25, sn.r * SUN_RADIUS, sn.v)!.teff).toBeGreaterThan(12000);
+    expect(show.drawn.teff).toBe(9000);
+    expect(show.drawn.r).toBeLessThan(sn.r);
+    const first = shellLooks(show.shell!, false);
+    expect(first[0]).toMatchObject({ type: 4, share: 1, heat: 1 });
+    expect(show.shell!.radius).toBeGreaterThan(sn.r * SUN_RADIUS);
+    // its plateau (two months on): the disc gone into it, the fireball bigger still, cooled to yellow-orange, fainter
+    show.u = uFor(0.17);
     show.frame(0);
-    const age = (show.drawn.t - th.t0) * 1e6;
-    // (within 1 %: between two of its steps the time goes straight, not through the decades)
-    expect(Math.abs(age / 1000 - 1)).toBeLessThan(0.01);
+    expect(show.momentWords).toBe('Supernova');
+    expect(show.drawn.r).toBeLessThan(0.01 * sn.r);
+    expect(show.drawn.l).toBeGreaterThan(1e8);
+    const plateau = shellLooks(show.shell!, false);
+    expect(plateau[0].type).toBe(4);
+    expect(plateau[0].share).toBe(1);
+    expect(plateau[0].heat).toBeLessThan(0.2);
+    expect(show.view).toBeGreaterThanOrEqual(1.35 * show.shell!.radius * 0.999);
+    // by its second year the fireball has become the remnant's knots
+    show.u = uFor(2);
+    show.frame(0);
+    expect(shellLooks(show.shell!, false).map((l) => Math.round(l.share * 100) / 100)).toEqual([0, 1, 0]);
+    // its 1,000th year: the fireball gone, the remnant lit, some 12 light years out; the eye back to keep it in sight
+    show.u = uFor(1000);
+    show.frame(0);
     const snr = show.shell!;
     expect(snr.kind).toBe('remnant');
+    expect(snr.age).toBeCloseTo(1000, 6);
     expect(snr.glow).toBe(1);
-    expect(show.shellWords).toBe('Supernova remnant');
-    expect(snr.radius).toBeCloseTo(remnantRadius(age, th.ejecta), 0);
+    expect(snr.radius / (remnantRadius(1000, th.ejecta) + th.r0)).toBeCloseTo(1, 12);
     expect(snr.radius / LY).toBeGreaterThan(8);
     expect(snr.radius / LY).toBeLessThan(14);
+    expect(show.momentWords).toBe('Supernova remnant');
     expect(show.view).toBeCloseTo(1.35 * snr.radius, 0);
+    expect(show.news.join(' ')).toContain('Betelgeuse explodes: a supernova, for a few weeks as bright as a billion Suns.');
     expect(show.news.join(' ')).toContain('Its blast sweeps up the gas round it: a supernova remnant 90 light years across in 12,000 years.');
     expect(show.news.join(' ').split('supernova remnant').length - 1).toBe(1);
-    // then home over what follows, the star (a neutron star) as it was framed
+    // and at its end the eye stays on it as it fades out over what follows, the neutron star what is left at its heart
+    const held = 1.35 * (remnantRadius(12000, th.ejecta) + th.r0), after = ch[ch.indexOf(shell) + 1];
+    show.u = after.start + 0.5 * after.share;
+    show.frame(0);
+    expect(show.view / held).toBeCloseTo(1, 9);
+    expect(show.shell!.glow).toBeCloseTo(0.25 * (1 - (show.u - span.to) / (1 - span.to)), 6);
     show.skip();
-    expect(show.view).toBe(show.stage.home);
+    expect(show.view / held).toBeCloseTo(1, 9);
     expect(show.shell).toBeNull();
-    expect(show.shellWords).toBeNull();
+    expect(show.momentWords).toBeNull();
     show.close();
+  });
+
+  it('a star that burns through two chapters is shown in less time than the Sun (six seconds a chapter and fourteen for its end)', () => {
+    const show = LifeShow.forStar(catalogue('Betelgeuse', 764, 3794, -5.85), near().layer, system(0, 'light', []))!;
+    const burning = show.timeline.chapters.filter((c) => c.kind < HE_WD).length;
+    expect(show.seconds).toBe(Math.min(40, Math.max(26, 6 * burning + 14)));
+    expect(show.seconds).toBeLessThan(40);
   });
 });

@@ -125,8 +125,19 @@ float diskTexture(float r, float ang) {
   return t * mix(1.0, 0.35 + 1.3 * sp * sp, uSpiral);
 }
 
+// What the frame's pass tells the tracing of each pixel (0 elsewhere, as in the miniature, a pixel of its own to each
+// line): the angle a pixel spans and where the eye is (rs), for how wide a pixel is on the disk where a line meets it;
+// and, back from it, whether the line met the disk within a pixel or two of its inner edge.
+float gPix = 0.0;
+vec3 gEye = vec3(0.0);
+float gEdge = 0.0;
+
 // Light from the disk where the traced ray crosses it at P (rs) moving along k (eye -> scene).
 vec4 diskHit(vec3 P, vec3 k, float r) {
+  // (the disk's light starts from nothing at its inner edge and rises within a few hundredths of its radius there: a
+  // pixel there is traced again, finer: see BH_FRAG. A pixel's width on the disk: its angle times the distance, more
+  // where the disk is seen edge-on)
+  if (gPix > 0.0 && abs(r - uRin) < 2.0 * gPix * length(P - gEye) / max(abs(dot(k, uN)), 0.2)) gEdge = 1.0;
   if (r < uRin * 0.8 || r > uRout) return vec4(0.0);
   float x = r / uRin;
   float prof = x > 1.0 ? pow(x, -0.75) * pow(1.0 - inversesqrt(x), 0.25) / 0.48795 : 0.0;
@@ -287,9 +298,8 @@ varying vec3 vRay;
 ${BH_TRACE}
 ${MINI_SHARE}
 ${JET_GLSL}
-void main() {
-  vec3 d = normalize(vRay);
-  vec3 O = uO + cameraPosition / uRs;
+// what is seen along sight line d from the eye at O (rs): the disk, the sky bent round the hole, the jets
+vec3 seen(vec3 d, vec3 O) {
   vec3 acc, dirOut;
   float tr, esc;
   trace(O, d, acc, tr, esc, dirOut);
@@ -303,7 +313,54 @@ void main() {
   float slant = dot(d, uN);
   float tDisk = abs(slant) > 1e-6 ? -dot(O, uN) / slant : -1.0;
   vec3 jets = jetGlow(O, d, uN, tDisk > 0.0 ? tDisk : 1e30, tr, -dot(O, d), esc);
-  gl_FragColor = vec4(withinRange(acc * own.x + tr * esc * bg * own.y + jets), 1.0);
+  return acc * own.x + tr * esc * bg * own.y + jets;
+}
+
+void main() {
+  vec3 d = normalize(vRay);
+  vec3 O = uO + cameraPosition / uRs;
+  // The hole's edges are sharper than a pixel: the disk's inner edge, where its light rises from nothing within a few
+  // hundredths of its radius, and the shadow's, where sight lines go from falling in to escaping round the hole. Traced
+  // once a pixel they were a staircase of bright beads where the frame is coarse (a phone's lowest quality: 1.2 pixels
+  // to a CSS pixel, each spread over two and a half of the screen's). A pixel whose line meets the disk within a pixel
+  // or two of its inner edge (diskHit: gEdge), or falls on the shadow's edge or the ring of light wrapped round it
+  // (the disk's far side and the sky behind, bent round the hole: out to a tenth past the edge), is traced again along
+  // three more lines through it, and their light averaged: those edges smooth, the rest of the hole as it was. The
+  // shadow's edge is where the angle from the hole reaches the shadow's (Synge 1966: sin = (3√3/2) rs/r √(1 - rs/r)
+  // from r, past a right angle inside 3 rs).
+  vec3 dx = dFdx(vRay), dy = dFdy(vRay);
+  float r0 = length(O);
+  vec3 toHole = -O / r0;
+  float psi = atan(length(cross(d, toHole)), dot(d, toHole));
+  float px = fwidth(psi);
+  float sc = min(2.5980762 / r0 * sqrt(max(1.0 - 1.0 / r0, 0.0)), 1.0);
+  float crit = r0 > 3.0 ? asin(sc) : PI - asin(sc);
+  gPix = px;
+  gEye = O;
+  gEdge = 0.0;
+  vec3 col = seen(d, O);
+  if (gEdge > 0.0 || (r0 > 1.0 && psi > crit - 2.5 * px && psi < crit * 1.1 + 2.5 * px)) {
+    vec3 s1 = seen(normalize(vRay + dx * 0.4), O), s2 = seen(normalize(vRay + dx * -0.2 + dy * 0.35), O), s3 = seen(normalize(vRay + dx * -0.2 + dy * -0.35), O);
+    vec3 lw = vec3(0.2126, 0.7152, 0.0722);
+    float l0 = dot(col, lw), l1 = dot(s1, lw), l2 = dot(s2, lw), l3 = dot(s3, lw);
+    float hi = max(max(l0, l1), max(l2, l3)), lo = min(min(l0, l1), min(l2, l3));
+    col += s1 + s2 + s3;
+    // (the four disagree, the brightest over a fifth brighter than the faintest: something finer than they resolve runs
+    // through the pixel, the ring of light hugging the shadow, a few hundredths of a pixel wide (the disk's picture wrapped
+    // round the hole). Eight more lines, a 3 x 3 grid without its middle turned by atan(1/2) so that no edge runs along it,
+    // and all twelve averaged. At Sagittarius A* from Go there on a phone at its lowest quality, a pixel in a hundred: the
+    // bright beads along the edge 145 traced once a pixel, 69 with the four, 37 with the twelve, 27 with twenty)
+    if (hi - lo > 0.2 * hi + 1e-3) {
+      for (int i = 0; i < 9; i++) {
+        if (i == 4) continue;
+        vec2 g = (vec2(mod(float(i), 3.0), floor(float(i) / 3.0)) - 1.0) / 3.0;
+        g = vec2(0.894 * g.x - 0.447 * g.y, 0.447 * g.x + 0.894 * g.y);
+        col += seen(normalize(vRay + dx * g.x + dy * g.y), O);
+      }
+      col /= 12.0;
+    } else col *= 0.25;
+  }
+  gl_FragColor = vec4(withinRange(col), 1.0);
 ${OUTPUT_FRAGMENT}
   #include <logdepthbuf_fragment>
 }`;

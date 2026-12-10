@@ -15,9 +15,9 @@
 import { AU, LY, SUN_RADIUS } from '../core/units';
 import type { BodiesLayer } from '../render/Bodies';
 import { LifeTimeline, chapterOf, endsInSupernova, fitMass, lifeFrom, nearestNow, withShell, type LifeMoment } from '../sim/LifeTimeline';
-import { NEBULA_YEARS, REMNANT_YEARS, planetaryNebula, shellReach, supernovaRemnant, type Shell } from '../sim/StarShell';
+import { NEBULA_YEARS, REMNANT_YEARS, ejectaSpeed, fireball, planetaryNebula, shellReach, supernovaRemnant, type Shell } from '../sim/StarShell';
 import { G, M_SUN } from '../sim/physics';
-import { BLACK_HOLE, HE_WD, MS, NEUTRON_STAR, NOTHING, lifeOf, teff, track, type LifePoint } from '../sim/StarLife';
+import { BLACK_HOLE, GIANT, HE_BURNING, HE_WD, MS, NEUTRON_STAR, NOTHING, lifeOf, teff, track, type LifePoint } from '../sim/StarLife';
 import type { Body, SpaceObject } from '../universe/Body';
 import type { ExoPlanet, PlanetarySystem } from '../universe/Planets';
 import type { SolarSystem } from '../universe/SolarSystem';
@@ -37,17 +37,29 @@ export const WHITE_DWARF_SHOWN = 300;
 const BLEND = 0.06;
 /** the Sun's absolute visual magnitude, as the app has it (system.json) */
 const SUN_ABS = 4.83;
-/** a supernova, as shown: its light at the peak (L☉: a core collapse's, some 10⁹ Suns), and the share of the showing it fades over */
-const SUPERNOVA_PEAK = 1e9, SUPERNOVA_SHARE = 0.05;
 /** how far from a burning star's track a star's light and colour may be and still be weighed by it (the HR distance of `fitMass`) */
 export const FIT_FARTHEST = 0.3;
 /**
- * The shell's chapter goes through its age on a logarithmic axis from these (years: a nebula's first decades, small and
- * not yet lit, gone through in a step; a remnant's from its first weeks, while the flash fades) to its end, in this many
- * steps; the eye drawn back with it until these ages (years: as it fades it is held), then home over this share of the
- * chapter after.
+ * The shell's chapter (its time words) goes from these ages (years) in this many steps (LifeTimeline.withShell); the
+ * shell itself is shown on a logarithmic axis of its age from where the star begins to throw it off (SHELL_FIRST years:
+ * a nebula's first hundredth of a year, lifting off the star; a remnant's first day, as the fireball breaks out) to the end of
+ * that chapter, and the eye drawn back with it until these ages (years: as it fades it is held). The chapter's share of the
+ * showing: a nebula's, a supernova's (its fireball and its remnant).
  */
-const NEBULA_FIRST = 30, REMNANT_FIRST = 0.03, SHELL_STEPS = 60, NEBULA_HOLD = 8000, REMNANT_HOLD = 12000, HOMEWARD = 0.6;
+const NEBULA_FIRST = 30, REMNANT_FIRST = 0.03, SHELL_STEPS = 60, NEBULA_HOLD = 8000, REMNANT_HOLD = 12000;
+/** home again over this share of the chapter after the shell's */
+const HOMEWARD = 0.6;
+/** a supernova's fireball is drawn this long (years: DeepSkyLayer.shellLooks), its remnant's ejecta glowing round it from their first weeks */
+const FIREBALL_SHOWN = 1.5;
+const SHELL_FIRST = { planetary: 0.01, remnant: 1 / 365.25 };
+const NEBULA_SHARE = 0.17, REMNANT_SHARE = 0.28;
+/** a red giant of less than this (M☉) ignites helium in a flash (HPT's M_HeF at Z = 0.02: 1.995) */
+const HELIUM_FLASH_MASS = 1.995;
+/**
+ * How much of the view's half narrow side the star's radius takes (LifeShow.view): FRAME_START at its start, as its size
+ * to FRAME_POWER after, from FRAME_LEAST to FRAME_MOST.
+ */
+const FRAME_START = 0.22, FRAME_POWER = 0.22, FRAME_LEAST = 0.15, FRAME_MOST = 0.45;
 
 /** what the drawn star is at a moment: size (R☉), temperature (K), light (L☉), mass (M☉) and kind */
 export interface Drawn {
@@ -103,6 +115,8 @@ export class LifeShow {
   readonly points: LifePoint[];
   /** its mass today, M☉ */
   readonly m0: number;
+  /** how long the showing takes (s): six seconds a chapter the star burns through, fourteen for its end, from 26 to SHOW_SECONDS */
+  readonly seconds: number;
   /** how far through the showing (0 to 1) */
   u = 0;
   playing = true;
@@ -116,15 +130,23 @@ export class LifeShow {
   /** for each point, the farthest the star's surface has reached so far, measured in today's distances (R / k, m) */
   private reach: number[];
   private told = false;
-  /** where in the showing it explodes (a supernova), and its size just before (R☉); null: it does not */
-  private supernova: { u: number; r: number; told: boolean } | null = null;
+  /** where in the showing it explodes (a supernova), its size just before (R☉) and its ejecta's speed (m/s); null: it does not */
+  private supernova: { u: number; r: number; v: number; told: boolean } | null = null;
+  /** the helium flash: where in the showing its core ignites helium and the red giant shrinks (from, to), and to what (R☉) */
+  private flash: { from: number; to: number; r0: number; r1: number; told: boolean } | null = null;
   /** how it was weighed: its mass measured, or worked out from its light and colour (`fitMass`) */
   weighed: 'measured' | 'fitted' = 'measured';
   /**
-   * What it throws off at its end (null: nothing: it ends burning still): a planetary nebula or a supernova remnant, from
-   * time `t0` (Myr), the star `r0` (m) across before it, `ejecta` (kg) thrown out
+   * What it throws off at its end (null: nothing: it ends burning still): a planetary nebula or a supernova remnant, the
+   * star `r0` (m) across as it starts (a nebula: where its outer layers begin to lift off; a remnant: the star that
+   * exploded), `ejecta` (kg) thrown out
    */
-  readonly thrown: { kind: Shell['kind']; t0: number; r0: number; ejecta: number; told: boolean } | null = null;
+  readonly thrown: { kind: Shell['kind']; r0: number; ejecta: number; told: boolean } | null = null;
+  /**
+   * The shell's span in the showing, from where the star begins to throw it off to the end of its chapter, its age
+   * going through it on a logarithmic axis from `first` to `years` years (SHELL_FIRST, SHELL_YEARS)
+   */
+  private span: { from: number; to: number; first: number; years: number } | null = null;
   /** the shell as it is at the moment shown, while it is seen (null before and after) */
   shell: Shell | null = null;
 
@@ -134,19 +156,34 @@ export class LifeShow {
     this.m0 = m0;
     // (what it throws off at its end shown as a chapter of its own: see `withShell`)
     const k = points.findIndex((p) => p.kind >= HE_WD);
-    let until = -Infinity;
+    let until = -Infinity, j = k - 1;
+    const blast = k > 0 && endsInSupernova(points);
     if (k > 0) {
-      const blast = endsInSupernova(points), before = points[k - 1], left = points[points.length - 1];
-      this.thrown = { kind: blast ? 'remnant' : 'planetary', t0: points[k].t, r0: before.r * SUN_RADIUS, ejecta: Math.max(before.mt - left.mt, 0.1) * M_SUN, told: false };
+      const before = points[k - 1], left = points[points.length - 1];
+      // (a nebula begins as the star's outer layers lift off: from where it last began to shrink to its core, on its last
+      // chapter, where its winds blow hardest)
+      const last = chapterOf(before.kind);
+      if (!blast) while (j > 0 && chapterOf(points[j - 1].kind) === last && points[j - 1].r > points[j].r) j--;
+      this.thrown = { kind: blast ? 'remnant' : 'planetary', r0: points[blast ? k - 1 : j].r * SUN_RADIUS, ejecta: Math.max(before.mt - left.mt, 0.1) * M_SUN, told: false };
       ({ points, until } = withShell(points, blast ? REMNANT_FIRST : NEBULA_FIRST, blast ? REMNANT_YEARS : NEBULA_YEARS, SHELL_STEPS));
     }
     this.points = points;
-    this.timeline = new LifeTimeline(points, 0, until);
+    this.timeline = new LifeTimeline(points, 0, until, blast ? REMNANT_SHARE : NEBULA_SHARE);
+    const burning = this.timeline.chapters.filter((c) => c.kind < HE_WD).length;
+    this.seconds = Math.min(SHOW_SECONDS, Math.max(26, 6 * burning + 14));
     let far = 0;
     this.reach = points.map((p) => (far = Math.max(far, (this.scaleR(p.r, 1) * SUN_RADIUS * p.mt) / m0)));
-    if (endsInSupernova(points)) {
-      const left = this.timeline.chapters.find((c) => c.kind >= HE_WD);
-      if (left && left.first > 0) this.supernova = { u: left.start, r: points[left.first - 1].r, told: false };
+    const shellChapter = this.timeline.chapters.find((c) => c.shell);
+    if (k > 0 && shellChapter) {
+      // (a supernova from the star as it last was, before the step down to what is left: it does not shrink first)
+      const from = this.timeline.uOf(blast ? k - 1 : j);
+      this.span = { from, to: shellChapter.start + shellChapter.share, first: blast ? SHELL_FIRST.remnant : SHELL_FIRST.planetary, years: blast ? REMNANT_YEARS : NEBULA_YEARS };
+      if (blast) this.supernova = { u: from, r: points[k - 1].r, v: ejectaSpeed(this.thrown!.ejecta), told: false };
+    }
+    // (the helium flash: a red giant of less than two Suns ignites helium in its core all at once and shrinks some twentyfold)
+    if (m0 < HELIUM_FLASH_MASS) {
+      const i = points.findIndex((p, n) => p.kind === GIANT && points[n + 1]?.kind === HE_BURNING);
+      if (i >= 0 && points[i].r > 3 * points[i + 1].r) this.flash = { from: this.timeline.uOf(i), to: this.timeline.uOf(i + 1), r0: points[i].r, r1: points[i + 1].r, told: false };
     }
     this.drawn = this.drawnAt(this.timeline.at(0), 0);
   }
@@ -204,24 +241,35 @@ export class LifeShow {
     return r * (measured / today) ** (1 - lean);
   }
 
+  /** years since the shell began to be thrown off, at `u` of the showing (null before) */
+  private shellAge(u: number): number | null {
+    const s = this.span;
+    if (!s || u < s.from) return null;
+    return s.first * (s.years / s.first) ** Math.min(1, (u - s.from) / Math.max(s.to - s.from, 1e-9));
+  }
+
   /** the star drawn at moment m, `lean` of the way from the measured star to the formulae's */
   private drawnAt(m: LifeMoment, u: number): Drawn {
     const lean = u >= BLEND ? 1 : (u / BLEND) ** 2 * (3 - 2 * (u / BLEND));
     const p0 = this.points[0];
-    const r = this.scaleR(m.r, lean);
+    let r = this.scaleR(m.r, lean);
     let l = m.l * (this.stage.today.l / p0.l) ** (1 - lean);
     let t = m.teff * (this.stage.today.teff / teff(p0.l, p0.r)) ** (1 - lean);
-    let rr = r;
-    // (the supernova: a flash of a billion Suns that fades over SUPERNOVA_SHARE of the showing, its fireball swelling out of the
-    // star that was to four times its size, white (8,000 K: hotter, a star's face is drawn blue); then what is left)
-    const sn = this.supernova;
-    if (sn && u >= sn.u && u < sn.u + SUPERNOVA_SHARE) {
-      const f = (u - sn.u) / SUPERNOVA_SHARE;
-      l = Math.max(l, SUPERNOVA_PEAK * (1 - f) ** 3);
-      rr = Math.max(r, sn.r * (1 + 3 * Math.sqrt(f)) * (1 - f));
-      t = f < 0.8 ? 8000 : 8000 + (t - 8000) * ((f - 0.8) / 0.2);
+    // (the supernova: the star's own disc white-hot as the shock breaks out of it, then gone into the fireball bursting out
+    // round it over its first ten days (drawn as hot gas: DeepSkyLayer's fireball), its light a billion Suns, falling through
+    // its plateau; then what is left)
+    const sn = this.supernova, age = this.shellAge(u);
+    if (sn && age !== null && u >= sn.u) {
+      const fb = fireball(age, sn.r * SUN_RADIUS, sn.v);
+      if (fb && fb.l > l) {
+        const f = Math.min(1, Math.max(0, Math.log(Math.max(age, 1e-9) / 0.003) / Math.log(10)));
+        r = Math.max(r, sn.r * (1 - f * f * (3 - 2 * f)));
+        l = fb.l;
+        // (its face white-hot: a star's face hotter than this is drawn blue, a flat disc in the white burst)
+        t = Math.min(fb.teff, 9000);
+      }
     }
-    return { r: rr, teff: t, l, mt: m.mt, kind: m.kind, t: m.t };
+    return { r, teff: t, l, mt: m.mt, kind: m.kind, t: m.t };
   }
 
   /** how many times as far out the worlds are now: the mass lost so far, slowly (a ∝ 1/M) */
@@ -234,10 +282,12 @@ export class LifeShow {
     return this.drawn.t - this.points[0].t;
   }
 
-  /** the shell `age` years after it was thrown off */
+  /** the shell `age` years after it was begun (a remnant's from the surface of the star that was) */
   private shellAt(age: number): Shell {
     const th = this.thrown!;
-    return th.kind === 'planetary' ? planetaryNebula(age, th.r0) : supernovaRemnant(age, th.ejecta);
+    if (th.kind === 'planetary') return planetaryNebula(age, th.r0);
+    const s = supernovaRemnant(age, th.ejecta);
+    return { ...s, radius: s.radius + th.r0 };
   }
 
   /** whether the moment shown is in the shell's chapter */
@@ -246,40 +296,55 @@ export class LifeShow {
     return !!c && this.u >= c.start && this.u < c.start + c.share;
   }
 
-  /** what the chip names the moment shown by, where not the star's own chapter: a supernova while it flashes, then what it throws off */
-  get shellWords(): string | null {
-    const sn = this.supernova;
-    if (sn && this.u >= sn.u && this.u < sn.u + SUPERNOVA_SHARE) return 'Supernova';
+  /**
+   * What the chip names the moment shown by, where not the star's own chapter: the helium flash while the red giant
+   * shrinks; a supernova while its fireball burns, then its remnant; a planetary nebula
+   */
+  get momentWords(): string | null {
+    const fl = this.flash, sn = this.supernova, age = this.shellAge(this.u);
+    if (fl && this.u >= fl.from && this.u < fl.to) return 'Helium flash';
+    if (sn && age !== null && fireball(age, sn.r * SUN_RADIUS, sn.v)) return 'Supernova';
     return this.inShell && this.thrown ? shellName(this.thrown.kind) : null;
   }
 
   /**
-   * How far from the star the eye should see at this moment (m): the stage's `home`; while the shell it threw off is
-   * shown, as far as that reaches (after a supernova's flash, which is framed as the star was), held once the shell fades;
-   * then home again over the first part of what follows.
+   * How far from the star the eye should see at this moment (m). The star itself, as big as a fifth of the view's narrow
+   * side at its start and more as it grows, but never more than nine tenths of it (its size to the 0.22 power: a
+   * red giant two hundred times the Sun's fills the view, its growth seen as the eye draws back); a world it is about to
+   * reach (within two and a half of its radii) in sight with it; the shell it throws off, as far as that reaches, held as
+   * it fades; and once the shell has gone, the stage's home (the Sun's 3.2 AU: the worlds left round its white dwarf).
+   * (The eye follows this smoothly: App.frameLife.)
    */
   get view(): number {
-    const home = this.stage.home, th = this.thrown;
-    const ch = this.timeline.chapters, k = ch.findIndex((c) => c.shell);
-    if (!th || k < 0 || this.u < ch[k].start) return home;
-    const hold = th.kind === 'planetary' ? NEBULA_HOLD : REMNANT_HOLD;
-    const reach = (age: number) => Math.max(home, shellReach(this.shellAt(Math.min(age, hold))));
-    const c = ch[k], sn = this.supernova;
-    if (this.u < c.start + c.share) {
-      if (sn && this.u < sn.u + SUPERNOVA_SHARE) return home;
-      return reach((this.drawn.t - th.t0) * 1e6);
+    const s = this.span, u = this.u, home = this.stage.home;
+    // (a remnant: the eye stays on it as it fades, what is left at its heart)
+    if (s && u >= s.to && this.thrown?.kind === 'remnant') return Math.max(home, shellReach(this.shellAt(REMNANT_HOLD)));
+    if (s && u >= s.to) {
+      // (home again over the first part of what follows, smoothly in the logarithm, from as far back as the shell was held)
+      const after = this.timeline.chapters.find((c) => c.start >= s.to - 1e-9 && !c.shell);
+      const f = after ? Math.min(1, (u - s.to) / (HOMEWARD * after.share)) : 1;
+      if (f >= 1 || !this.thrown) return home;
+      const held = Math.max(home, shellReach(this.shellAt(this.thrown.kind === 'planetary' ? NEBULA_HOLD : REMNANT_HOLD)));
+      const e = f * f * (3 - 2 * f);
+      return Math.exp(Math.log(held) + (Math.log(home) - Math.log(held)) * e);
     }
-    const after = ch[k + 1];
-    const f = after ? (this.u - after.start) / (HOMEWARD * after.share) : 1;
-    if (f >= 1) return home;
-    const from = reach(hold), e = f * f * (3 - 2 * f);
-    return Math.exp(Math.log(from) + (Math.log(home) - Math.log(from)) * e);
+    const r = this.drawn.r * SUN_RADIUS, r0 = this.stage.today.radius;
+    const q = Math.min(FRAME_MOST, Math.max(FRAME_LEAST, FRAME_START * (r / r0) ** FRAME_POWER));
+    let v = r / q;
+    for (const w of this.stage.worlds) {
+      if (this.swallowed.includes(w)) continue;
+      const d = w.d * this.spread;
+      if (d < 2.5 * r) v = Math.max(v, 1.2 * d);
+    }
+    const age = this.shellAge(u);
+    if (age !== null && this.thrown) v = Math.max(v, shellReach(this.shellAt(Math.min(age, this.thrown.kind === 'planetary' ? NEBULA_HOLD : REMNANT_HOLD))));
+    return v;
   }
 
   /** the showing moves on by `dt` seconds of real time, and the star and its worlds are put where it is */
   frame(dt: number): void {
     if (this.playing && !this.held) {
-      this.u = Math.min(1, this.u + dt / SHOW_SECONDS);
+      this.u = Math.min(1, this.u + dt / this.seconds);
       if (this.u >= 1) this.playing = false;
     }
     this.apply();
@@ -298,6 +363,7 @@ export class LifeShow {
     this.playing = true;
     this.told = false;
     if (this.supernova) this.supernova.told = false;
+    if (this.flash) this.flash.told = false;
     if (this.thrown) this.thrown.told = false;
     this.swallowed.length = 0;
     this.stage.unswallow();
@@ -310,7 +376,7 @@ export class LifeShow {
     this.stage.draw(d, d.mt / this.m0, this.spread);
     // the worlds its surface has reached (so far, skipped to or not)
     const reach = Math.max(this.reach[m.i], (d.r * SUN_RADIUS * d.mt) / this.m0);
-    const name = this.stage.name;
+    const name = this.stage.name, Name = name.replace(/^t/, 'T');
     for (const w of this.stage.worlds) {
       if (w.d > reach) break;
       if (this.swallowed.includes(w)) continue;
@@ -318,10 +384,15 @@ export class LifeShow {
       this.stage.swallow(w);
       if (w.told) this.news.push(`${w.name} was swallowed by ${name}.`);
     }
+    const fl = this.flash;
+    if (fl && !fl.told && this.u >= fl.from && this.u < fl.to && this.playing) {
+      fl.told = true;
+      const today = this.stage.today.radius / SUN_RADIUS;
+      this.news.push(`Helium in its core ignites in a flash, and ${name} shrinks back from ${Math.round(fl.r0 / today)} to ${Math.round(fl.r1 / today)} times its size today.`);
+    }
     const sn = this.supernova;
     if (sn && !sn.told && this.u >= sn.u) {
       sn.told = true;
-      const Name = name.replace(/^t/, 'T');
       this.news.push(`${Name} explodes: a supernova, for a few weeks as bright as a billion Suns.`);
       // (it loses most of its mass at once, not slowly: a world that was bound to more than twice what is left is flung away)
       const left = this.points[this.points.length - 1].mt, before = this.points[Math.max(0, this.timeline.chapters.find((c) => c.kind >= HE_WD)!.first - 1)].mt;
@@ -329,13 +400,17 @@ export class LifeShow {
       for (const w of flung) { this.swallowed.push(w); this.stage.swallow(w); }
       if (flung.some((w) => w.told)) this.news.push('Its worlds are flung off into space: what is left holds too little to keep them.');
     }
-    // the shell it throws off, while it is seen; said once it has lit up
-    const th = this.thrown;
-    const shell = th && d.t >= th.t0 && this.timeline.chapters.some((c) => c.shell && this.u >= c.start) ? this.shellAt((d.t - th.t0) * 1e6) : null;
-    this.shell = shell && shell.glow > 0 ? shell : null;
-    if (th && shell && !th.told && shell.glow >= 0.5) {
+    // the shell it throws off, while it is seen; said once it has lit up. (A remnant, faint by then, fades out over what
+    // follows, the eye on it)
+    const th = this.thrown, age = this.shellAge(this.u);
+    let shell = th && age !== null ? this.shellAt(age) : null;
+    const span = this.span;
+    if (shell && span && th?.kind === 'remnant' && this.u > span.to) shell = { ...shell, glow: shell.glow * Math.max(0, 1 - (this.u - span.to) / Math.max(1 - span.to, 1e-9)) };
+    // (a remnant's fireball shows from its first day, before its ejecta glow of their own)
+    this.shell = shell && (shell.glow > 0 || (th?.kind === 'remnant' && age! < FIREBALL_SHOWN)) ? shell : null;
+    if (th && shell && !th.told && shell.glow >= 0.5 && !(sn && fireball(age!, sn.r * SUN_RADIUS, sn.v))) {
       th.told = true;
-      if (th.kind === 'planetary') this.news.push(`${name.replace(/^t/, 'T')}'s outer layers drift off as a planetary nebula, glowing round the white dwarf at its heart for some ${NEBULA_YEARS.toLocaleString('en-US')} years.`);
+      if (th.kind === 'planetary') this.news.push(`${Name}'s outer layers drift off as a planetary nebula, glowing round the white dwarf at its heart for some ${NEBULA_YEARS.toLocaleString('en-US')} years.`);
       else {
         const across = (2 * this.shellAt(REMNANT_HOLD).radius) / LY;
         this.news.push(`Its blast sweeps up the gas round it: a supernova remnant ${Math.round(across / 10) * 10} light years across in ${REMNANT_HOLD.toLocaleString('en-US')} years.`);
@@ -345,7 +420,6 @@ export class LifeShow {
       this.told = true;
       const end = this.points[this.points.length - 1];
       const kept = this.stage.worlds.filter((w) => !this.swallowed.includes(w) && w.told);
-      const Name = name.replace(/^t/, 'T');
       if (end.kind === NEUTRON_STAR || end.kind === BLACK_HOLE) this.news.push(`What is left of ${name} is ${remnantWords(end)}.`);
       else if (end.kind === NOTHING) this.news.push(`Nothing is left of ${name}: it blew itself apart.`);
       else this.news.push(`${Name} is ${remnantWords(end)} now, ${lifeYears(end.t - this.points[0].t)} from today.`);

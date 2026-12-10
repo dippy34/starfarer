@@ -22,6 +22,7 @@
 //   - from far outside (M87* from round its galaxy), where it is a point alone, it has the same light
 //
 // Go there to a black hole (scene 'hole-round'): its shadow round, seen 30-45 degrees over its disk.
+// Go there to a black hole on a phone at its lowest quality (scene 'hole-edge'): the shadow's edge smooth, not beaded.
 // The big look (scene 'big-look'): far worlds drawn larger than they are, in their real places. From open space Jupiter
 // is a lit disc in its colours, not burnt out, and the eye's exposure is the same as with Real size on (a point there);
 // from the Earth's neighbourhood the other planets are the points they are. The planets of other stars too: 51 Peg b
@@ -579,6 +580,72 @@ if (!only.length || only.includes('hole-round')) {
       m.middle < 40 && m.wide > 60 && m.tall / m.wide > 0.9 && m.tall / m.wide < 1.1 && m.above > 29.9 && m.above < 45.1,
       `${m.wide.toFixed(0)} px wide, ${m.tall.toFixed(0)} tall (x${(m.tall / m.wide).toFixed(3)}; left ${m.left.toFixed(0)}, right ${m.right.toFixed(0)}, up ${m.up.toFixed(0)}, down ${m.down.toFixed(0)}), ${m.above.toFixed(1)}° over the disk`);
   }
+  await page.close();
+}
+
+// Go there to Sagittarius A* on a phone at its lowest quality (scene 'hole-edge'): the shadow's edge smooth, not a string of
+// bright beads (the owner, 9 Dec 2026: "the black holes, they look kind of blocky ... when you look on their edges ... it
+// looks like it's made out of a bunch of like squares"). An iPhone 13 at the governor's lowest level draws the frame at 1.2
+// pixels to a CSS pixel, 0.4 of its own 3 (Quality.ts renderScale; the governor is off here, so set by hand), each pixel
+// drawn spread over two and a half of the screen's. The ring of light hugging the shadow (the disk seen past the hole,
+// wrapped round it) is a few hundredths of a pixel wide there: traced once a pixel, it was a pixel lit wherever a pixel's
+// line happened to cross it. Measured on the frame as drawn: from the shadow's middle out along every half degree to its
+// edge (the first pixel as bright as 40), then along three bands just past each direction's own edge (1, 2.5 and 4 of the
+// screen's pixels out), the pixels brighter than the median of their dozen neighbours along the band by over 20 of 255.
+if (!only.length || only.includes('hole-edge')) {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true });
+  collectErrors(page, errors);
+  await page.goto(`${base}?menu=0&time=2026-10-01T20:00:00Z`, { waitUntil: 'load', timeout: 180000 });
+  await page.waitForFunction(() => window.app && window.app.frameCount > 30 && !document.getElementById('boot'), null, { timeout: 600000 });
+  await page.evaluate(() => { const r = window.app.renderer; r.renderScale = 0.4; r.setSize(innerWidth, innerHeight, r.pixelRatio); });
+  const name = 'Sagittarius A*';
+  await page.evaluate((n) => { const a = window.app, o = a.findByName(n); a.select(o); a.goTo(o); }, name);
+  await page.waitForFunction((n) => window.app.rig.target?.name === n && !window.app.rig.autopilot, name, { timeout: 600000 });
+  { const f = await page.evaluate(() => window.app.frameCount); await page.waitForFunction((x) => window.app.frameCount >= x, f + 40, { timeout: 600000 }); }
+  const m = await page.evaluate(async (n) => {
+    const a = window.app, h = a.findByName(n), V = a.rig.forward().constructor, rel = h.upos.sub(a.rig.upos, new V()), p = a.project(rel);
+    const img = new Image(); img.src = a.renderer.screenshot(); await img.decode();
+    const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+    const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
+    const W = img.width, H = img.height, k = W / innerWidth, d = g.getImageData(0, 0, W, H).data;
+    const L = (x, y) => { const o = (Math.round(y) * W + Math.round(x)) * 4; return (d[o] + d[o + 1] + d[o + 2]) / 3; };
+    // (the shadow's size from where the eye is (Synge 1966), and its middle: the mean of the dark pixels within 1.3 of it)
+    const r0 = rel.length() / h.radius, crit = Math.asin(Math.min((2.5980762 / r0) * Math.sqrt(1 - 1 / r0), 1));
+    const reach = (1.3 * H * Math.tan(crit)) / 2 / Math.tan((a.rig.fovY * Math.PI) / 360), x0 = p.x * k, y0 = p.y * k;
+    let sx = 0, sy = 0, sn = 0;
+    for (let y = Math.max(0, Math.round(y0 - reach)); y < Math.min(H, y0 + reach); y++) {
+      for (let x = Math.max(0, Math.round(x0 - reach)); x < Math.min(W, x0 + reach); x++) if (Math.hypot(x - x0, y - y0) < reach && L(x, y) < 40) { sx += x; sy += y; sn++; }
+    }
+    const cx = sx / sn, cy = sy / sn, N = 720, edge = [];
+    for (let j = 0; j < N; j++) {
+      const t = (2 * Math.PI * j) / N;
+      let r = 0;
+      while (r < reach && L(cx + (r + 0.5) * Math.cos(t), cy + (r + 0.5) * Math.sin(t)) < 40) r += 0.25;
+      edge.push(r);
+    }
+    const bands = [1, 2.5, 4].map((dr) => {
+      const v = edge.map((e, j) => L(cx + (e + dr) * Math.cos((2 * Math.PI * j) / N), cy + (e + dr) * Math.sin((2 * Math.PI * j) / N)));
+      let n = 0;
+      for (let j = 0; j < N; j++) {
+        const near = [];
+        for (let i = -6; i <= 6; i++) near.push(v[(j + i + N) % N]);
+        near.sort((u, w) => u - w);
+        if (v[j] - near[6] > 20) n++;
+      }
+      return n;
+    });
+    const sorted = [...edge].sort((u, w) => u - w);
+    return { R: sorted[N / 2], expected: reach / 1.3, bands, beads: bands.reduce((s, x) => s + x, 0), ratio: a.renderer.pixelRatio * a.renderer.renderScale, png: img.src };
+  }, name);
+  const dir = path.join(outDir, 'exposure-hole-edge');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'SagittariusA.png'), Buffer.from(m.png.slice(m.png.indexOf(',') + 1), 'base64'));
+  // (here: the frame before (ddca807), one line a pixel, 121 beads in the three bands (32, 47, 42); now, eight more lines where
+  // the four at its edges disagree, 37 (18, 18, 1). On frames saved and measured alike: one line 145, four 69, twelve 37,
+  // twenty 27)
+  check(`Go there to ${name} on a phone at its lowest quality (1.2 pixels to a CSS pixel): the shadow's edge smooth, not a string of bright beads`,
+    Math.abs(m.ratio - 1.2) < 0.01 && m.R > 0.9 * m.expected && m.R < 1.25 * m.expected && m.beads < 50,
+    `${m.beads} beads (${m.bands.join(', ')}) round a shadow ${m.R.toFixed(0)} px in radius (the shadow's edge ${m.expected.toFixed(0)}), drawn at ${m.ratio.toFixed(2)} pixels to a CSS pixel`);
   await page.close();
 }
 

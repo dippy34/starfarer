@@ -183,12 +183,17 @@ const shellRings = (page, bands) => page.evaluate((bands) => {
     }),
   };
 }, bands);
-/** the showing held at `age` years into the shell's chapter: its age on a logarithmic axis, `first` to `years` in 60 steps (LifeTimeline.withShell) */
-const holdShell = (page, age, first, years) => page.evaluate(({ age, first, years }) => {
-  const l = window.app.life, c = l.timeline.chapters.find((ch) => ch.shell);
+/** the showing held where the shell a dying star throws off is `age` years old (its span's age on a logarithmic axis: LifeShow.shellAge) */
+const holdShell = (page, age) => page.evaluate((age) => {
+  const l = window.app.life, s = l.span;
   l.held = true;
-  l.u = c.start + (c.share * (1 + (59 * Math.log(age / first)) / Math.log(years / first))) / 61;
-}, { age, first, years });
+  l.u = s.from + ((s.to - s.from) * Math.log(age / s.first)) / Math.log(s.years / s.first);
+}, age);
+/** how big the chosen star is on the screen (CSS px, in radius) */
+const shownRadius = (page) => page.evaluate(() => {
+  const a = window.app, s = a.selection, d = a.rig.upos.sub(s.upos, a.system.sun.pos.clone()).length();
+  return Math.asin(Math.min(1, s.radius / d)) / a.rig.pixelAngle;
+});
 // ---------------------------------------------------------------------------------------- the Sun
 {
   const page = await open('Sun', 4);
@@ -396,14 +401,22 @@ for (const [name, dist] of [['Betelgeuse', 4], ['Proxima Centauri', 4], ['Sirius
   const going = await world();
   check("life: the date stands still and the clock chip reads the life's own time from today, paused", going.jd === before.jd && going.paused && /^[\d,.]+ (million|billion) years on$/.test(going.clock) && going.whose === "The Sun's life, from today",
     `${going.clock} / ${going.whose}; jd ${going.jd - before.jd}`);
-  // (the camera framing it from above the planets' plane; then the tip of the giant branch, which the showing passes)
-  await settle(page, 35);
-  // (the tip: the giant branch's last point, where its chapter's showing has come to it; held there while it is measured)
+  // (the eye drawn in to frame it, from where it looks: never a flight out, the Sun never a dot)
+  let smallest = Infinity, flying = false;
+  for (let n = 0; n < 35; n++) {
+    await settle(page, 1);
+    smallest = Math.min(smallest, await shownRadius(page));
+    flying ||= await page.evaluate(() => !document.querySelector('#hud .hud-flight')?.hidden && /Flying to/.test(document.querySelector('#hud .hud-flight')?.textContent ?? ''));
+  }
+  check('life: the eye keeps the Sun big as it starts, from where it looked (no flight out to see the planets, no dot)', smallest > 15 && !flying,
+    `its radius on the screen at least ${smallest.toFixed(1)} px over its first 3.5 s; ${flying ? 'a flight shown' : 'no flight shown'}`);
+  // (the tip: the giant branch's last point, just before the helium flash, its chapter of its own; held there while it is measured)
   await page.evaluate(() => {
-    const l = window.app.life, ch = l.timeline.chapters, k = ch.findIndex((c) => c.kind === 3), c = ch[k];
+    const l = window.app.life, ev = l.timeline.chapters.find((c) => c.event);
     l.held = true;
-    l.u = c.start + (c.share * (c.last - c.first)) / (ch[k + 1].first - c.first);
+    l.u = ev.start - 1e-7;
   });
+  await settle(page, 30);
   await settle(page, 1);
   await page.evaluate(() => { const a = window.app; a.hud.setHidden(true); a.labels.enabled = false; a.orbits.enabled = false; });
   const giant = await measure(page);
@@ -428,9 +441,18 @@ for (const [name, dist] of [['Betelgeuse', 4], ['Proxima Centauri', 4], ['Sirius
   const off = Math.hypot(r1[0] - k * r0[0], r1[1] - k * r0[1], r1[2] - k * r0[2]) / Math.hypot(...r1);
   check('life: the Earth has drifted out as the Sun lost mass, k = M0/M times as far (a quarter of its mass gone: 1.3 times)', k > 1.25 && k < 1.35 && off < 1e-9, `k ${k.toFixed(4)}, ${tip.earthAU.toFixed(4)} AU (${off.toExponential(1)} off)`);
   check('life: the belt and the spacecraft, which do not drift with it, are not drawn while it is watched', !tip.belt && !tip.craft && before.belt);
+  // the helium flash: held half way through it (its chapter of its own, eased), the red giant half way back in the logarithm
+  await page.evaluate(() => { const l = window.app.life, ev = l.timeline.chapters.find((c) => c.event); l.held = true; l.u = ev.start + 0.5 * ev.share; });
+  await settle(page, 1);
+  const flashSaid = await toast(), flashChip = await chip(), halfway = await world();
+  const ends = await page.evaluate(() => { const l = window.app.life, ev = l.timeline.chapters.find((c) => c.event); return [l.points[ev.first].r, l.points[ev.first + 1].r]; });
+  check('life: the helium flash shrinks the red giant back over seconds, not in a frame: half way through it, half way back in size (in the logarithm); named and said',
+    Math.abs(Math.log(ends[0] / halfway.sunR) / Math.log(ends[0] / ends[1]) - 0.5) < 0.05 && /^Helium flash, 7\.\d billion years from now$/.test(flashChip.text)
+      && /^Helium in its core ignites in a flash, and the Sun shrinks back from \d+ to \d+ times its size today\.$/.test(flashSaid),
+    `${ends[0].toFixed(0)} → ${halfway.sunR.toFixed(1)} → ${ends[1].toFixed(1)} R☉; ${flashChip.text}; "${flashSaid}"`);
   // the shell it throws off: held at its 2,000th year, the eye let go back with it and settle; the frame's colour in rings
   // round the white dwarf, in the shell's radii
-  await holdShell(page, 2000, 30, 25000);
+  await holdShell(page, 2000);
   await settle(page, 1);
   const nebSaid = await toast();
   await settle(page, 40);
@@ -442,7 +464,7 @@ for (const [name, dist] of [['Betelgeuse', 4], ['Proxima Centauri', 4], ['Sirius
   const nebChip = await chip();
   const [mid, rim, past] = neb.bands.map((b) => b.mean);
   check('life: it throws off a planetary nebula, 25 km/s out, glowing teal round the white dwarf and red at its rim; the eye drawn back to keep it in sight, the worlds their real size',
-    // (as drawn here: middle (161, 172, 172), rim (165, 135, 136), the sky beyond (29, 24, 24))
+    // (as drawn here: middle (161, 175, 173), rim (150, 119, 122), the sky beyond (19, 14, 14))
     neb.shell.kind === 'planetary' && neb.shell.glow === 1 && neb.shell.radius / 1.496e11 > 10000 && neb.cam / 1.496e11 > 20000 && mid[1] > 1.03 * mid[0] && mid[2] > 1.02 * mid[0]
       && rim[0] > 1.1 * rim[1] && rim[0] > 1.1 * rim[2] && lum(past) < 0.3 * lum(mid) && neb.bigHeld,
     `${Math.round(neb.shell.radius / 1.496e11)} AU, the eye ${Math.round(neb.cam / 1.496e11)} AU out; middle ${rgb(mid)}, rim ${rgb(rim)}, beyond ${rgb(past)}`);
@@ -534,20 +556,26 @@ for (const [name, dist] of [['Betelgeuse', 4], ['Proxima Centauri', 4], ['Sirius
     // size would measure 0.52)
     redStar.radius > before.radius && red.R / expectR > 0.8 && red.R / expectR < 1.15 && red.median[0] > 150 && red.median[1] < 0.3 * red.median[0] && red.median[2] < 0.1 * red.median[0],
     `${(redStar.radius / 695700e3).toFixed(0)} R☉; disk ${red.R.toFixed(0)} px (${expectR.toFixed(0)} expected), median ${rgb(red.median)}`);
-  // (the supernova: just after it goes off)
-  await page.evaluate(() => { const l = window.app.life; l.u = l.supernova.u + 0.004; });
+  // (the supernova: its fireball's first weeks: hot gas bursting out of the star, its disc sunk into it)
+  await holdShell(page, 0.03);
   await settle(page, 1);
   const boomSaid = await toast();
   await settle(page, 30);
-  const flash = await measure(page);
+  const fire = await shellRings(page, [[0, 0.7], [1.6, 2]]);
   const boom = await star();
   await page.screenshot({ path: path.join(outDir, 'stars-betelgeuse-supernova.png') });
-  check('Betelgeuse: the supernova, a flash of a billion Suns, its fireball bigger than the star was and pale, not red',
-    boom.life.l > 3e8 && boom.radius > redStar.radius && flash.R > red.R && flash.median[1] > 0.75 * flash.median[0],
-    `${boom.life.l.toPrecision(2)} Suns, ${(boom.radius / 695700e3).toFixed(0)} R☉; disk ${flash.R.toFixed(0)} px, median ${rgb(flash.median)}`);
+  await page.evaluate(() => { const a = window.app; a.hud.setHidden(false); a.frame(); });
+  const boomChip = await chip();
+  await page.evaluate(() => { const a = window.app; a.hud.setHidden(true); });
+  const [ball, round] = fire.bands.map((b) => b.mean);
+  check('Betelgeuse: the supernova, a fireball of hot gas bursting out of the star, a billion Suns, far bigger than the star was, white-hot and bright against the sky; the chip says so',
+    // (as drawn here, its first weeks: the ball (249, 249, 248) on the mean, the sky round it (57, 45, 34), lit by its glow)
+    boom.life.l > 3e8 && fire.shell.radius > 4 * redStar.radius && lum(ball) > 150 && lum(ball) > 3 * lum(round) && ball[1] > 0.8 * ball[0] && ball[2] > 0.6 * ball[0]
+      && /^Supernova, /.test(boomChip.text),
+    `${boom.life.l.toPrecision(2)} Suns, the fireball ${(fire.shell.radius / 1.496e11).toFixed(0)} AU out (the star was ${(redStar.radius / 1.496e11).toFixed(1)}); ball ${rgb(ball)}, beyond ${rgb(round)}; ${boomChip.text}`);
   check('Betelgeuse: and it is said when it comes', boomSaid === 'Betelgeuse explodes: a supernova, for a few weeks as bright as a billion Suns.', `"${boomSaid}"`);
   // its remnant: held at its 1,000th year, the eye let go back with it (tens of light years) and settle
-  await holdShell(page, 1000, 0.03, 30000);
+  await holdShell(page, 1000);
   await settle(page, 1);
   const snrSaid = await toast();
   await settle(page, 40);
