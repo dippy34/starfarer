@@ -206,12 +206,15 @@ vec4 diskHit(vec3 P, vec3 k, float r, vec2 foot) {
   // across the stretch, their mean, left specks along the edges of the disk's second picture.)
   // (wholly on the disk it is lit at r, all of it, not as a share: from an eye right over the disk a pixel's stretch can be
   // finer than a float's step in log r, and the share's rounding would speckle it)
+  // (one call of diskLight, wherever the stretch lies: diskHit is written out where the trace meets the disk, three times,
+  // with diskLight in each, so two calls here were six copies of the disk's light; since they came in, every black hole's
+  // scene took half as long again on GitHub's runners, though not here: docs/notes/testing.md, 10 Dec 2026)
   float lr = log(r), h = 0.5 * foot.x, l0 = log(uRin * 0.8), l1 = log(uRout);
-  if (lr - h >= l0 && lr + h <= l1) return diskLight(P / r, k, r, foot);
+  bool whole = lr - h >= l0 && lr + h <= l1;
   float a0 = max(lr - h, l0), a1 = min(lr + h, l1);
-  if (a1 <= a0) return vec4(0.0);
-  vec4 s = diskLight(P / r, k, exp(0.5 * (a0 + a1)), foot);
-  return vec4(s.rgb, s.a * min((a1 - a0) / (2.0 * h), 1.0));
+  if (!whole && a1 <= a0) return vec4(0.0);
+  vec4 s = diskLight(P / r, k, whole ? r : exp(0.5 * (a0 + a1)), foot);
+  return whole ? s : vec4(s.rgb, s.a * min((a1 - a0) / (2.0 * h), 1.0));
 }
 
 void composite(inout vec3 acc, inout float tr, vec4 e) {
