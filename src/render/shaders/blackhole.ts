@@ -71,6 +71,7 @@ uniform vec2 uMiddle;        // the disk's middle: its radius (rs) and the expos
 uniform float uTime;
 uniform int uMaxSteps;
 uniform float uStepK;
+uniform float uLapMax;       // how far round the hole a sight line is followed (radians): one still going round there has fallen in
 uniform float uDiskSeed;     // per-hole look of the gas
 uniform float uSpiral;       // strength of spiral arms (tidal spiral shocks in binaries)
 uniform float uArms;
@@ -131,6 +132,8 @@ float diskTexture(float r, float ang) {
 float gPix = 0.0;
 vec3 gEye = vec3(0.0);
 float gEdge = 0.0;
+// (and how much longer than the pixel's own line's the steps of the line being traced are near the hole: BH_FRAG's extra lines)
+float gNear = 1.0;
 
 // Light from the disk where the traced ray crosses it at P (rs) moving along k (eye -> scene).
 vec4 diskHit(vec3 P, vec3 k, float r) {
@@ -221,10 +224,13 @@ void trace(vec3 O, vec3 d, out vec3 acc, out float tr, out float esc, out vec3 d
   float phi = 0.0;
   bool done = false;
   esc = 0.0;
+  // (every line is followed as far round the hole, uLapMax, its last step cut short to end there: lines traced in longer
+  // steps, BH_FRAG's extra ones, went farther round in their steps than the pixel's own line in its, and found a ring of
+  // light round the shadow that it had not reached)
   for (int i = 0; i < 400; i++) {
-    if (i >= uMaxSteps || tr < 0.01) break;
+    if (i >= uMaxSteps || tr < 0.01 || phi > uLapMax - 1e-5) break;
     // far out the orbit is nearly a sinusoid in phi, which RK4 follows closely in long steps
-    float h = uStepK * mix(0.3, 0.035, smoothstep(0.02, 0.45, u));
+    float h = min(uStepK * mix(0.3, 0.035 * gNear, smoothstep(0.02, 0.45, u)), uLapMax - phi);
     // RK4 on (u, du/dphi)
     float k1u = du,                   k1v = -u + 1.5 * u * u;
     float uu = u + 0.5 * h * k1u;
@@ -294,6 +300,7 @@ uniform float uRs;           // metres per rs
 uniform vec2 uMiniW;         // how much the miniature shows instead, in its window (0..1): of the disk's light, of what is seen past the hole
 uniform vec3 uMiniX;         // the miniature's window: its axes, each divided by the tangent of its half-width
 uniform vec3 uMiniY;
+uniform float uExtraStep;    // how much longer the steps of the extra lines through a pixel on an edge are near the hole
 varying vec3 vRay;
 ${BH_TRACE}
 ${MINI_SHARE}
@@ -324,17 +331,24 @@ void main() {
   // once a pixel they were a staircase of bright beads where the frame is coarse (a phone's lowest quality: 1.2 pixels
   // to a CSS pixel, each spread over two and a half of the screen's). A pixel whose line meets the disk within a pixel
   // or two of its inner edge (diskHit: gEdge), or falls on the shadow's edge or the ring of light wrapped round it
-  // (the disk's far side and the sky behind, bent round the hole: out to a tenth past the edge), is traced again along
-  // three more lines through it, and their light averaged: those edges smooth, the rest of the hole as it was. The
-  // shadow's edge is where the angle from the hole reaches the shadow's (Synge 1966: sin = (3√3/2) rs/r √(1 - rs/r)
-  // from r, past a right angle inside 3 rs).
+  // (the disk's far side and the sky behind, bent round the hole: out to six hundredths of its angle past the edge, and
+  // two pixels), is traced again along four more lines through it, and their light averaged: those edges smooth, the
+  // rest of the hole as it was.
+  // The shadow's edge is where these lines draw it. Each starts out from the eye as a straight line would (trace: du/dphi
+  // = -u cot of its angle from straight out), so 1/b^2 = u0^2 / sin^2 - u0^3 with u0 = rs/r, and those with b under the
+  // photon sphere's 3√3/2 fall in: the edge is at sin = (3√3/2) u0 / √(1 + (27/4) u0^3), a right angle at the photon
+  // sphere (1.5 rs) and past it inside. (The shadow of Synge (1966), as one standing still there sees it, is 3.6 %
+  // narrower at Go there: taken for the edge, it put the band four pixels inside the edge drawn, and a third of its extra
+  // lines fell in the dark. Inside the edge the band starts a pixel and a half in: the extra lines are within half a
+  // pixel of the middle.)
   vec3 dx = dFdx(vRay), dy = dFdy(vRay);
   float r0 = length(O);
   vec3 toHole = -O / r0;
   float psi = atan(length(cross(d, toHole)), dot(d, toHole));
   float px = fwidth(psi);
-  float sc = min(2.5980762 / r0 * sqrt(max(1.0 - 1.0 / r0, 0.0)), 1.0);
-  float crit = r0 > 3.0 ? asin(sc) : PI - asin(sc);
+  float u0 = 1.0 / r0;
+  float sc = min(2.5980762 * u0 / sqrt(1.0 + 6.75 * u0 * u0 * u0), 1.0);
+  float crit = r0 > 1.5 ? asin(sc) : PI - asin(sc);
   gPix = px;
   gEye = O;
   gEdge = 0.0;
@@ -345,27 +359,33 @@ void main() {
   // pixel's angle from how the sight line turns across it: not from psi, which turns the least where the hole is)
   float resolved = smoothstep(2.0, 4.0, crit * length(vRay) / max(max(length(dx), length(dy)), 1e-12));
   vec3 col = seen(d, O);
-  if (resolved > 0.0 && (gEdge > 0.0 || (r0 > 1.0 && psi > crit - 2.5 * px && psi < crit * 1.1 + 2.5 * px))) {
+  if (resolved > 0.0 && (gEdge > 0.0 || (r0 > 1.0 && psi > crit - 1.5 * px && psi < crit * 1.06 + 2.0 * px))) {
     vec3 one = col;
-    vec3 s1 = seen(normalize(vRay + dx * 0.4), O), s2 = seen(normalize(vRay + dx * -0.2 + dy * 0.35), O), s3 = seen(normalize(vRay + dx * -0.2 + dy * -0.35), O);
+    // (the extra lines take steps three times as long near the hole, uExtraStep: five or thirteen of them are averaged,
+    // and what the longer steps miss is finer than they resolve)
+    gNear = uExtraStep;
+    // Four more lines: the five on the lattice (k/5, 2k/5) of a pixel from its middle, k = 0 to 4, each at a fifth of its
+    // own across the pixel, down it and along both its diagonals. A ring of light thinner than a pixel crosses as many of
+    // them wherever it runs through one, and is as bright all along. (Two lines of four at one height, a ring running level
+    // came out brighter and dimmer by turns, a staircase: Cygnus X-1 from Go there, 10 Dec 2026)
+    vec3 s1 = seen(normalize(vRay + dx * 0.2 + dy * 0.4), O), s2 = seen(normalize(vRay + dx * 0.4 - dy * 0.2), O);
+    vec3 s3 = seen(normalize(vRay - dx * 0.4 + dy * 0.2), O), s4 = seen(normalize(vRay - dx * 0.2 - dy * 0.4), O);
     vec3 lw = vec3(0.2126, 0.7152, 0.0722);
-    float l0 = dot(col, lw), l1 = dot(s1, lw), l2 = dot(s2, lw), l3 = dot(s3, lw);
-    float hi = max(max(l0, l1), max(l2, l3)), lo = min(min(l0, l1), min(l2, l3));
-    col += s1 + s2 + s3;
-    // (the four disagree, the brightest over a fifth brighter than the faintest: something finer than they resolve runs
+    float l0 = dot(col, lw), l1 = dot(s1, lw), l2 = dot(s2, lw), l3 = dot(s3, lw), l4 = dot(s4, lw);
+    float hi = max(max(max(l0, l1), max(l2, l3)), l4), lo = min(min(min(l0, l1), min(l2, l3)), l4);
+    // (the five disagree, the brightest over a fifth brighter than the faintest: something finer than they resolve runs
     // through the pixel, the ring of light hugging the shadow, a few hundredths of a pixel wide (the disk's picture wrapped
-    // round the hole). Eight more lines, a 3 x 3 grid without its middle turned by atan(1/2) so that no edge runs along it,
-    // and all twelve averaged. At Sagittarius A* from Go there on a phone at its lowest quality, a pixel in a hundred: the
-    // bright beads along the edge 145 traced once a pixel, 69 with the four, 37 with the twelve, 27 with twenty)
+    // round the hole). Twelve more lines then, the thirteen on the lattice (k/13, 5k/13), as even as the five and finer,
+    // and those averaged. At Sagittarius A* from Go there on a phone at its lowest quality, the disk held still: the bright
+    // beads along the edge 137 traced once a pixel, 45 with four lines and twelve as they were at first, 25 with five and
+    // thirteen)
     if (hi - lo > 0.2 * hi + 1e-3) {
-      for (int i = 0; i < 9; i++) {
-        if (i == 4) continue;
-        vec2 g = (vec2(mod(float(i), 3.0), floor(float(i) / 3.0)) - 1.0) / 3.0;
-        g = vec2(0.894 * g.x - 0.447 * g.y, 0.447 * g.x + 0.894 * g.y);
+      for (int k = 1; k < 13; k++) {
+        vec2 g = fract(vec2(float(k), float(5 * k)) / 13.0 + 0.5) - 0.5;
         col += seen(normalize(vRay + dx * g.x + dy * g.y), O);
       }
-      col /= 12.0;
-    } else col *= 0.25;
+      col /= 13.0;
+    } else col = (col + s1 + s2 + s3 + s4) * 0.2;
     col = mix(one, col, resolved);
   }
   gl_FragColor = vec4(withinRange(col), 1.0);

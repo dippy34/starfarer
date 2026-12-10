@@ -640,9 +640,9 @@ if (!only.length || only.includes('hole-edge')) {
   const dir = path.join(outDir, 'exposure-hole-edge');
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'SagittariusA.png'), Buffer.from(m.png.slice(m.png.indexOf(',') + 1), 'base64'));
-  // (here: the frame before (ddca807), one line a pixel, 121 beads in the three bands (32, 47, 42); now, eight more lines where
-  // the four at its edges disagree, 37 (18, 18, 1). On frames saved and measured alike: one line 145, four 69, twelve 37,
-  // twenty 27)
+  // (here: the frame before (ddca807), one line a pixel, 121 beads in the three bands (32, 47, 42); as first done (6c93c42),
+  // eight more lines where the four at its edges disagree, 37 (18, 18, 1); now, the lines on even lattices of five and thirteen,
+  // 21 (11, 10, 0). On frames saved and measured alike: one line 145, four 69, twelve 37, twenty 27)
   check(`Go there to ${name} on a phone at its lowest quality (1.2 pixels to a CSS pixel): the shadow's edge smooth, not a string of bright beads`,
     Math.abs(m.ratio - 1.2) < 0.01 && m.R > 0.9 * m.expected && m.R < 1.25 * m.expected && m.beads < 50,
     `${m.beads} beads (${m.bands.join(', ')}) round a shadow ${m.R.toFixed(0)} px in radius (the shadow's edge ${m.expected.toFixed(0)}), drawn at ${m.ratio.toFixed(2)} pixels to a CSS pixel`);

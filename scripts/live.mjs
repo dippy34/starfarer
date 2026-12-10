@@ -2801,14 +2801,27 @@ for (const kind of kinds) {
         await massPanel(page);
         await press(page, '#hud .card [data-mass-real]');
         await settle(page);
-        await frames(page, 20);
         const r = await holeState(page, hole.name);
-        const wide = await shadowWide(page, hole.name);
-        check(on(`${hole.name}: Real mass puts it back exactly (mass, horizon, disk) and the shadow is as wide as at first`),
-          r.factor === 1 && r.radius === real.radius && r.inner === real.inner && r.outer === real.outer && Math.abs(wide.wide / shadow1.wide - 1) < 0.1, JSON.stringify({ r, wide: wide.wide, first: shadow1.wide }));
+        // (Undo straight after Real mass: on a phone it is the pill at the top, Undo for a minute after a change, and on a runner
+        // at a frame a second or two the shadow's measuring in between outlasted that minute (phone, Cygnus X-1, 10 Dec 2026: the
+        // pill gone, nothing to press). The shadow at the real mass is measured after: Real mass pressed again from the same four
+        // times, as exact; then the slider puts four times back for the link and the save, as it put them at first)
         await undoNow(page, touch);
         const u = await holeState(page, hole.name);
         check(on(`${hole.name}: Undo takes Real mass back: four times again`), Math.abs(u.factor / x4.factor - 1) < 1e-9 && u.radius === x4.radius, JSON.stringify(u));
+        await massPanel(page);
+        await press(page, '#hud .card [data-mass-real]');
+        await settle(page);
+        await frames(page, 20);
+        const again = await holeState(page, hole.name);
+        const wide = await shadowWide(page, hole.name);
+        const exact = (s) => s.factor === 1 && s.radius === real.radius && s.inner === real.inner && s.outer === real.outer;
+        check(on(`${hole.name}: Real mass puts it back exactly (mass, horizon, disk) and the shadow is as wide as at first`),
+          exact(r) && exact(again) && Math.abs(wide.wide / shadow1.wide - 1) < 0.1, JSON.stringify({ r, again: again.factor, wide: wide.wide, first: shadow1.wide }));
+        await setSlider(page, 4);
+        await settle(page);
+        const back = await holeState(page, hole.name);
+        check(on(`${hole.name}: the slider puts four times back, as at first`), back.factor === x4.factor && back.radius === x4.radius, JSON.stringify(back));
       });
       await step(`${hole.name}: a link and a save keep it`, async () => {
         const link = await page.evaluate(() => window.app.sceneLink());

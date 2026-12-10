@@ -3250,15 +3250,28 @@ held on it (no swoop back).
 *Black holes' edges* (the same day: "they look kind of blocky… not a perfect circle, made out of a bunch of squares"). On an
 iPhone at the governor's lowest level the frame is drawn at 1.2 pixels to a CSS pixel, each spread over two and a half of the
 screen's, and the thin ring of light wrapped round the shadow (the disk's far side and the sky behind, bent round the hole),
-thinner than a pixel, was a string of bright beads. `shaders/blackhole.ts` BH_FRAG now traces a pixel again along three more
+thinner than a pixel, was a string of bright beads. `shaders/blackhole.ts` BH_FRAG now traces a pixel again along four more
 lines through it, and averages, where its line met the disk within a pixel or two of its inner edge (`diskHit` sets `gEdge`) or
-falls on the shadow's edge or the ring round it (the angle from the hole from Synge's shadow angle to a tenth past it); and
-where those four disagree (the brightest over a fifth brighter than the faintest: something finer than they resolve runs
-through the pixel), eight more on a 3 x 3 grid without its middle, turned by atan(1/2), all twelve averaged. Those edges
-smooth, the rest of the hole traced once as before. Measured on Sagittarius A* from Go there at the iPhone's lowest level
-(scene `hole-edge` of `scripts/exposure.mjs`): bright beads along the shadow's edge 145 traced once a pixel, 69 with four
-lines, 37 with the twelve (27 with twenty: not worth the 70 % more lines). The four take some 19,000 of the frame's 474,000
-pixels there and the twelve 4,300: the hole's pass some 20 % dearer in the view where it fills the screen. Only once the
+falls on the shadow's edge or the ring round it (the angle from the hole from a pixel and a half inside the edge to six
+hundredths of its angle past it, and two pixels); and where those five disagree (the brightest over a fifth brighter than
+the faintest: something finer than they resolve runs through the pixel), thirteen, averaged. The five lie on the lattice
+(k/5, 2k/5) of a pixel from its middle and the thirteen on (k/13, 5k/13): each line at a fifth (a thirteenth) of its own
+across the pixel, down it and along both its diagonals, so that a ring thinner than a pixel crosses as many of them wherever
+it runs, and is as bright all along it (as first done, two lines of four at one height and a grid turned by atan(1/2), a ring
+running level came out brighter and dimmer by turns: a staircase, Cygnus X-1 from Go there). Those edges smooth, the rest of
+the hole traced once as before. The edge is where these lines draw it: each starts out from the eye as a straight line would,
+so those with b under 3√3/2 rs fall in, sin of the angle from the hole under (3√3/2) u0 / √(1 + (27/4) u0³), u0 = rs/r
+(Synge's shadow of 1966, as one standing still there sees it, is 3.6 % narrower at Go there: taken for the edge at first,
+it put the band four pixels inside it and a third of its lines in the dark). Measured on Sagittarius A* from Go there at the
+iPhone's lowest level, the disk held still (beads as scene `hole-edge` of `scripts/exposure.mjs` counts them): bright beads
+along the shadow's edge 137 traced once a pixel, 45 as first done, 25 now; the hole's work, in steps of the tracing as the
+graphics chip runs them (8 × 4 pixels together, each group as long as its longest), 13.0 million a frame traced once a
+pixel, 40.8 million as first done, 27.6 million now (at Cygnus X-1 13.1, 43.7 and 29.3; from 6 rs of Sagittarius A*,
+22.8, 54.5 and 38.8). For that the extra lines take steps three times as long near the hole (`EXTRA_STEP`: they are
+averaged, and what they miss is finer than they resolve), and every line is followed the same 8.5 radians round the hole,
+its last step cut short to end there, and then taken as fallen in (`LAP_MAX`, BlackHoleLayer; 250 steps reach it from
+anywhere): the 220 steps a line had took it 7.7 to 8.65 rad round by how far off the eye was, and lines in longer steps
+went farther, to a ring of light the pixel's own line had not reached. In VR all as it was. Only once the
 shadow is over two pixels in radius (all of them from four, blended between): traced at every size, from afar, where a
 pixel is hundreds of rs across, they now and then met the disk's inner rim, brighter than the rest of it put together,
 and coming up to A0620-00 its point of light flickered tenfold from frame to frame (scene `approach-a0620`, caught by

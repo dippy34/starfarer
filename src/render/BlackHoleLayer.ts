@@ -57,6 +57,18 @@ const EYE_REACHES = 1000;
 const NO_LIMIT = 1e30;
 /** (a hole without jets: no glow to them) */
 const NO_JETS = new Vector4(0, 0, 0, 0);
+/**
+ * How far round the hole a sight line is followed (radians; one still going round there has fallen in), and steps enough to
+ * get there from anywhere: near the hole a step is 0.035 rad (shaders/blackhole.ts: trace). The 220 steps there were took a
+ * line as far round from Go there to Sagittarius A* (8.49 rad), 7.7 from beside the hole and 8.65 from a thousand radii
+ * off: as far from anywhere now, and the extra lines through a pixel on an edge, traced in longer steps near the hole
+ * (EXTRA_STEP), end as far round as the pixel's own (going farther in their steps, they found a ring of light round the
+ * shadow that the pixel's own line had not reached).
+ */
+const LAP_MAX = 8.5;
+const LAP_STEPS = 250;
+/** how much longer the steps of the extra lines through a pixel on an edge are near the hole (shaders/blackhole.ts: BH_FRAG) */
+const EXTRA_STEP = 3;
 
 export interface BlackHoleView {
   bh: BlackHole;
@@ -172,7 +184,8 @@ export class BlackHoleLayer {
       uLut: { value: this.lut }, uO: { value: new Vector3() },
       uN: { value: new Vector3(0, 0, 1) }, uE1: { value: new Vector3(1, 0, 0) }, uE2: { value: new Vector3(0, 1, 0) },
       uRin: { value: 3 }, uRout: { value: 0 }, uTmax: { value: 1e4 }, uSunDisk: { value: SUN_DISK }, uExposure: this.exposure,
-      uMiddle: { value: new Vector2(1, 1) }, uTime: { value: 0 }, uMaxSteps: { value: 220 }, uStepK: { value: 1 },
+      uMiddle: { value: new Vector2(1, 1) }, uTime: { value: 0 }, uMaxSteps: { value: LAP_STEPS }, uStepK: { value: 1 },
+      uLapMax: { value: LAP_MAX }, uExtraStep: { value: EXTRA_STEP },
       uDiskSeed: { value: 0 }, uSpiral: { value: 0 }, uArms: { value: 2 }, uStreakFreq: { value: 9 }, uAngFreq: { value: 2.2 }, uWarp: { value: 0.5 },
     };
   }
@@ -443,8 +456,12 @@ export class BlackHoleLayer {
     u.uDiskSeed.value = L.seed; u.uSpiral.value = L.spiral; u.uArms.value = L.arms;
     u.uStreakFreq.value = L.streakFreq; u.uAngFreq.value = L.angFreq; u.uWarp.value = L.warp;
     u.uTime.value = this.time;
-    u.uMaxSteps.value = this.vr ? 90 : 220;
+    // (in VR 90 steps of 0.0525 rad end a line first, 4.7 rad round: no lap limit there, and the extra lines take the
+    // pixel's own line's steps)
+    u.uMaxSteps.value = this.vr ? 90 : LAP_STEPS;
     u.uStepK.value = this.vr ? 1.5 : 1;
+    u.uLapMax.value = this.vr ? 1e4 : LAP_MAX;
+    u.uExtraStep.value = this.vr ? 1 : EXTRA_STEP;
   }
 
   /**
