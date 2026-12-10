@@ -133,6 +133,7 @@ describe("another star's life: weighed by its light and colour", () => {
     show.u = uFor(2 / 365.25);
     show.frame(0);
     expect(show.momentWords).toBe('Supernova');
+    expect(show.kindWords).toBe('Supernova');
     expect(show.drawn.l).toBeGreaterThan(5e8);
     expect(fireball(2 / 365.25, sn.r * SUN_RADIUS, sn.v)!.teff).toBeGreaterThan(12000);
     expect(show.drawn.teff).toBe(9000);
@@ -144,6 +145,7 @@ describe("another star's life: weighed by its light and colour", () => {
     show.u = uFor(0.17);
     show.frame(0);
     expect(show.momentWords).toBe('Supernova');
+    expect(show.kindWords).toBe('Supernova');
     expect(show.drawn.r).toBeLessThan(0.01 * sn.r);
     expect(show.drawn.l).toBeGreaterThan(1e8);
     const plateau = shellLooks(show.shell!, false);
@@ -151,6 +153,21 @@ describe("another star's life: weighed by its light and colour", () => {
     expect(plateau[0].share).toBe(1);
     expect(plateau[0].heat).toBeLessThan(0.2);
     expect(show.view).toBeGreaterThanOrEqual(1.35 * show.shell!.radius * 0.999);
+    // (what its card's line says it is, every moment across the explosion: a red supergiant to the last, then "Supernova"
+    // while its fireball burns, never the blue supergiant its white-hot disc's colour alone would make it (as it once did for
+    // its first half second, 10 Dec 2026), then the neutron star it leaves)
+    show.u = sn.u - 1e-6;
+    show.frame(0);
+    expect(show.kindWords).toBe('Red supergiant');
+    let burnt = 0;
+    for (let age = 1 / 365.25; age < 2; age *= 1.1) {
+      show.u = uFor(age);
+      show.frame(0);
+      expect(show.kindWords).toBe(show.bursting ? 'Supernova' : 'Neutron star');
+      if (age < 0.27) expect(show.bursting).toBe(true);
+      if (!show.bursting) burnt++;
+    }
+    expect(burnt).toBeGreaterThan(0);
     // by its second year the fireball has become the remnant's knots
     show.u = uFor(2);
     show.frame(0);
@@ -166,6 +183,7 @@ describe("another star's life: weighed by its light and colour", () => {
     expect(snr.radius / LY).toBeGreaterThan(8);
     expect(snr.radius / LY).toBeLessThan(14);
     expect(show.momentWords).toBe('Supernova remnant');
+    expect(show.kindWords).toBe('Neutron star');
     expect(show.view).toBeCloseTo(1.35 * snr.radius, 0);
     expect(show.news.join(' ')).toContain('Betelgeuse explodes: a supernova, for a few weeks as bright as a billion Suns.');
     expect(show.news.join(' ')).toContain('Its blast sweeps up the gas round it: a supernova remnant 90 light years across in 12,000 years.');

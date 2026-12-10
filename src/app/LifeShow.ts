@@ -24,7 +24,7 @@ import type { SolarSystem } from '../universe/SolarSystem';
 import { absMagForLight } from '../universe/StarRadii';
 import type { CatalogStar } from '../universe/Stars';
 import type { NearStarsLayer } from '../render/NearStars';
-import { lifeSummary, lifeYears, remnantWords, shellName } from './lifeWords';
+import { chapterName, lifeSummary, lifeYears, remnantWords, shellName } from './lifeWords';
 import { the } from './Powers';
 
 /** the Sun's age, Myr (the oldest solids in meteorites: Bouvier & Wadhwa 2010, 4.567 billion years) */
@@ -301,10 +301,24 @@ export class LifeShow {
    * shrinks; a supernova while its fireball burns, then its remnant; a planetary nebula
    */
   get momentWords(): string | null {
-    const fl = this.flash, sn = this.supernova, age = this.shellAge(this.u);
+    const fl = this.flash;
     if (fl && this.u >= fl.from && this.u < fl.to) return 'Helium flash';
-    if (sn && age !== null && fireball(age, sn.r * SUN_RADIUS, sn.v)) return 'Supernova';
+    if (this.bursting) return 'Supernova';
     return this.inShell && this.thrown ? shellName(this.thrown.kind) : null;
+  }
+
+  /** whether the moment shown is a supernova's, its fireball burning */
+  get bursting(): boolean {
+    const sn = this.supernova, age = this.shellAge(this.u);
+    return !!sn && age !== null && !!fireball(age, sn.r * SUN_RADIUS, sn.v);
+  }
+
+  /**
+   * What the star is at the moment shown, as its card's line says it ("Red supergiant", "Neutron star"); "Supernova" while
+   * its fireball burns (its disc then drawn white-hot, at 9,000 K, which by its colour alone would be a blue supergiant's)
+   */
+  get kindWords(): string {
+    return this.bursting ? 'Supernova' : chapterName(this.drawn.kind, this.m0, this.drawn.teff, this.drawn.r);
   }
 
   /**

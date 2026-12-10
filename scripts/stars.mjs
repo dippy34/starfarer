@@ -385,7 +385,7 @@ for (const [name, dist] of [['Betelgeuse', 4], ['Proxima Centauri', 4], ['Sirius
     return {
       jd: a.clock.jdTdb, paused: a.clock.paused, sunR: sun.radius / 695700e3, radius: sun.radius, teff: sun.teff, gm: sun.gm,
       earth: earth.pos.clone().sub(sun.pos).toArray(), earthAU: earth.pos.distanceTo(sun.pos) / 1.495978707e11,
-      mercury: of('Mercury').valid, venus: of('Venus').valid, belt: a.small.present, craft: a.craft.craft.some((c) => c.valid),
+      mercury: of('Mercury').valid, venus: of('Venus').valid, belt: a.small.present, craft: a.craft.craft.some((c) => c.valid), craftOn: a.craft.craft.filter((c) => c.valid).map((c) => c.name), frames: a.frameCount,
       spread: a.life?.spread ?? 1, shine: a.system.sunShine, kind: a.life?.drawn.kind ?? null, swallowed: a.life?.swallowed.map((b) => b.name) ?? [],
       clock: document.querySelector('#hud .clock b').textContent, whose: document.querySelector('#hud .time-clock').textContent,
     };
@@ -440,7 +440,9 @@ for (const [name, dist] of [['Betelgeuse', 4], ['Proxima Centauri', 4], ['Sirius
   const k = tip.spread, r0 = before.earth, r1 = tip.earth;
   const off = Math.hypot(r1[0] - k * r0[0], r1[1] - k * r0[1], r1[2] - k * r0[2]) / Math.hypot(...r1);
   check('life: the Earth has drifted out as the Sun lost mass, k = M0/M times as far (a quarter of its mass gone: 1.3 times)', k > 1.25 && k < 1.35 && off < 1e-9, `k ${k.toFixed(4)}, ${tip.earthAU.toFixed(4)} AU (${off.toExponential(1)} off)`);
-  check('life: the belt and the spacecraft, which do not drift with it, are not drawn while it is watched', !tip.belt && !tip.craft && before.belt);
+  // (what it found, said: it failed once, 10 Dec 2026, unexplained and not seen again in three runs of its own)
+  check('life: the belt and the spacecraft, which do not drift with it, are not drawn while it is watched', !tip.belt && !tip.craft && before.belt,
+    `before: belt ${before.belt ? 'drawn' : 'not drawn'} (frame ${before.frames}); watched: belt ${tip.belt ? 'drawn' : 'not drawn'}, spacecraft drawn ${JSON.stringify(tip.craftOn)} (frame ${tip.frames})`);
   // the helium flash: held half way through it (its chapter of its own, eased), the red giant half way back in the logarithm
   await page.evaluate(() => { const l = window.app.life, ev = l.timeline.chapters.find((c) => c.event); l.held = true; l.u = ev.start + 0.5 * ev.share; });
   await settle(page, 1);

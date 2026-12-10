@@ -104,7 +104,7 @@ import { PERF } from '../perf/Perf';
 import { GalaxyLive } from './GalaxyLive';
 import { futureWords, GALAXY_LEFT_OUT, GalaxyGod, yearsWords } from './GalaxyGod';
 import { LifeShow } from './LifeShow';
-import { chapterName, chipLine, lifeYears } from './lifeWords';
+import { chipLine, lifeYears } from './lifeWords';
 import { GalaxySwarm } from '../render/GalaxySwarm';
 import { loadGalaxyMasses, type MassEntry } from '../universe/GalaxyMass';
 import { MADE_KINDS } from '../universe/MadeGalaxy';
@@ -1397,7 +1397,7 @@ export class App {
   /** while a star's life is watched, what it is at the moment shown ("Red supergiant", "Neutron star"), for its card's line */
   lifeKind(o: SpaceObject): string | null {
     const life = this.life;
-    return life && life.star === o ? chapterName(life.drawn.kind, life.m0, life.drawn.teff, life.drawn.r) : null;
+    return life && life.star === o ? life.kindWords : null;
   }
 
   /** the showing begun: the clock stands, the life to come said, and the camera framing it */
