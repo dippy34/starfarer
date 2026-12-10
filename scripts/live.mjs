@@ -10,7 +10,7 @@
 //   - what the simulation leaves out is two taps away; time runs backwards too
 //   - "Back to reality" puts every body exactly where the ephemeris has it, at the moment the first change was made
 //   - the Sun taken away: a month later every planet has gone straight on at its orbital speed,
-//     the Earth's day side is dark, and its name is still on the sky
+//     the Earth's day side is dark (black over the Pacific, Europe shown by its cities' lights), and its name is still on the sky
 //   - a thousand years a second holds a steady frame
 //   - the Moon dragged with a finger to twice its distance: time waits while it is held, it goes
 //     where the finger goes in the plane of its orbit, and left on a circle there its month is
@@ -756,12 +756,33 @@ for (const kind of kinds) {
     check(on('a month later every planet has gone straight on at its orbital speed, round nothing'),
       asked === '1 day a second' && flown.days >= 30 && flown.planets.every((p) => p.off < 1e-3 && Math.abs(p.speed - 1) < 1e-3 && p.parent === null),
       `${flown.days.toFixed(1)} days: off the straight line by at most ${(Math.max(...flown.planets.map((p) => p.off)) * 100).toFixed(3)} % of the way gone (${flown.planets.find((p) => p.off === Math.max(...flown.planets.map((q) => q.off))).name})`);
-    const night = await discLight(page, 'Earth');
     const names = await page.evaluate(() => [...document.querySelectorAll('#labels .label')].filter((l) => l.style.display !== 'none').map((l) => l.textContent));
-    // (dark but for its cities, to which the eye adapts: most of the disc is black, the lights are a few points in a hundred)
-    check(on("the Earth's day side is dark, and its name is still on the sky"), day.mean > 40 && day.median > 20 && night.median < 2 && night.mean < day.mean / 5 && names.includes('Earth'),
-      `the disc's mean ${day.mean.toFixed(1)} -> ${night.mean.toFixed(2)} of 255, its median ${day.median.toFixed(0)} -> ${night.median.toFixed(0)} (${night.px} px; the brightest twentieth above ${night.top.toFixed(1)})`);
     await page.screenshot({ path: path.join(outDir, `live-${kind}-no-sun.png`) });
+    // Dark but for its cities, to which the eye adapts: over the Pacific (the side the Sun shone on, about: overhead at
+    // 120°W as the month began) the disc is black, and over Europe it shows by their lights, a glow over most of the land.
+    // Each is seen from the same distance, the camera put over it: which face is turned to the eye a month on is chance
+    // (the pause lands a frame or more past the month, and at a day a second a frame turns the Earth by tens of degrees).
+    // Taken as it fell, the median, asked to be under 2 of 255, was 3 here on 1 Dec and 2 on GitHub on 10 Dec, with
+    // Eurasia turned to the eye (measured here, 10 Dec: over the Pacific 0, Europe 5, India and China 3, the Americas 1).
+    // How bright Europe is depends on the map its lights come from: the mean 15 to 20 of 255 with the small copy, 38 with
+    // the full map (the eye set for the lights, they are as bright as the day side was)
+    const over = async (lat, lon) => {
+      await page.evaluate(([lat, lon]) => {
+        const a = window.app, e = a.findByName('Earth'), V = e.pos.constructor;
+        const phi = (lat * Math.PI) / 180, lam = (lon * Math.PI) / 180;
+        const n = new V(Math.cos(phi) * Math.cos(lam), Math.cos(phi) * Math.sin(lam), Math.sin(phi)).transformDirection(e.orientation);
+        const d = a.rig.upos.sub(e.upos, new V()).length();
+        a.rig.target = e;
+        a.rig.upos.copy(e.upos).addVec(n, d);
+        a.rig.lookAt(n.clone().negate(), new V(0, 0, 1).transformDirection(e.orientation));
+      }, [lat, lon]);
+      await frames(page, 10);
+      return discLight(page, 'Earth');
+    };
+    const sea = await over(0, -160), land = await over(45, 10);
+    check(on("the Earth's day side is dark, and its name is still on the sky"),
+      day.mean > 40 && day.median > 20 && sea.median === 0 && sea.mean < 1 && land.top > 25 && land.mean > 5 && names.includes('Earth'),
+      `the disc's mean ${day.mean.toFixed(1)} -> over the Pacific ${sea.mean.toFixed(2)}, over Europe ${land.mean.toFixed(2)} of 255; its median ${day.median.toFixed(0)} -> ${sea.median.toFixed(0)}, ${land.median.toFixed(0)} (${sea.px} px; the brightest twentieth above ${sea.top.toFixed(1)}, ${land.top.toFixed(1)})`);
 
     // a thousand years a second: the frame holds, and the stepping keeps to its share of it. (How long the app's
     // own work on a frame takes, and the stepping in it: what the frame takes in all here is the software
