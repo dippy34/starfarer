@@ -17,14 +17,16 @@ import { execFileSync } from 'node:child_process';
 /** Every browser suite of the deploy checklist (HANDOFF.md "Checks before every deploy"). */
 export const FULL = ['start', 'touch', 'interact', 'verify', 'exposure', 'stars', 'whatif', 'live', 'vr', 'game', 'walk', 'places', 'terrain', 'flight', 'ship', 'share', 'everywhere', 'offline'];
 
-/** the blocks of live.mjs that the second part of its desk half runs (the first runs all the others) */
-const LIVE_DESK_B = 'hit,place,exo,comet,create,hole,holemass,empty';
+/** the blocks of live.mjs that the second part of its desk half runs (the first runs all the others but the masses) */
+const LIVE_DESK_B = 'hit,place,exo,comet,create,hole,empty';
+/** the black holes' masses (Sagittarius A* and Cygnus X-1): a part of their own on the desk and on the phone */
+const LIVE_HOLEMASS = 'holemass';
 
 /**
  * The suites that run in parts at once on GitHub's runners (one job each): the parts together are
  * the whole suite. walk's modes (argument 4), flight's FLIGHT_ONLY and everywhere's places (argument 4)
  * are the suites' own; `all` of walk is touch + desktop + vr. Only the longest suites are split:
- * the account runs about 20 jobs at once for all helpers, and a full set is then 24.
+ * the account runs about 20 jobs at once for all helpers, and a full set is then 28.
  */
 export const PARTS = {
   walk: [{ part: 'touch', args: 'touch' }, { part: 'desktop', args: 'desktop' }, { part: 'vr', args: 'vr' }],
@@ -32,11 +34,16 @@ export const PARTS = {
   everywhere: [{ part: 'solar', args: 'solar' }, { part: 'stars', args: 'stars' }, { part: 'planets', args: 'planets' }, { part: 'deep', args: 'deep' }],
   // (live: a phone's half and a desk's, each some 45 minutes: whole, it came to 110 of a job's 120 on busy runners, 28 Nov 2026.
   // The desk's half came to 95 minutes with the debris of hits drawn in the runner's software renderer, 1 Dec 2026: it is split
-  // again by its blocks, the second part's named and the first part every other, so that a block added later runs in one of them)
+  // again by its blocks, the second part's named and the first part every other, so that a block added later runs in one of them.
+  // The runners are of four kinds, and the software renderer is half as fast again on some as on others: the desk's second part
+  // took 87 minutes on an AMD EPYC 9V74 and was stopped at 120 on an EPYC 7763 (10 Dec 2026, none of its checks failing). The
+  // black holes' masses were some 47 of its 83 minutes there, and 26 of the phone half's 81: they are a part of their own on each)
   live: [
-    { part: 'phone', env: { LIVE_KINDS: 'phone' } },
-    { part: 'desk', env: { LIVE_KINDS: 'desk', LIVE_SKIP: LIVE_DESK_B } },
+    { part: 'phone', env: { LIVE_KINDS: 'phone', LIVE_SKIP: LIVE_HOLEMASS } },
+    { part: 'phone-b', env: { LIVE_KINDS: 'phone', LIVE_ONLY: LIVE_HOLEMASS } },
+    { part: 'desk', env: { LIVE_KINDS: 'desk', LIVE_SKIP: `${LIVE_DESK_B},${LIVE_HOLEMASS}` } },
     { part: 'desk-b', env: { LIVE_KINDS: 'desk', LIVE_ONLY: LIVE_DESK_B } },
+    { part: 'desk-c', env: { LIVE_KINDS: 'desk', LIVE_ONLY: LIVE_HOLEMASS } },
   ],
 };
 
