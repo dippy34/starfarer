@@ -57,7 +57,16 @@ const SINCE = new Date().getUTCFullYear() === 2026 ? 'since 1 Oct' : 'since 1 Oc
 
 const frames = (page, n) => page.evaluate((n) => new Promise((done) => { const f0 = window.app.frameCount; const t = setInterval(() => { if (window.app.frameCount >= f0 + n) { clearInterval(t); done(); } }, 30); }), n);
 // (what is on the selection's card under its bar is a tap on the bar away: openCard)
-const press = async (page, sel) => { if (/\.card \[data-(power|info|act="(move|remove|share|centre)")/.test(sel)) await openCard(page); const b = page.locator(sel).first(); await b.scrollIntoViewIfNeeded(); const force = (await b.getAttribute('aria-disabled')) === 'true'; await b.tap({ force }).catch(() => b.click({ force })); };
+// (each wait as long as everywhere.mjs's `press` and `openCard` allow, 120 s: at a black hole a runner's frame can take
+// longer than Playwright's own 30 s, and the page answers nothing meanwhile: Cygnus X-1 at four times its mass, its mass
+// panel's tap, on an AMD EPYC 9V74, 10 Dec 2026)
+const press = async (page, sel) => {
+  if (/\.card \[data-(power|info|act="(move|remove|share|centre)")/.test(sel)) await openCard(page);
+  const b = page.locator(sel).first();
+  await b.scrollIntoViewIfNeeded({ timeout: 120000 });
+  const force = (await b.getAttribute('aria-disabled', { timeout: 120000 })) === 'true';
+  await b.tap({ timeout: 120000, force }).catch(() => b.click({ timeout: 120000, force }));
+};
 /** Add something round a star through the card's four choices: a planet (typed `earths` of mass, and `type` picked), a star, a black hole (src/app/WhatIf.ts). */
 const addPlanet = async (page, earths = 1, type = null) => {
   await press(page, '#hud .card [data-act="add-planet"]');
