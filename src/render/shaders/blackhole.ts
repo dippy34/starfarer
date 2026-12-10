@@ -338,8 +338,15 @@ void main() {
   gPix = px;
   gEye = O;
   gEdge = 0.0;
+  // (only once the shadow is wider than a few pixels. Smaller, the hole is a point of light with no edge to be seen, and
+  // lines spread over a pixel hundreds of rs across now and then met the disk's inner rim, far brighter than the rest of it
+  // put together: the point flickered, tenfold from one frame to the next, coming up to A0620-00 (scene approach-a0620,
+  // 10 Dec 2026). From two pixels to four the extra lines come in gradually, so there is no step where they begin. The
+  // pixel's angle from how the sight line turns across it: not from psi, which turns the least where the hole is)
+  float resolved = smoothstep(2.0, 4.0, crit * length(vRay) / max(max(length(dx), length(dy)), 1e-12));
   vec3 col = seen(d, O);
-  if (gEdge > 0.0 || (r0 > 1.0 && psi > crit - 2.5 * px && psi < crit * 1.1 + 2.5 * px)) {
+  if (resolved > 0.0 && (gEdge > 0.0 || (r0 > 1.0 && psi > crit - 2.5 * px && psi < crit * 1.1 + 2.5 * px))) {
+    vec3 one = col;
     vec3 s1 = seen(normalize(vRay + dx * 0.4), O), s2 = seen(normalize(vRay + dx * -0.2 + dy * 0.35), O), s3 = seen(normalize(vRay + dx * -0.2 + dy * -0.35), O);
     vec3 lw = vec3(0.2126, 0.7152, 0.0722);
     float l0 = dot(col, lw), l1 = dot(s1, lw), l2 = dot(s2, lw), l3 = dot(s3, lw);
@@ -359,6 +366,7 @@ void main() {
       }
       col /= 12.0;
     } else col *= 0.25;
+    col = mix(one, col, resolved);
   }
   gl_FragColor = vec4(withinRange(col), 1.0);
 ${OUTPUT_FRAGMENT}

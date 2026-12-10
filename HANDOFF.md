@@ -3258,7 +3258,12 @@ through the pixel), eight more on a 3 x 3 grid without its middle, turned by ata
 smooth, the rest of the hole traced once as before. Measured on Sagittarius A* from Go there at the iPhone's lowest level
 (scene `hole-edge` of `scripts/exposure.mjs`): bright beads along the shadow's edge 145 traced once a pixel, 69 with four
 lines, 37 with the twelve (27 with twenty: not worth the 70 % more lines). The four take some 19,000 of the frame's 474,000
-pixels there and the twelve 4,300: the hole's pass some 20 % dearer in the view where it fills the screen.
+pixels there and the twelve 4,300: the hole's pass some 20 % dearer in the view where it fills the screen. Only once the
+shadow is over two pixels in radius (all of them from four, blended between): traced at every size, from afar, where a
+pixel is hundreds of rs across, they now and then met the disk's inner rim, brighter than the rest of it put together,
+and coming up to A0620-00 its point of light flickered tenfold from frame to frame (scene `approach-a0620`, caught by
+GitHub's full run 48444076025; the pixel's angle is taken from how the sight line turns across it, not from the angle to
+the hole, which turns the least at the hole itself).
 
 Next for it: the end kept as a change of god mode (the Mass power widening orbits as 1/M, not at once); a black hole
 left drawn as the real ones are (BlackHoleLayer); the stars of the star field far off (only the near stars are offered);
