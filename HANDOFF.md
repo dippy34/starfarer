@@ -3284,6 +3284,33 @@ and coming up to A0620-00 its point of light flickered tenfold from frame to fra
 GitHub's full run 48444076025; the pixel's angle is taken from how the sight line turns across it, not from the angle to
 the hole, which turns the least at the hole itself).
 
+*The disk's grain next to the shadow* (10 Dec, found while looking at the edges: a checker of dots in the bright ring under
+Cygnus X-1's shadow from Go there). The disk's pattern (`streaks`: three octaves of value noise on the angle round the hole
+and log r, wound round by the gas's orbits, and the spiral arms) was sampled once a sight line. Where the disk is squeezed
+into a few pixels (its picture bent round the hole: there the whole disk lies in a ring a few pixels wide) one pixel stands
+for a stretch of it many cells of the noise across, and its samples fell into a regular checker. Each crossing of the disk
+now knows how much of it the pixel's line stands for (`foot`: its reach in log r and in angle), and each octave whose cells
+are no wider than that is replaced by its mean, the pixel's own average of it (going over from half a cell a pixel to one
+and a half: lines half a cell apart still see the noise's cells, and a cell and a half apart they alias; the arms' square
+by its mean, 3/8, over one to three radians of their phase); the shear counts, the gas wound by 1.5 w t radians a
+unit of log r (`wound`). From the eye along a straight line the footprint is the pixel's angle times the distance, longer by
+1/|cos| the way the line runs over the disk (`flatFoot`). Bent round the hole it comes from the variational equation
+w'' = (3u − 1) w, carried beside the orbit in the same RK4 steps: w is how the orbit moves as the line turns in its plane
+(w = 0 and w' = u0 / sin² at the eye, sin of the line's angle from straight out), so the crossing comes in or out by
+w dθ / u in log r; turned across its plane the line tilts the plane about the eye's radius by dθ / sin, and the crossing
+moves round the disk by sin φ of that and slides along the orbit as the line where the plane meets the disk turns
+(dφC/dε = A C / (A² + B²), A, B, C the disk's normal on the plane's axes and its normal). Near the photon sphere w grows
+e-fold a radian. Checked against lines turned by a ten-thousandth of a radian and traced alike in fine steps (14.5 rs off,
+the disk tilted, out to lines that go round the hole twice, where a ten-thousandth of a radian at the eye spans 0.04 of
+log r): the reach foretold is 1.0 to 1.37 times the reach traced. Cygnus X-1 from Go there on a phone at its lowest
+quality, the disk held still, under the shadow (20 to 160 degrees round, 15 to 60 px past its edge): 166 pixels off their
+neighbours along the band before, 24 now (153 and 18 on frames saved alike), the disk as bright and as wide as it was;
+the outer disk alike but for its finest streaks, a little softer. The beads on Sagittarius A*'s edge 21 to 18. A frame
+costs the same: the fastest of twelve 221, 167 and 286 ms before, 218, 170 and 266 now (Cygnus X-1 and Sagittarius A*
+from 120 rs, Sagittarius A* from Go there; the stand-in for the graphics chip here). Checked by exposure.mjs, scene
+'hole-disk' (under 60). Still to do: the thin ring hugging the shadow breaks into faint dashes on its dim side (Cygnus
+X-1's lower left): a few hundredths of a pixel wide, finer than the five or thirteen lines resolve.
+
 Next for it: the end kept as a change of god mode (the Mass power widening orbits as 1/M, not at once); a black hole
 left drawn as the real ones are (BlackHoleLayer); the stars of the star field far off (only the near stars are offered);
 the paper's other metallicities (Arcturus); a red supergiant's remnant shaped by its own wind.

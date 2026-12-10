@@ -23,6 +23,7 @@
 //
 // Go there to a black hole (scene 'hole-round'): its shadow round, seen 30-45 degrees over its disk.
 // Go there to a black hole on a phone at its lowest quality (scene 'hole-edge'): the shadow's edge smooth, not beaded.
+// And to another (scene 'hole-disk'): its disk next to the shadow smooth, not a checker of dots.
 // The big look (scene 'big-look'): far worlds drawn larger than they are, in their real places. From open space Jupiter
 // is a lit disc in its colours, not burnt out, and the eye's exposure is the same as with Real size on (a point there);
 // from the Earth's neighbourhood the other planets are the points they are. The planets of other stars too: 51 Peg b
@@ -646,6 +647,85 @@ if (!only.length || only.includes('hole-edge')) {
   check(`Go there to ${name} on a phone at its lowest quality (1.2 pixels to a CSS pixel): the shadow's edge smooth, not a string of bright beads`,
     Math.abs(m.ratio - 1.2) < 0.01 && m.R > 0.9 * m.expected && m.R < 1.25 * m.expected && m.beads < 50,
     `${m.beads} beads (${m.bands.join(', ')}) round a shadow ${m.R.toFixed(0)} px in radius (the shadow's edge ${m.expected.toFixed(0)}), drawn at ${m.ratio.toFixed(2)} pixels to a CSS pixel`);
+  await page.close();
+}
+
+// Go there to Cygnus X-1 on a phone at its lowest quality (scene 'hole-disk'): the disk next to the shadow smooth, not a
+// checker of dots (the owner's same look, 9 Dec 2026; seen here in the frame's lower half, where the disk's far side is bent
+// round under the shadow). The disk's streaks, wound tight by its turning and drawn finer still by the bending of the light
+// so near the shadow, were finer than a pixel there: each pixel took whichever streak its one line landed on, light or dark.
+// Each streak now fades to its mean where a pixel takes in more than one (BH_TRACE's "foot": the patch of the disk a pixel
+// sees, carried along each line). The hole's clock is held (at 1000 s: the disk turns as time goes, so it is the same
+// picture every run). From the shadow's middle out along every half degree of its lower half to its edge (the first pixel as
+// bright as 40; each direction's edge then the median of the 25 round it, as the thin ring hugging the shadow is bright
+// enough in some directions and not in their neighbours'), then along bands 15 to 60 of the screen's pixels past it, every
+// 3, from 20 to 160 degrees round (under the shadow, where the dots were; at the ends the bands graze that thin ring): the
+// pixels off the median of their dozen neighbours along the band by over 12 of 255, among those where that median is over
+// 60 (in the disk's light: how many those are is asked to stay near what it was, the disk as bright and as wide as before).
+// Read between the pixels (blended from the four round each point): taken from the nearest, a band running along the steep
+// inner side of the disk's light stepped up and down it, and those steps were counted as dots.
+if (!only.length || only.includes('hole-disk')) {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true });
+  collectErrors(page, errors);
+  await page.goto(`${base}?menu=0&time=2026-10-01T20:00:00Z`, { waitUntil: 'load', timeout: 180000 });
+  await page.waitForFunction(() => window.app && window.app.frameCount > 30 && !document.getElementById('boot'), null, { timeout: 600000 });
+  await page.evaluate(() => { const r = window.app.renderer; r.renderScale = 0.4; r.setSize(innerWidth, innerHeight, r.pixelRatio); });
+  const name = 'Cygnus X-1';
+  await page.evaluate((n) => { const a = window.app, o = a.findByName(n); a.select(o); a.goTo(o); }, name);
+  await page.waitForFunction((n) => window.app.rig.target?.name === n && !window.app.rig.autopilot, name, { timeout: 600000 });
+  await page.evaluate(() => { const a = window.app, up = a.holes.update.bind(a.holes); a.holes.update = (cam, pa, t, f) => up(cam, pa, 1000, f); });
+  { const f = await page.evaluate(() => window.app.frameCount); await page.waitForFunction((x) => window.app.frameCount >= x, f + 40, { timeout: 600000 }); }
+  const m = await page.evaluate(async (n) => {
+    const a = window.app, h = a.findByName(n), V = a.rig.forward().constructor, rel = h.upos.sub(a.rig.upos, new V()), p = a.project(rel);
+    const img = new Image(); img.src = a.renderer.screenshot(); await img.decode();
+    const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+    const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
+    const W = img.width, H = img.height, k = W / innerWidth, d = g.getImageData(0, 0, W, H).data;
+    const L = (x, y) => { const o = (Math.round(y) * W + Math.round(x)) * 4; return (d[o] + d[o + 1] + d[o + 2]) / 3; };
+    const r0 = rel.length() / h.radius, crit = Math.asin(Math.min((2.5980762 / r0) * Math.sqrt(1 - 1 / r0), 1));
+    const reach = (1.3 * H * Math.tan(crit)) / 2 / Math.tan((a.rig.fovY * Math.PI) / 360), x0 = p.x * k, y0 = p.y * k;
+    let sx = 0, sy = 0, sn = 0;
+    for (let y = Math.max(0, Math.round(y0 - reach)); y < Math.min(H, y0 + reach); y++) {
+      for (let x = Math.max(0, Math.round(x0 - reach)); x < Math.min(W, x0 + reach); x++) if (Math.hypot(x - x0, y - y0) < reach && L(x, y) < 40) { sx += x; sy += y; sn++; }
+    }
+    // (the lower half: from straight right round through straight down to straight left, y down)
+    const cx = sx / sn, cy = sy / sn, N = 360, at = (j) => (Math.PI * j) / (N - 1), edge = [];
+    for (let j = 0; j < N; j++) {
+      let r = 0;
+      while (r < reach && L(cx + (r + 0.5) * Math.cos(at(j)), cy + (r + 0.5) * Math.sin(at(j))) < 40) r += 0.25;
+      edge.push(r);
+    }
+    const median = (s) => [...s].sort((u, w) => u - w)[s.length >> 1];
+    const smooth = edge.map((_, j) => median(edge.slice(Math.max(0, j - 12), j + 13)));
+    const P = (x, y) => { const o = (y * W + x) * 4; return (d[o] + d[o + 1] + d[o + 2]) / 3; };
+    const B = (x, y) => {
+      const i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j;
+      return (P(i, j) * (1 - fx) + P(i + 1, j) * fx) * (1 - fy) + (P(i, j + 1) * (1 - fx) + P(i + 1, j + 1) * fx) * fy;
+    };
+    let dots = 0, looked = 0;
+    const per = [];
+    for (let dr = 15; dr <= 60; dr += 3) {
+      const v = smooth.map((e, j) => B(cx + (e + dr) * Math.cos(at(j)), cy + (e + dr) * Math.sin(at(j))));
+      let n = 0;
+      for (let j = Math.round(N / 9); j < Math.round((8 * N) / 9); j++) {
+        const near = v.slice(j - 6, j + 7).sort((u, w) => u - w);
+        if (near[6] <= 60) continue;
+        looked++;
+        if (Math.abs(v[j] - near[6]) > 12) n++;
+      }
+      per.push(n); dots += n;
+    }
+    return { dots, looked, per, R: median(edge), expected: reach / 1.3, ratio: a.renderer.pixelRatio * a.renderer.renderScale, png: img.src };
+  }, name);
+  const dir = path.join(outDir, 'exposure-hole-disk');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'CygnusX-1.png'), Buffer.from(m.png.slice(m.png.indexOf(',') + 1), 'base64'));
+  // (here, 10 Dec 2026, on frames saved and measured alike: the frame before, 153 dots among 2358 pixels in the disk's light;
+  // now 18 among 2356, most of them on the left, where the bands start to graze the thin ring. In the check itself, 166
+  // among 2355 before, 24 among 2354 now)
+  check(`Go there to ${name} on a phone at its lowest quality (1.2 pixels to a CSS pixel): the disk next to the shadow smooth, not a checker of dots`,
+    Math.abs(m.ratio - 1.2) < 0.01 && m.looked > 2000 && m.dots < 60,
+    `${m.dots} dots among ${m.looked} pixels in the disk's light (by band, 15 to 60 px out: ${m.per.join(', ')}), round a shadow ${m.R.toFixed(0)} px in radius below (its edge ${m.expected.toFixed(0)})`);
   await page.close();
 }
 

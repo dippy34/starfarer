@@ -101,29 +101,41 @@ float vnoise(vec3 p) {
 }
 // Streaky gas: noise on (angle on a circle, log r), stretched along the orbit, advected with a
 // slowed-down Keplerian angular speed. Two layers cross-fade so the shear never winds up.
-float streaks(float lr, float ang, float seed) {
+// "foot": how far the pixel's sight line stands for, on the disk, in log r and in angle; "wound": how many radians the
+// gas has been wound round a unit of log r (the shear, 1.5 w t: ang - w t with w as r^-1.5). An octave whose cells are
+// no wider than that is replaced by its mean, as the pixel's own average of it would be: sampled once, it came out as a
+// checker of dots where the disk is squeezed into a thin ring round the shadow (Cygnus X-1 from Go there, 10 Dec 2026).
+float streaks(float lr, float ang, float seed, vec2 foot, float wound) {
   float n = 0.0, amp = 0.6, fr = 1.0;
   // warp the radius a little so streaks wander instead of forming perfect circles
   lr += uWarp * 0.12 * (vnoise(vec3(cos(ang) * 1.3, sin(ang) * 1.3, lr * 2.0 + seed + uDiskSeed)) - 0.5);
+  // (how far across the noise's cells the footprint reaches at the first octave: along the radius, and round, the way the
+  // shear has turned the radius)
+  float reach = length(vec2(uStreakFreq * foot.x, uAngFreq * (foot.y + wound * foot.x)));
   for (int o = 0; o < 3; o++) {
-    vec3 q = vec3(cos(ang) * uAngFreq * fr, sin(ang) * uAngFreq * fr, lr * uStreakFreq * fr + seed + uDiskSeed);
-    n += amp * vnoise(q);
+    float lost = smoothstep(0.5, 1.5, reach * fr);
+    if (lost < 1.0) {
+      vec3 q = vec3(cos(ang) * uAngFreq * fr, sin(ang) * uAngFreq * fr, lr * uStreakFreq * fr + seed + uDiskSeed);
+      n += amp * mix(vnoise(q), 0.5, lost);
+    } else n += amp * 0.5;
     amp *= 0.5; fr *= 2.3;
   }
   return n;
 }
-float diskTexture(float r, float ang) {
+float diskTexture(float r, float ang, vec2 foot) {
   float lr = log(r);
   float w = 1.4 * pow(uRin / r, 1.5);           // rad/s, inner edge fastest
   float P = 14.0;
   float p1 = fract(uTime / P), p2 = fract(uTime / P + 0.5);
-  float n1 = streaks(lr, ang - w * p1 * P, 0.0);
-  float n2 = streaks(lr, ang - w * p2 * P, 37.0);
+  float n1 = streaks(lr, ang - w * p1 * P, 0.0, foot, 1.5 * w * p1 * P);
+  float n2 = streaks(lr, ang - w * p2 * P, 37.0, foot, 1.5 * w * p2 * P);
   float n = n1 * (1.0 - abs(2.0 * p1 - 1.0)) + n2 * (1.0 - abs(2.0 * p2 - 1.0));
   float t = smoothstep(0.15, 0.95, n);
-  // logarithmic spiral arms (pitch ~15 degrees), turning slowly
+  // logarithmic spiral arms (pitch ~15 degrees), turning slowly: their square's mean, 3/8, where the footprint spans a
+  // turn of them
   float sp = 0.5 + 0.5 * cos(uArms * (ang - lr / 0.27 - uTime * 0.05 + uDiskSeed));
-  return t * mix(1.0, 0.35 + 1.3 * sp * sp, uSpiral);
+  float arms = mix(sp * sp, 0.375, smoothstep(1.0, 3.0, uArms * (foot.y + foot.x / 0.27)));
+  return t * mix(1.0, 0.35 + 1.3 * arms, uSpiral);
 }
 
 // What the frame's pass tells the tracing of each pixel (0 elsewhere, as in the miniature, a pixel of its own to each
@@ -134,9 +146,27 @@ vec3 gEye = vec3(0.0);
 float gEdge = 0.0;
 // (and how much longer than the pixel's own line's the steps of the line being traced are near the hole: BH_FRAG's extra lines)
 float gNear = 1.0;
+// The angle a pixel spans (the frame's, or the miniature's own): how much of the disk a sight line stands for where it
+// meets it. 0: the disk's pattern as sampled.
+float gFoot = 0.0;
 
-// Light from the disk where the traced ray crosses it at P (rs) moving along k (eye -> scene).
-vec4 diskHit(vec3 P, vec3 k, float r) {
+// A pixel's footprint where a straight sight line meets the disk at P along k, s from the eye: as wide as s times the
+// pixel's angle across the line, and longer by 1/|cos| the way the line runs over the disk. Its reach in log r, and in
+// angle round the hole.
+vec2 flatFoot(vec3 P, vec3 k, float s) {
+  float r = length(P), a = gFoot * s;
+  vec3 er = P / r, et = cross(uN, er);
+  float c = max(abs(dot(k, uN)), 0.05);
+  vec3 kp = k - dot(k, uN) * uN;
+  float lp = length(kp);
+  vec2 run = lp > 1e-6 ? vec2(dot(kp, er), dot(kp, et)) / lp : vec2(1.0, 0.0);
+  // (an ellipse, a / c along the run and a across it, its reach along er and et)
+  return a / r * sqrt(vec2(run.x * run.x / (c * c) + run.y * run.y, run.y * run.y / (c * c) + run.x * run.x));
+}
+
+// Light from the disk where the traced ray crosses it at P (rs) moving along k (eye -> scene); "foot": how much of the
+// disk the pixel's sight line stands for there, in log r and in angle.
+vec4 diskHit(vec3 P, vec3 k, float r, vec2 foot) {
   // (the disk's light starts from nothing at its inner edge and rises within a few hundredths of its radius there: a
   // pixel there is traced again, finer: see BH_FRAG. A pixel's width on the disk: its angle times the distance, more
   // where the disk is seen edge-on)
@@ -150,7 +180,7 @@ vec4 diskHit(vec3 P, vec3 k, float r) {
   float gam = inversesqrt(1.0 - beta * beta);
   float g = sqrt(max(1.0 - 1.0 / r, 1e-4)) / (gam * (1.0 - beta * dot(vdir, -k)));
   float ang = atan(dot(P, uE2), dot(P, uE1));
-  float tex = diskTexture(r, ang);
+  float tex = diskTexture(r, ang, foot);
   float edge = smoothstep(uRin * 0.95, uRin * 1.25, r) * (1.0 - smoothstep(uRout * 0.45, uRout, r));
   // dense near the hole, thinning outwards so the lensed sky shows through the outer disk
   float tau = 7.0 * pow(x, -0.85) * (0.2 + 1.3 * tex);
@@ -197,13 +227,13 @@ void trace(vec3 O, vec3 d, out vec3 acc, out float tr, out float esc, out vec3 d
       vec3 start = O;
       if (tc > 0.0 && abs(dn) > 1e-6) {
         float t = -dot(O, uN) / dn;
-        if (t > 0.0 && t < tc) { vec3 P = O + d * t; composite(acc, tr, diskHit(P, d, length(P))); }
+        if (t > 0.0 && t < tc) { vec3 P = O + d * t; composite(acc, tr, diskHit(P, d, length(P), flatFoot(P, d, t))); }
       }
       if (tc > 0.0) start = Q;
       float dn2 = dot(dirOut, uN);
       if (abs(dn2) > 1e-6) {
         float t = -dot(start, uN) / dn2;
-        if (t > 0.0) { vec3 P = start + dirOut * t; composite(acc, tr, diskHit(P, dirOut, length(P))); }
+        if (t > 0.0) { vec3 P = start + dirOut * t; composite(acc, tr, diskHit(P, dirOut, length(P), flatFoot(P, dirOut, max(tc, 0.0) + t))); }
       }
     }
     return;
@@ -224,6 +254,16 @@ void trace(vec3 O, vec3 d, out vec3 acc, out float tr, out float esc, out vec3 d
   float phi = 0.0;
   bool done = false;
   esc = 0.0;
+  // How much of the disk a pixel's line stands for where it crosses it. Turned in its plane, the line's orbit moves by
+  // w = du/dtheta a radian (the variational equation w'' = (3u - 1) w, from w = 0 and w' = u / sin^2 at the eye, sin
+  // the line's angle from straight out): the crossing comes in or out. Turned across it, the plane tilts about the eye's
+  // radius by the angle over sin: the crossing moves round the disk, and slides along the orbit as the line where the
+  // plane meets the disk turns (dphiC a radian of tilt). Near the photon sphere w grows e-fold a radian: the disk's
+  // second picture round the shadow is the whole disk squeezed into a few pixels.
+  float w = 0.0, z = u / max(tl * tl, 1e-8);
+  float C = dot(uN, cross(e1, e2));
+  float dphiC = A * C / max(A * A + B * B, 1e-8);
+  float tilt = gFoot / max(tl, 1e-4);
   // (every line is followed as far round the hole, uLapMax, its last step cut short to end there: lines traced in longer
   // steps, BH_FRAG's extra ones, went farther round in their steps than the pixel's own line in its, and found a ring of
   // light round the shadow that it had not reached)
@@ -231,16 +271,18 @@ void trace(vec3 O, vec3 d, out vec3 acc, out float tr, out float esc, out vec3 d
     if (i >= uMaxSteps || tr < 0.01 || phi > uLapMax - 1e-5) break;
     // far out the orbit is nearly a sinusoid in phi, which RK4 follows closely in long steps
     float h = min(uStepK * mix(0.3, 0.035 * gNear, smoothstep(0.02, 0.45, u)), uLapMax - phi);
-    // RK4 on (u, du/dphi)
-    float k1u = du,                   k1v = -u + 1.5 * u * u;
-    float uu = u + 0.5 * h * k1u;
-    float k2u = du + 0.5 * h * k1v,  k2v = -uu + 1.5 * uu * uu;
-    uu = u + 0.5 * h * k2u;
-    float k3u = du + 0.5 * h * k2v,  k3v = -uu + 1.5 * uu * uu;
-    uu = u + h * k3u;
-    float k4u = du + h * k3v,         k4v = -uu + 1.5 * uu * uu;
+    // RK4 on (u, du/dphi), and (w, dw/dphi) beside it
+    float k1u = du,                   k1v = -u + 1.5 * u * u,      k1w = z,                  k1z = (3.0 * u - 1.0) * w;
+    float uu = u + 0.5 * h * k1u,    ww = w + 0.5 * h * k1w;
+    float k2u = du + 0.5 * h * k1v,  k2v = -uu + 1.5 * uu * uu,   k2w = z + 0.5 * h * k1z,  k2z = (3.0 * uu - 1.0) * ww;
+    uu = u + 0.5 * h * k2u;          ww = w + 0.5 * h * k2w;
+    float k3u = du + 0.5 * h * k2v,  k3v = -uu + 1.5 * uu * uu,   k3w = z + 0.5 * h * k2z,  k3z = (3.0 * uu - 1.0) * ww;
+    uu = u + h * k3u;                ww = w + h * k3w;
+    float k4u = du + h * k3v,         k4v = -uu + 1.5 * uu * uu,   k4w = z + h * k3z,        k4z = (3.0 * uu - 1.0) * ww;
     float u1 = u + h / 6.0 * (k1u + 2.0 * k2u + 2.0 * k3u + k4u);
     float du1 = du + h / 6.0 * (k1v + 2.0 * k2v + 2.0 * k3v + k4v);
+    float w1 = w + h / 6.0 * (k1w + 2.0 * k2w + 2.0 * k3w + k4w);
+    float z1 = z + h / 6.0 * (k1z + 2.0 * k2z + 2.0 * k3z + k4z);
     if (phiC < phi + h) {
       float s = (phiC - phi) / h;
       float s2 = s * s, s3 = s2 * s;
@@ -250,7 +292,11 @@ void trace(vec3 O, vec3 d, out vec3 acc, out float tr, out float esc, out vec3 d
         vec3 rh = cos(phiC) * e1 + sin(phiC) * e2;
         vec3 ph = -sin(phiC) * e1 + cos(phiC) * e2;
         vec3 k = normalize(rh * (-duc / uc) * inversesqrt(max(1.0 - uc, 1e-4)) + ph);
-        composite(acc, tr, diskHit(rh / uc, k, 1.0 / uc));
+        // (in log r: in the plane d(log r) = w dtheta / u, across it the slide along the orbit, du/u a radian of it; round
+        // the hole: the tilt's sin phi, and the slide)
+        float sp = sin(phiC);
+        vec2 foot = vec2(length(vec2(abs(mix(w, w1, s)) * gFoot, duc * dphiC * tilt)) / uc, sqrt(sp * sp + dphiC * dphiC) * tilt);
+        composite(acc, tr, diskHit(rh / uc, k, 1.0 / uc, foot));
       }
       phiC += PI;
     }
@@ -262,7 +308,7 @@ void trace(vec3 O, vec3 d, out vec3 acc, out float tr, out float esc, out vec3 d
       break;
     }
     if (u1 >= 1.0) { done = true; break; }
-    u = u1; du = du1; phi += h;
+    u = u1; du = du1; w = w1; z = z1; phi += h;
   }
   if (!done && u < 0.08) {
     // out of steps far from the hole: finish along the flat-space solution u = u cos + du sin
@@ -342,6 +388,7 @@ void main() {
   // lines fell in the dark. Inside the edge the band starts a pixel and a half in: the extra lines are within half a
   // pixel of the middle.)
   vec3 dx = dFdx(vRay), dy = dFdy(vRay);
+  gFoot = max(length(dx), length(dy)) / length(vRay);
   float r0 = length(O);
   vec3 toHole = -O / r0;
   float psi = atan(length(cross(d, toHole)), dot(d, toHole));
@@ -439,6 +486,8 @@ void main() {
   vec3 d = normalize(vRay);
   vec3 acc, dirOut;
   float tr, esc;
+  // (the miniature's own pixel: what it holds is brought down to the frame's as their mean, MINI_SHOW)
+  gFoot = max(length(dFdx(vRay)), length(dFdy(vRay))) / length(vRay);
   trace(uO, d, acc, tr, esc, dirOut);
   // (the hole turns the line as it does from wherever it is traced: the same turn of the line from the eye's own place)
   vec3 past = dirOut + normalize(vTrue) - d;
