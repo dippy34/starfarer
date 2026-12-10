@@ -131,6 +131,11 @@ export class LifeTimeline {
     }
     for (const j of floored) shares[j] = SHARE_LEAST;
     for (const j of capped) shares[j] = most;
+    // (every chapter held at the floor or the most, what room is left goes to those at the most, by weight: the most let go
+    // before a step held out. A red dwarf shown from the end of its main sequence, its one step there at the floor, its
+    // two long chapters at the most, came to 0.88 of the whole, its last tenth and more a still picture)
+    const given = shares.reduce((a, s, j) => a + (weights[j] > 0 ? s : 0), 0), cappedWeight = [...capped].reduce((a, j) => a + weights[j], 0);
+    if (given < 1 && cappedWeight > 0) for (const j of capped) shares[j] += ((1 - given) * weights[j]) / cappedWeight;
     const anyBurning = weights.some((w) => w > 0);
     // (a life shown from what is left: its chapters shared in the same proportions)
     const fixed = REMNANT_SHARE * left + shellShare * shells + EVENT_SHARE * events;

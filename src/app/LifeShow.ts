@@ -12,10 +12,10 @@
  * planetary nebula round a white dwarf, the remnant of a supernova; the eye drawn back to keep it in sight (`view`), and
  * home again after.
  */
-import { AU, LY, SUN_RADIUS } from '../core/units';
+import { AU, JULIAN_YEAR, LY, SUN_RADIUS } from '../core/units';
 import type { BodiesLayer } from '../render/Bodies';
 import { LifeTimeline, chapterOf, endsInSupernova, fitMass, lifeFrom, nearestNow, withShell, type LifeMoment } from '../sim/LifeTimeline';
-import { NEBULA_YEARS, REMNANT_YEARS, ejectaSpeed, fireball, planetaryNebula, shellReach, supernovaRemnant, type Shell } from '../sim/StarShell';
+import { NEBULA_SPEED, NEBULA_YEARS, REMNANT_YEARS, ejectaSpeed, fireball, planetaryNebula, shellReach, supernovaRemnant, type Shell } from '../sim/StarShell';
 import { G, M_SUN } from '../sim/physics';
 import { BLACK_HOLE, GIANT, HE_BURNING, HE_WD, MS, NEUTRON_STAR, NOTHING, lifeOf, teff, track, type LifePoint } from '../sim/StarLife';
 import type { Body, SpaceObject } from '../universe/Body';
@@ -42,8 +42,9 @@ export const FIT_FARTHEST = 0.3;
 /**
  * The shell's chapter (its time words) goes from these ages (years) in this many steps (LifeTimeline.withShell); the
  * shell itself is shown on a logarithmic axis of its age from where the star begins to throw it off (SHELL_FIRST years:
- * a nebula's first hundredth of a year, lifting off the star; a remnant's first day, as the fireball breaks out) to the end of
- * that chapter, and the eye drawn back with it until these ages (years: as it fades it is held). The chapter's share of the
+ * a nebula's first hundredth of a year, lifting off the star; a remnant's first day, as the fireball breaks out, or less
+ * for a star a few Suns across, a Wolf-Rayet star's or a blue supergiant's: the time its ejecta take to cross it, a minute
+ * for some, in which they reach as far again as the star) to the end of that chapter, and the eye drawn back with it until these ages (years: as it fades it is held). The chapter's share of the
  * showing: a nebula's, a supernova's (its fireball and its remnant).
  */
 const NEBULA_FIRST = 30, REMNANT_FIRST = 0.03, SHELL_STEPS = 60, NEBULA_HOLD = 8000, REMNANT_HOLD = 12000;
@@ -160,10 +161,11 @@ export class LifeShow {
     const blast = k > 0 && endsInSupernova(points);
     if (k > 0) {
       const before = points[k - 1], left = points[points.length - 1];
-      // (a nebula begins as the star's outer layers lift off: from where it last began to shrink to its core, on its last
-      // chapter, where its winds blow hardest)
-      const last = chapterOf(before.kind);
-      if (!blast) while (j > 0 && chapterOf(points[j - 1].kind) === last && points[j - 1].r > points[j].r) j--;
+      // (a nebula begins as the star's outer layers lift off: from where it last began to shrink to its core, its winds
+      // blowing hardest. That is the Sun's early AGB's end, 220 Suns across, the late AGB just after; a star of 0.9 M☉
+      // has shrunk from 134 Suns to a bare core two fifths of one by the end of its early AGB, and its late AGB is that
+      // core's: a nebula begun there, at the core, was thrown off by nothing it was seen to do)
+      if (!blast) while (j > 0 && points[j - 1].r > points[j].r) j--;
       this.thrown = { kind: blast ? 'remnant' : 'planetary', r0: points[blast ? k - 1 : j].r * SUN_RADIUS, ejecta: Math.max(before.mt - left.mt, 0.1) * M_SUN, told: false };
       ({ points, until } = withShell(points, blast ? REMNANT_FIRST : NEBULA_FIRST, blast ? REMNANT_YEARS : NEBULA_YEARS, SHELL_STEPS));
     }
@@ -177,8 +179,15 @@ export class LifeShow {
     if (k > 0 && shellChapter) {
       // (a supernova from the star as it last was, before the step down to what is left: it does not shrink first)
       const from = this.timeline.uOf(blast ? k - 1 : j);
-      this.span = { from, to: shellChapter.start + shellChapter.share, first: blast ? SHELL_FIRST.remnant : SHELL_FIRST.planetary, years: blast ? REMNANT_YEARS : NEBULA_YEARS };
-      if (blast) this.supernova = { u: from, r: points[k - 1].r, v: ejectaSpeed(this.thrown!.ejecta), told: false };
+      // (the shell from its first day (a remnant) or hundredth of a year (a nebula), or round a smaller star from when it
+      // reaches as far as the eye sees round the star at its closest (FRAME_MOST): a Wolf-Rayet star of 42 M☉ framed at
+      // 0.022 AU, its remnant a day old reaches 33, and the eye would be thrown back as far in a frame; a nebula round a
+      // red giant of a quarter of the Sun's mass, half as far again)
+      const v = ejectaSpeed(this.thrown!.ejecta), th = this.thrown!, speed = blast ? v : NEBULA_SPEED;
+      const room = th.r0 / FRAME_MOST / shellReach({ kind: th.kind, age: 0, radius: 1, glow: 0 }) - th.r0;
+      const first = Math.min(blast ? SHELL_FIRST.remnant : SHELL_FIRST.planetary, room / speed / JULIAN_YEAR);
+      this.span = { from, to: shellChapter.start + shellChapter.share, first, years: blast ? REMNANT_YEARS : NEBULA_YEARS };
+      if (blast) this.supernova = { u: from, r: points[k - 1].r, v, told: false };
     }
     // (the helium flash: a red giant of less than two Suns ignites helium in its core all at once and shrinks some twentyfold)
     if (m0 < HELIUM_FLASH_MASS) {
@@ -257,12 +266,14 @@ export class LifeShow {
     let t = m.teff * (this.stage.today.teff / teff(p0.l, p0.r)) ** (1 - lean);
     // (the supernova: the star's own disc white-hot as the shock breaks out of it, then gone into the fireball bursting out
     // round it over its first ten days (drawn as hot gas: DeepSkyLayer's fireball), its light a billion Suns, falling through
-    // its plateau; then what is left)
+    // its plateau; then what is left. A smaller star's disc is gone as soon after the shell's first moment as a red
+    // supergiant's after its first day: as the fireball grows from about one and a half times the star's size to seven)
     const sn = this.supernova, age = this.shellAge(u);
     if (sn && age !== null && u >= sn.u) {
       const fb = fireball(age, sn.r * SUN_RADIUS, sn.v);
       if (fb && fb.l > l) {
-        const f = Math.min(1, Math.max(0, Math.log(Math.max(age, 1e-9) / 0.003) / Math.log(10)));
+        const gone = (0.003 * this.span!.first) / SHELL_FIRST.remnant;
+        const f = Math.min(1, Math.max(0, Math.log(Math.max(age, 1e-12) / gone) / Math.log(10)));
         r = Math.max(r, sn.r * (1 - f * f * (3 - 2 * f)));
         l = fb.l;
         // (its face white-hot: a star's face hotter than this is drawn blue, a flat disc in the white burst)

@@ -3244,8 +3244,8 @@ fifth of the view's half narrow side at its start and more as it grows (its size
 about to reach in sight with it, the shell as far as it reaches; its distance on a critically damped spring in the logarithm,
 told how fast the framing moves (so it keeps up with a shell growing a decade a second), the explorer's pinch kept; at the start
 it turns to the star if not looking at it (no swing above the ecliptic, no "Flying to" chip) and is drawn in from where it was.
-*The nebula* lifts off the star's own surface: its span from where the star last began to shrink on its last chapter, its age
-on a log axis from a hundredth of a year; glowing within its first half year, and drawn no fainter than a floor
+*The nebula* lifts off the star's own surface: its span from where the star last began to shrink (its radius's last peak),
+its age on a log axis from a hundredth of a year; glowing within its first half year, and drawn no fainter than a floor
 (`DeepSkyLayer.lifeGain`: the eye adapted to the hot core beside it had left it unseen for its first years). *The supernova*
 begins from the star as it last was (not the step down to the neutron star): its disc white-hot as the shock breaks out, then
 sinking into the fireball over its first ten days; the fireball drawn as hot gas (`DeepSkyLayer` type 4, `fireball`: a churning
@@ -3327,6 +3327,22 @@ rather than all or nothing). The dots under the shadow 24, as before; the beads 
 28 now); the far views, the approaches and the glare as before (exposure.mjs, the hole scenes). A frame costs the same:
 the fastest of twelve 222, 173 and 281 ms before, 219, 171 and 283 now (the same views as for the dots; a first run, the
 two the other way round, scattered more both ways). Checked by exposure.mjs, scene 'hole-disk' (under 10 gaps).
+
+*Every star's life, frame by frame* (10 Dec, a review of the round). The showing played as the app plays it (LifeShow on
+a stage that draws nothing, 60 frames a second) for 121 masses from 0.1 to 100 M☉, each from several points of its life:
+1,689 lives. Three faults, none of them in the Sun's or Betelgeuse's: 121 lives ended early, a still picture after (a
+red dwarf of 0.1 M☉ shown from the end of its main sequence stopped at 0.88 of the showing: its one step there held at
+the floor share, its two long chapters at the most, the room left over given to none; now it goes to those at the most,
+by weight). The eye was thrown back 1,500 times as far in a frame at a Wolf-Rayet star's supernova (42 M☉ from its naked
+helium core, a Sun across: its remnant shown from its first day already reaching 33 AU, the star framed at 0.022) and
+1.5 times at a quarter Sun's nebula: a shell now begins at its first day (a remnant) or hundredth of a year (a nebula),
+or round a smaller star as soon as it reaches as far as the eye sees round the star at its closest (FRAME_MOST);
+Betelgeuse's still begins at its first day. And a star of 0.9 M☉ (Alpha Centauri B's mass) has shrunk from 134 Suns to a
+bare core by the end of its early AGB, its late AGB the core's, so its nebula began round the core (the eye thrown 86
+times): the nebula now begins at the radius's last peak, whatever its chapter (the Sun's at the end of its early AGB,
+220 Suns, a few steps before the late). Now none ends early and the eye moves at most 1.17 times in a frame, going home
+after a nebula, smoothly. Unit tests: every mass's chapters fill the showing; the Wolf-Rayet star, the 0.9 M☉ star, and
+the eye never thrown, for 13 masses from their start and their last chapter (tests/lifeshow.test.ts).
 
 Next for it: the end kept as a change of god mode (the Mass power widening orbits as 1/M, not at once); a black hole
 left drawn as the real ones are (BlackHoleLayer); the stars of the star field far off (only the near stars are offered);

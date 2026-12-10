@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { LifeTimeline, SHELL_SHARE, chapterOf, endsInSupernova, nearestNow, pointAt, stepWeight, withShell } from '../src/sim/LifeTimeline';
-import { CO_WD, EARLY_AGB, GAP, GIANT, HE_BURNING, HE_GIANT, HE_MS, LATE_AGB, MS, MS_LOW, NEUTRON_STAR, lifeOf } from '../src/sim/StarLife';
+import { LifeTimeline, SHELL_SHARE, chapterOf, endsInSupernova, lifeFrom, nearestNow, pointAt, stepWeight, withShell } from '../src/sim/LifeTimeline';
+import { CO_WD, EARLY_AGB, GAP, GIANT, HE_BURNING, HE_GIANT, HE_MS, HE_WD, LATE_AGB, MS, MS_LOW, NEUTRON_STAR, lifeOf, track } from '../src/sim/StarLife';
 
 describe("a star's life shown as chapters", () => {
   const sun = lifeOf(1);
@@ -150,5 +150,32 @@ describe("a star's life shown as chapters", () => {
       if (burning.length >= 3) for (const c of burning) expect(c.share / whole).toBeLessThanOrEqual(0.4 + 1e-9);
       expect(tl.chapters.reduce((a, c) => a + c.share, 0)).toBeCloseTo(1, 12);
     }
+  });
+
+  it("every star's chapters fill the whole showing, from wherever in its life it is shown: none ends early, a still picture after (a red dwarf from the end of its main sequence came to 0.88 of it)", () => {
+    // (the lives as the app has them: LifeShow.forStar's, to a red dwarf's 1.3 of its main sequence)
+    const lives = (m: number) => lifeOf(m, Math.max(20000, 1.3 * track(m).tBgb + 300));
+    // the case found: 0.1 M☉ from the last point of its main sequence, a chapter of one step held at the floor, its two
+    // long chapters both at the most (four tenths each): the room left over goes to those two, by weight
+    const dwarf = lives(0.1), tl = new LifeTimeline(lifeFrom(dwarf, dwarf[20].t));
+    expect(tl.chapters.map((c) => c.kind)).toEqual([MS, GAP, GIANT]);
+    expect(tl.chapters[0].first).toBe(tl.chapters[0].last);
+    expect(tl.chapters[0].share).toBeCloseTo(0.08, 12);
+    expect(tl.chapters[1].share).toBeGreaterThan(0.4);
+    expect(tl.chapters[2].share).toBeGreaterThan(tl.chapters[1].share);
+    expect(tl.chapters[2].start + tl.chapters[2].share).toBeCloseTo(1, 12);
+    expect(tl.at(0.99).t).toBeGreaterThan(tl.at(0.9).t);
+    // and stars of every mass from a tenth of the Sun's to a hundred times, shown from the first point of each chapter
+    let lives_ = 0;
+    for (let lm = -1; lm <= 2.0001; lm += 0.25) {
+      const life = lives(10 ** lm);
+      for (let i = 0; i < life.length && life[i].kind < HE_WD; i++) {
+        if (i > 0 && chapterOf(life[i].kind) === chapterOf(life[i - 1].kind)) continue;
+        const t = new LifeTimeline(lifeFrom(life, life[i].t)), last = t.chapters[t.chapters.length - 1];
+        expect(last.start + last.share).toBeCloseTo(1, 9);
+        lives_++;
+      }
+    }
+    expect(lives_).toBeGreaterThan(50);
   });
 });

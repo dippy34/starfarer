@@ -5,7 +5,8 @@ import { stateToElements } from '../src/astro/kepler';
 import { LifeShow, SUN_AGE, WHITE_DWARF_SHOWN } from '../src/app/LifeShow';
 import { SUN_RADIUS } from '../src/core/units';
 import type { BodiesLayer } from '../src/render/Bodies';
-import { CO_WD, GIANT, HE_WD, LATE_AGB, MS } from '../src/sim/StarLife';
+import { CO_WD, EARLY_AGB, GIANT, HE_MS, HE_WD, LATE_AGB, MS, lifeOf, teff, track } from '../src/sim/StarLife';
+import { lifeFrom } from '../src/sim/LifeTimeline';
 import { NEBULA_SPEED, planetaryNebula } from '../src/sim/StarShell';
 import { AU } from '../src/core/units';
 import type { Body } from '../src/universe/Body';
@@ -163,10 +164,20 @@ describe("the Sun's life watched", () => {
     expect(th.kind).toBe('planetary');
     expect(ch[k - 1].kind).toBe(LATE_AGB);
     expect(after.kind).toBe(CO_WD);
-    // (it begins on the late AGB, where the star last began to shrink to its core, and ends with the shell's chapter;
-    // its age through it on a logarithmic axis from a hundredth of a year to 25,000)
-    expect(span.from).toBeGreaterThanOrEqual(ch[k - 1].start);
-    expect(span.from).toBeLessThan(shell.start);
+    // (it begins where the star last began to shrink to its core, its radius's last peak, from which it only falls: the
+    // Sun's at the end of its early AGB, 220 Suns across, a few steps before its late AGB (a nebula begun on the late AGB
+    // was, for a star of 0.9 M☉, begun round a bare core: see LifeShow); and ends with the shell's chapter, its age
+    // through it on a logarithmic axis from a hundredth of a year to 25,000)
+    const pts = show.timeline.points, left = pts.findIndex((p) => p.kind >= HE_WD);
+    const j = pts.findIndex((p, i) => i < left && p.r * SUN_RADIUS === th.r0);
+    expect(pts[j].kind).toBe(EARLY_AGB);
+    expect(pts[j - 1].r).toBeLessThanOrEqual(pts[j].r);
+    for (let i = j + 1; i < left; i++) expect(pts[i].r).toBeLessThan(pts[i - 1].r);
+    expect(th.r0 / SUN_RADIUS).toBeGreaterThan(215);
+    expect(th.r0 / SUN_RADIUS).toBeLessThan(225);
+    expect(span.from).toBeCloseTo(show.timeline.uOf(j), 12);
+    expect(span.from).toBeLessThan(ch[k - 1].start);
+    expect(span.from).toBeGreaterThan(ch[k - 1].start - 0.02);
     expect(span.to).toBeCloseTo(shell.start + shell.share, 12);
     expect(span.first).toBe(0.01);
     expect(span.years).toBe(25000);
@@ -249,5 +260,64 @@ describe("the Sun's life watched", () => {
     at(s, tip.start + tip.share * 0.6);
     const mercury = show.stage.worlds.find((w) => w.name === 'Mercury')!;
     if (!show.swallowed.includes(mercury) && mercury.d * show.spread < 2.5 * show.drawn.r * SUN_RADIUS) expect(show.view).toBeGreaterThanOrEqual(1.2 * mercury.d * show.spread);
+  });
+});
+
+describe("any star's life watched, frame by frame", () => {
+  // (the lives as the app has them (LifeShow.forStar), on a stage that draws nothing: what the eye is asked to see)
+  const lives = (m: number) => {
+    const whole = lifeOf(m, Math.max(20000, 1.3 * track(m).tBgb + WHITE_DWARF_SHOWN));
+    const left = whole.find((p) => p.kind >= HE_WD);
+    return left ? lifeOf(m, left.t + WHITE_DWARF_SHOWN) : whole;
+  };
+  const show = (m: number, from: (life: ReturnType<typeof lives>) => number) => {
+    const life = lives(m), points = lifeFrom(life, life[from(life)].t), p0 = points[0];
+    const stage = {
+      star: {}, name: 'the star', today: { radius: p0.r * SUN_RADIUS, teff: teff(p0.l, p0.r), l: p0.l }, home: 3.2 * AU, worlds: [],
+      draw() {}, swallow() {}, unswallow() {}, restore() {},
+    } as unknown as ConstructorParameters<typeof LifeShow>[0];
+    return new LifeShow(stage, points, m);
+  };
+  /** the most the eye's distance changes from one frame to the next (60 a second), as a factor */
+  const throws = (sh: LifeShow) => {
+    let most = 1, view = sh.view;
+    while (sh.playing) {
+      sh.frame(1 / 60);
+      const v = sh.view;
+      most = Math.max(most, v / view, view / v);
+      view = v;
+    }
+    return most;
+  };
+  const lastBurning = (life: ReturnType<typeof lives>) => {
+    const k = life.findIndex((p) => p.kind >= HE_WD), i = (k > 0 ? k : life.length) - 1;
+    let j = i;
+    while (j > 0 && life[j - 1].kind === life[i].kind) j--;
+    return j;
+  };
+
+  it("a Wolf-Rayet star's supernova bursts out of the star as it is, not as a fireball a day old 1,500 times as far as the eye then sees", () => {
+    // (42 M☉ shown from its naked helium core, a Sun across: its ejecta, a tenth of a Sun's mass, cross it in seconds)
+    const sh = show(42.17, (life) => life.findIndex((p) => p.kind === HE_MS));
+    const span = (sh as unknown as { span: { first: number } }).span;
+    expect(sh.thrown!.kind).toBe('remnant');
+    expect(sh.thrown!.r0 / SUN_RADIUS).toBeLessThan(2);
+    expect(span.first * 365.25 * 86400).toBeLessThan(60);
+    expect(throws(sh)).toBeLessThan(1.2);
+  });
+
+  it('a star of 0.9 M☉ throws off its nebula as its outer layers lift off, 134 Suns across, not round the bare core it leaves', () => {
+    const sh = show(0.9, () => 0);
+    expect(sh.thrown!.kind).toBe('planetary');
+    expect(sh.thrown!.r0 / SUN_RADIUS).toBeGreaterThan(100);
+    expect(throws(sh)).toBeLessThan(1.2);
+  });
+
+  it('the eye is never thrown in a frame, for a star of any mass shown from its start or its last chapter (the most: going home after a nebula, smoothly, at 26 seconds a life)', () => {
+    let most = 1;
+    for (const m of [0.1, 0.25, 0.5, 0.79, 0.9, 1, 1.8, 4, 8, 12, 24, 42, 100]) {
+      most = Math.max(most, throws(show(m, () => 0)), throws(show(m, lastBurning)));
+    }
+    expect(most).toBeLessThan(1.2);
   });
 });

@@ -102,6 +102,9 @@ const RULES = [
   [/^src\/app\/(Exposure|Daylight|Awe)\.ts$/, ['exposure', 'stars', 'verify', 'ship', 'interact', 'places']],
   // stars up close
   [/^src\/render\/(StarLook|StarCorona|NearStars)\.ts$|^src\/render\/shaders\/star/, ['stars', 'exposure', 'verify', 'interact']],
+  // a star's life watched: only the app's Watch its life reaches these (App.ts imports LifeShow; LifeShow the other two, as
+  // lifeWords does LifeTimeline's chapterOf for the life's words; DeepSkyLayer StarShell's type), and only stars.mjs plays one
+  [/^src\/(app\/LifeShow|sim\/(LifeTimeline|StarShell))\.ts$/, ['stars']],
   // black holes
   [/^src\/(render\/(BlackHoleLayer|Jets)\.ts|render\/shaders\/blackhole|universe\/BlackHoles\.ts)/, ['exposure', 'verify', 'flight', 'interact', 'vr', 'everywhere']],
   // the ship and flying it
