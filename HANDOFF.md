@@ -3332,8 +3332,9 @@ the fastest of twelve 222, 173 and 281 ms before, 219, 171 and 283 now (the same
 two the other way round, scattered more both ways). That was here: on GitHub's runners, with the same Chrome, every black
 hole's scene took half as long again (exposure's on one kind of CPU 1.25 to 1.6 times, every other scene the same). The
 share took the disk's light from one of two calls, and `diskHit` is written out three times in the shader, so it held six
-copies of it; it now has one call, the picture the same to 1 of 255 (docs/notes/testing.md). Checked by exposure.mjs,
-scene 'hole-disk' (under 10 gaps).
+copies of it; it now has one call, the picture the same to 1 of 255, and the runners' times are back (exposure 63.8
+minutes on that CPU, against 83.6 with two calls and 61.5 before the ring; docs/notes/testing.md). Checked by
+exposure.mjs, scene 'hole-disk' (under 10 gaps).
 
 *Every star's life, frame by frame* (10 Dec, a review of the round). The showing played as the app plays it (LifeShow on
 a stage that draws nothing, 60 frames a second) for 121 masses from 0.1 to 100 M☉, each from several points of its life:
