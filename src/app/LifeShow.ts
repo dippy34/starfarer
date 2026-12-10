@@ -64,7 +64,14 @@ const FRAME_START = 0.22, FRAME_POWER = 0.22, FRAME_LEAST = 0.15, FRAME_MOST = 0
 
 /** what the drawn star is at a moment: size (R☉), temperature (K), light (L☉), mass (M☉) and kind */
 export interface Drawn {
+  /** its size, as the eye frames it and the worlds it swallows */
   r: number;
+  /**
+   * the size its own face is drawn (R☉): its size, but while a supernova's fireball burns, what it leaves. The fireball is
+   * then its face, drawn as hot gas round it (DeepSkyLayer) from as big as the star was: the star's own face, no hotter
+   * than 9,000 K (hotter is drawn blue), was a flat grey disc in the white burst for its first second (10 Dec 2026)
+   */
+  face: number;
   teff: number;
   l: number;
   mt: number;
@@ -264,23 +271,25 @@ export class LifeShow {
     let r = this.scaleR(m.r, lean);
     let l = m.l * (this.stage.today.l / p0.l) ** (1 - lean);
     let t = m.teff * (this.stage.today.teff / teff(p0.l, p0.r)) ** (1 - lean);
-    // (the supernova: the star's own disc white-hot as the shock breaks out of it, then gone into the fireball bursting out
-    // round it over its first ten days (drawn as hot gas: DeepSkyLayer's fireball), its light a billion Suns, falling through
-    // its plateau; then what is left. A smaller star's disc is gone as soon after the shell's first moment as a red
-    // supergiant's after its first day: as the fireball grows from about one and a half times the star's size to seven)
+    // (the supernova: the fireball bursting out of the star (drawn as hot gas: DeepSkyLayer's fireball), its light a billion
+    // Suns, falling through its plateau; then what is left. Its face is the fireball's from the first moment, and the eye
+    // frames the star as it was until the fireball outgrows it, then draws back with it. (The size it framed once sank into
+    // the fireball over its first ten days: the eye went in by a fifth for a red supergiant shown from its last chapters, by
+    // two fifths for a Wolf-Rayet star, and out again, as the star burst)
     const sn = this.supernova, age = this.shellAge(u);
+    let face = r;
     if (sn && age !== null && u >= sn.u) {
       const fb = fireball(age, sn.r * SUN_RADIUS, sn.v);
       if (fb && fb.l > l) {
-        const gone = (0.003 * this.span!.first) / SHELL_FIRST.remnant;
-        const f = Math.min(1, Math.max(0, Math.log(Math.max(age, 1e-12) / gone) / Math.log(10)));
-        r = Math.max(r, sn.r * (1 - f * f * (3 - 2 * f)));
+        r = Math.max(r, sn.r);
         l = fb.l;
-        // (its face white-hot: a star's face hotter than this is drawn blue, a flat disc in the white burst)
+        // (white-hot, for its light and the card's words: a star's face hotter than this is drawn blue)
         t = Math.min(fb.teff, 9000);
+        // (its face sunk in the fireball from its first moment: what it leaves, the fireball drawn round it)
+        face = this.points[this.points.length - 1].r;
       }
     }
-    return { r, teff: t, l, mt: m.mt, kind: m.kind, t: m.t };
+    return { r, face, teff: t, l, mt: m.mt, kind: m.kind, t: m.t };
   }
 
   /** how many times as far out the worlds are now: the mass lost so far, slowly (a ∝ 1/M) */
@@ -489,7 +498,7 @@ export class SunStage implements LifeStage {
 
   draw(d: Drawn, share: number, k: number): void {
     const sun = this.star, sys = this.system;
-    const r = d.r * SUN_RADIUS;
+    const r = d.face * SUN_RADIUS;
     const flat = this.was.radii[2] / this.was.radii[0];
     sun.radius = r;
     sun.radii = [r, r, r * flat];
@@ -503,9 +512,9 @@ export class SunStage implements LifeStage {
     const s = this.styled;
     if (chapterOf(d.kind) === MS) {
       if (s) { this.bodies.unstyle(sun); this.styled = null; }
-    } else if (!s || Math.abs(d.teff / s.teff - 1) > 0.004 || Math.abs(d.r / s.r - 1) > 0.01 || chapterOf(d.kind) !== s.kind) {
-      this.bodies.restyle(sun, d.teff, d.r, sun.absMag);
-      this.styled = { teff: d.teff, r: d.r, kind: chapterOf(d.kind) };
+    } else if (!s || Math.abs(d.teff / s.teff - 1) > 0.004 || Math.abs(d.face / s.r - 1) > 0.01 || chapterOf(d.kind) !== s.kind) {
+      this.bodies.restyle(sun, d.teff, d.face, sun.absMag);
+      this.styled = { teff: d.teff, r: d.face, kind: chapterOf(d.kind) };
     }
     this.bodies.sunLight(d.teff);
   }
@@ -570,15 +579,15 @@ export class StarStage implements LifeStage {
 
   draw(d: Drawn, _share: number, k: number): void {
     const star = this.star;
-    star.radius = d.r * SUN_RADIUS;
+    star.radius = d.face * SUN_RADIUS;
     star.teff = d.teff;
     // (as much brighter or fainter than its catalogue magnitude as the formulae have it brighter or fainter than today)
     star.lifeAbsMag = star.absMag + absMagForLight(d.l, d.teff) - absMagForLight(this.today.l, this.today.teff);
     if (this.system) this.system.lifeSpread = k;
     const s = this.styled;
-    if (!s || Math.abs(d.teff / s.teff - 1) > 0.004 || Math.abs(d.r / s.r - 1) > 0.01 || chapterOf(d.kind) !== s.kind) {
-      this.near.restyle(star, d.teff, d.r, star.lifeAbsMag);
-      this.styled = { teff: d.teff, r: d.r, kind: chapterOf(d.kind) };
+    if (!s || Math.abs(d.teff / s.teff - 1) > 0.004 || Math.abs(d.face / s.r - 1) > 0.01 || chapterOf(d.kind) !== s.kind) {
+      this.near.restyle(star, d.teff, d.face, star.lifeAbsMag);
+      this.styled = { teff: d.teff, r: d.face, kind: chapterOf(d.kind) };
     }
   }
 

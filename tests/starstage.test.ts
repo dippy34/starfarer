@@ -137,16 +137,24 @@ describe("another star's life: weighed by its light and colour", () => {
     expect(show.drawn.l).toBeGreaterThan(5e8);
     expect(fireball(2 / 365.25, sn.r * SUN_RADIUS, sn.v)!.teff).toBeGreaterThan(12000);
     expect(show.drawn.teff).toBe(9000);
-    expect(show.drawn.r).toBeLessThan(sn.r);
+    // (its own face sunk in the fireball, drawn as what it leaves (the star's face, no hotter than 9,000 K, was a flat grey
+    // disc in the white burst for its first second, 10 Dec 2026); the eye framing the star as it was until the fireball
+    // outgrows it (the size it framed once sank into the fireball over ten days, the eye going in a fifth and out again))
+    expect(show.drawn.face).toBe(show.points[show.points.length - 1].r);
+    expect(star.radius).toBe(show.drawn.face * SUN_RADIUS);
+    expect(star.radius).toBeLessThan(1e-4 * SUN_RADIUS);
+    expect(show.drawn.r).toBe(sn.r);
     const first = shellLooks(show.shell!, false);
     expect(first[0]).toMatchObject({ type: 4, share: 1, heat: 1 });
     expect(show.shell!.radius).toBeGreaterThan(sn.r * SUN_RADIUS);
-    // its plateau (two months on): the disc gone into it, the fireball bigger still, cooled to yellow-orange, fainter
+    // its plateau (two months on): the fireball bigger still, cooled to yellow-orange, fainter; the eye drawn back with it,
+    // beyond the star as it was
     show.u = uFor(0.17);
     show.frame(0);
     expect(show.momentWords).toBe('Supernova');
     expect(show.kindWords).toBe('Supernova');
-    expect(show.drawn.r).toBeLessThan(0.01 * sn.r);
+    expect(show.drawn.r).toBe(sn.r);
+    expect(star.radius).toBeLessThan(1e-4 * SUN_RADIUS);
     expect(show.drawn.l).toBeGreaterThan(1e8);
     const plateau = shellLooks(show.shell!, false);
     expect(plateau[0].type).toBe(4);
@@ -159,6 +167,16 @@ describe("another star's life: weighed by its light and colour", () => {
     show.u = sn.u - 1e-6;
     show.frame(0);
     expect(show.kindWords).toBe('Red supergiant');
+    // (its face drawn at its size to the last; from the explosion's first moment it is the fireball's, the eye's star the
+    // same size across it)
+    const red = show.drawn.r;
+    expect(show.drawn.face).toBe(red);
+    expect(star.radius).toBe(red * SUN_RADIUS);
+    show.u = sn.u;
+    show.frame(0);
+    expect(show.bursting).toBe(true);
+    expect(star.radius).toBeLessThan(1e-4 * SUN_RADIUS);
+    expect(show.drawn.r / red).toBeCloseTo(1, 2);
     let burnt = 0;
     for (let age = 1 / 365.25; age < 2; age *= 1.1) {
       show.u = uFor(age);
@@ -166,6 +184,8 @@ describe("another star's life: weighed by its light and colour", () => {
       expect(show.kindWords).toBe(show.bursting ? 'Supernova' : 'Neutron star');
       if (age < 0.27) expect(show.bursting).toBe(true);
       if (!show.bursting) burnt++;
+      expect(star.radius).toBe(show.drawn.face * SUN_RADIUS);
+      expect(star.radius).toBeLessThan(1e-4 * SUN_RADIUS);
     }
     expect(burnt).toBeGreaterThan(0);
     // by its second year the fireball has become the remnant's knots

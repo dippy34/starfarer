@@ -3247,8 +3247,11 @@ it turns to the star if not looking at it (no swing above the ecliptic, no "Flyi
 *The nebula* lifts off the star's own surface: its span from where the star last began to shrink (its radius's last peak),
 its age on a log axis from a hundredth of a year; glowing within its first half year, and drawn no fainter than a floor
 (`DeepSkyLayer.lifeGain`: the eye adapted to the hot core beside it had left it unseen for its first years). *The supernova*
-begins from the star as it last was (not the step down to the neutron star): its disc white-hot as the shock breaks out, then
-sinking into the fireball over its first ten days; the fireball drawn as hot gas (`DeepSkyLayer` type 4, `fireball`: a churning
+begins from the star as it last was (not the step down to the neutron star): its face is the fireball's from the first
+moment (`Drawn.face`, what it leaves: its own face, drawn no hotter than 9,000 K, was a flat grey disc in the white burst for
+its first second), and the eye frames the star as it was (`Drawn.r` held) until the fireball outgrows it, then draws back
+with it (the size it framed once sank into the fireball over ten days, and the eye went in by a fifth as the star burst,
+two fifths for a Wolf-Rayet star, and out again: `tests/lifeshow.test.ts` pins that it never goes in); the fireball drawn as hot gas (`DeepSkyLayer` type 4, `fireball`: a churning
 ball filled to a ragged rim, white-hot to orange as it cools, `shellLooks` FIREBALL_BRIGHT) for its first three months, going
 over to the remnant's knots by its second year; the remnant fades to a quarter by 30,000 years and out over what follows, the eye
 held on it (no swoop back).
@@ -3334,10 +3337,10 @@ a stage that draws nothing, 60 frames a second) for 121 masses from 0.1 to 100 M
 red dwarf of 0.1 M☉ shown from the end of its main sequence stopped at 0.88 of the showing: its one step there held at
 the floor share, its two long chapters at the most, the room left over given to none; now it goes to those at the most,
 by weight). The eye was thrown back 1,500 times as far in a frame at a Wolf-Rayet star's supernova (42 M☉ from its naked
-helium core, a Sun across: its remnant shown from its first day already reaching 33 AU, the star framed at 0.022) and
+helium core, a Sun across: its remnant shown from its first day already reaching 32 AU, the star framed at 0.022) and
 1.5 times at a quarter Sun's nebula: a shell now begins at its first day (a remnant) or hundredth of a year (a nebula),
 or round a smaller star as soon as it reaches as far as the eye sees round the star at its closest (FRAME_MOST);
-Betelgeuse's still begins at its first day. And a star of 0.9 M☉ (Alpha Centauri B's mass) has shrunk from 134 Suns to a
+Betelgeuse's still begins at its first day. And a star of 0.9 M☉ has shrunk from 134 Suns to a
 bare core by the end of its early AGB, its late AGB the core's, so its nebula began round the core (the eye thrown 86
 times): the nebula now begins at the radius's last peak, whatever its chapter (the Sun's at the end of its early AGB,
 220 Suns, a few steps before the late). Now none ends early and the eye moves at most 1.17 times in a frame, going home

@@ -320,4 +320,30 @@ describe("any star's life watched, frame by frame", () => {
     }
     expect(most).toBeLessThan(1.2);
   });
+
+  it('as a star explodes the eye holds where it was until the fireball outgrows the star, then draws back with it: it never goes in', () => {
+    // (the size it framed once sank into the fireball over its first ten days, and the eye went in as the star burst and out
+    // again: by a fifth for a red supergiant shown from its last chapter, two fifths for a Wolf-Rayet star, 10 Dec 2026)
+    let exploded = 0;
+    for (const m of [10, 12, 19, 24, 42, 100]) {
+      for (const sh of [show(m, () => 0), show(m, lastBurning)]) {
+        const sn = (sh as unknown as { supernova: { u: number } | null }).supernova;
+        expect(sn).not.toBeNull();
+        let asked: number | null = null, lowest = Infinity, last = sh.view, frames = 0;
+        while (sh.playing) {
+          sh.frame(1 / 60);
+          if (sh.u >= sn!.u && sh.bursting) {
+            asked ??= last;
+            lowest = Math.min(lowest, sh.view);
+            frames++;
+          }
+          last = sh.view;
+        }
+        expect(frames).toBeGreaterThan(10);
+        expect(lowest / asked!).toBeGreaterThan(0.999);
+        exploded++;
+      }
+    }
+    expect(exploded).toBe(12);
+  });
 });
