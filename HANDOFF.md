@@ -2090,7 +2090,13 @@ above is validated against JPL Horizons and stays as it is unless something is w
    - *Pointers hold the world* (`CameraRig.orbitBy/zoomBy/lookBy`, `tests/pointer.test.ts`): a
      drag that starts on the target's surface carries that point with the pointer (exact, by ray
      and sphere; off the surface it turns at a steady rate capped by what the ground below would
-     do; towards the horizon a pixel carries at most 30 times what it does straight down). Zoom
+     do; towards the horizon a pixel carries at most 30 times what it does straight down). A
+     flick's glide (`Drag.glide`) turns on about the axis, and at the angle a pixel, that the finger
+     last turned it by (`spin`), its pace dying away with the glide's: it no longer slides on over the
+     globe as a finger would, which sped up towards the edge of the disc and then, off it, fell to
+     under half from one frame to the next (Mars on a phone from Go there, 10 Dec 2026: 203, 208,
+     228, 279, then 112 degrees a second; now 170, 152, 136, 122, 109, each frame 0.89 of the last;
+     `tests/pointer.test.ts`, "a flick across a world that fills the view"). Zoom
      (pinch, wheel, double tap) multiplies the height above the surface, so it eases down to eye
      height on the landing terrain, and keeps what is under the fingers or the pointer under them.
      Looking round within a radius of a world turns about its vertical: level horizon, no flip over

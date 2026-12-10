@@ -38,7 +38,10 @@ const VELOCITY_MS = 90;
 export interface Point { x: number; y: number }
 export interface Delta { dx: number; dy: number }
 /** a drag: how far the pointer moved, and where it is now */
-export interface Drag extends Delta, Point {}
+export interface Drag extends Delta, Point {
+  /** the travel is a flick's glide, with no finger on the glass (CameraRig turns on as the finger last turned it) */
+  glide?: boolean;
+}
 
 export interface GestureFrame {
   /** one finger dragging (px since the last frame) and where it is */
@@ -195,6 +198,7 @@ export class TouchGestures {
     this.lastTake = now;
     const a = this.acc;
     if (this.two?.mode === 'undecided') this.decide();
+    const glide = this.fling !== null;
     if (this.fling) {
       // the glide: the finger's last velocity, dying away
       const g = this.fling;
@@ -208,7 +212,7 @@ export class TouchGestures {
       if (Math.hypot(g.vx, g.vy) < FLING_STOP) this.fling = null;
     }
     const frame: GestureFrame = {
-      drag: { dx: a.dx, dy: a.dy, x: this.at.x, y: this.at.y },
+      drag: glide ? { dx: a.dx, dy: a.dy, x: this.at.x, y: this.at.y, glide } : { dx: a.dx, dy: a.dy, x: this.at.x, y: this.at.y },
       pan: { dx: a.px, dy: a.py },
       pinch: a.pinch,
       pinchAt: this.two && this.two.mode === 'pinch' ? { x: this.two.cx, y: this.two.cy } : null,

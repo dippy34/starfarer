@@ -1,6 +1,7 @@
 import { Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { CameraRig, verticalFov } from '../src/app/CameraRig';
+import { TouchGestures } from '../src/app/Gestures';
 import { emptyFrame, type Input, type InputFrame } from '../src/app/Input';
 import { UPos } from '../src/core/upos';
 import type { SpaceObject } from '../src/universe/Body';
@@ -404,5 +405,53 @@ describe('during a flight', () => {
     rig.cancelGoto();
     expect(rig.autopilot).toBe(false);
     expect(rig.target).toBeNull();
+  });
+});
+
+describe('a flick across a world that fills the view', () => {
+  // (filmed on a phone, 10 Dec 2026, Mars from Go there and a flick across it: the glide turned the camera at 203, 208, 228
+  // and 279 degrees a second, faster as the pointer it slid on neared the edge of the disc, then at 112 once off it, from one
+  // frame to the next)
+  /** the angle the camera turned about the world each frame of the glide (and the axis), after a flick from (`x0`, `y`) to the right, `dx` px a frame */
+  const glide = (x0: number, y: number, dx: number): { turns: number[]; axes: Vector3[] } => {
+    const rig = at(2.2 * R, 390, 844);
+    const g = new TouchGestures();
+    let t = 1000;
+    g.down(1, x0, y, t);
+    for (let i = 1; i <= 6; i++) {
+      t += 16;
+      g.move(1, x0 + dx * i, y, t);
+      step(rig, { touch: g.take(t).drag }, [], 0.016);
+    }
+    g.up(1, x0 + dx * 6, y, t + 4);
+    const turns: number[] = [], axes: Vector3[] = [];
+    let was = rig.upos.toVector3();
+    while (g.gliding) {
+      t += 16;
+      step(rig, { touch: g.take(t).drag }, [], 0.016);
+      const now = rig.upos.toVector3();
+      turns.push(was.angleTo(now));
+      axes.push(was.clone().cross(now).normalize());
+      was = now;
+    }
+    return { turns, axes };
+  };
+  const k = Math.exp(-0.016 / 0.3);
+
+  it('turns on about one axis, its pace dying away steadily: no lurch where the glide passes the edge of the disc', () => {
+    // (the disc 184 px in radius about the middle of the view, (195, 422): the flick from 60 px left of its middle)
+    const { turns, axes } = glide(135, 422, 20);
+    expect(turns.length).toBeGreaterThan(30);
+    for (let i = 1; i < turns.length; i++) {
+      expect(turns[i] / turns[i - 1]).toBeCloseTo(k, 6);
+      expect(axes[i].angleTo(axes[0])).toBeLessThan(1e-6);
+    }
+    expect(turns[0]).toBeGreaterThan(0.004);
+  });
+
+  it('the same off the disc, where the finger turns the camera at the steady rate', () => {
+    const { turns } = glide(60, 760, 20);
+    expect(turns.length).toBeGreaterThan(10);
+    for (let i = 1; i < turns.length; i++) expect(turns[i] / turns[i - 1]).toBeCloseTo(k, 6);
   });
 });

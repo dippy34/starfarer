@@ -134,6 +134,25 @@ describe('one finger', () => {
     expect(end.drag.x).toBeCloseTo(260 + first.drag.dx + rest.dx, 6);
   });
 
+  it("a glide's frames say so, a finger's do not (the camera turns on as the finger last turned it)", () => {
+    const { g } = setup();
+    let t = 0;
+    g.down(1, 100, 300, t);
+    for (let i = 1; i <= 8; i++) {
+      t += 16;
+      g.move(1, 100 + 20 * i, 300, t);
+      expect(g.take(t).drag.glide).toBeUndefined();
+    }
+    g.up(1, 260, 300, t + 4);
+    t += 16;
+    const f = g.take(t);
+    expect(f.drag.dx).toBeGreaterThan(10);
+    expect(f.drag.glide).toBe(true);
+    while (g.gliding) { t += 16; expect(g.take(t).drag.glide).toBe(true); }
+    t += 16;
+    expect(g.take(t).drag.glide).toBeUndefined();
+  });
+
   it('a finger that rests before lifting leaves no glide', () => {
     const { g } = setup();
     const f = run(g, 0, [(t) => g.down(1, 100, 300, t), (t) => g.move(1, 160, 300, t), (t) => g.move(1, 220, 300, t)]);

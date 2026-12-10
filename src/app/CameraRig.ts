@@ -424,9 +424,19 @@ export class CameraRig {
    * the point that was under the pointer goes where the pointer went (the globe turns under the
    * hand, the ground slides under it close up). Off the surface, or with nothing solid to hold, the
    * camera turns at a steady rate, never faster than the ground straight below would follow.
+   * A flick's glide (`d.glide`) turns on about the axis, and at the angle a pixel, that the finger last
+   * turned it by, its pace dying away with the glide's: not as a finger sliding on over the globe would,
+   * ever faster towards the edge of the disc and then, off it, at half that or less from one frame to the
+   * next (a lurch at the end of every flick across a world that fills the view: filmed on a phone, 10 Dec 2026).
    */
   private orbitBy(d: Drag): void {
     const rel = this.upos.sub(this.target!.upos, this.tmp);
+    const travel = Math.hypot(d.dx, d.dy);
+    const spin = this.spin;
+    if (d.glide && spin.about && spin.about === this.target) {
+      this.rotateAbout(rel, this.q.setFromAxisAngle(spin.axis, spin.perPx * travel));
+      return;
+    }
     const dist = rel.length();
     const s = this.surface;
     const solid = s > 0 && dist > s;
@@ -439,21 +449,35 @@ export class CameraRig {
         // towards the edge of the disc and the horizon a pixel spans ever more ground: it never
         // carries the camera more than 30 times as far as straight below, or twice the steady rate
         const angle = 2 * Math.asin(Math.min(1, Math.hypot(q.x, q.y, q.z)));
-        const most = Math.hypot(d.dx, d.dy) * Math.min(2 * ORBIT_RATE, 30 * below);
+        const most = travel * Math.min(2 * ORBIT_RATE, 30 * below);
         if (angle > most) q.slerp(IDENTITY, 1 - most / angle);
+        if (!d.glide) this.keepSpin(q, travel);
         this.rotateAbout(rel, q);
         return;
       }
     }
     const rate = Math.min(ORBIT_RATE, below);
-    this.turnAbout(-d.dx * rate, -d.dy * rate);
+    const q = this.turnAbout(-d.dx * rate, -d.dy * rate);
+    if (!d.glide) this.keepSpin(q, travel);
+  }
+
+  /** the turn a finger's drag last gave the camera about its target: its axis and its angle a pixel of the finger's travel */
+  private readonly spin = { about: null as SpaceObject | null, axis: new Vector3(), perPx: 0 };
+
+  private keepSpin(q: Quaternion, travel: number): void {
+    const sinHalf = Math.hypot(q.x, q.y, q.z);
+    if (travel <= 0 || sinHalf < 1e-12) return;
+    this.spin.about = this.target;
+    this.spin.axis.set(q.x / sinHalf, q.y / sinHalf, q.z / sinHalf);
+    this.spin.perPx = (2 * Math.atan2(sinHalf, q.w)) / travel;
   }
 
   /** Turn the camera about its target: `yaw` about the view's up, `pitch` about its right (rad). */
-  private turnAbout(yaw: number, pitch: number): void {
+  private turnAbout(yaw: number, pitch: number): Quaternion {
     const rel = this.upos.sub(this.target!.upos, this.tmp);
     const q = new Quaternion().setFromAxisAngle(this.up(this.rayA), yaw).multiply(this.q.setFromAxisAngle(this.right(this.rayB), pitch));
     this.rotateAbout(rel, q);
+    return q;
   }
 
   /** Rotate the camera, its place and its view together, about the target it is `rel` from. */
